@@ -1,0 +1,14 @@
+import puppeteer from 'puppeteer-core';
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const b = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome', headless: 'new', args: ['--no-sandbox'] });
+const page = await b.newPage();
+await page.setViewport({ width: 390, height: 844, isMobile: true });
+await page.goto('http://localhost:8765/', { waitUntil: 'networkidle0' });
+await page.waitForFunction(() => window.__bt && window.__bt.cur);
+await page.click('[data-tab=opening]'); await wait(400);
+await page.screenshot({ path: 'shot-20-phone-opening.png' });
+await page.click('[data-tab=games]'); await wait(600);
+await page.click('.gm-row:nth-child(3)'); await wait(300);
+for (let i = 0; i < 17; i++) await page.click('#gm-next');
+await page.screenshot({ path: 'shot-21-phone-games.png' });
+await b.close();

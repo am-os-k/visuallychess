@@ -1,0 +1,320 @@
+// Play Maia: full games from move 1 against Maia-3, blindfold or with the board, rated.
+// Maia plays at your current rating (Glicko-2, start 1500), so after each result both your
+// rating and Maia's strength move. Untimed. Moves are played on the (empty) board or typed.
+import { makeBoard } from './board.js';
+import { Chess } from 'chess.js';
+import { createAnalysis } from './analysis.js';
+import { glicko2 } from './glicko2.js';
+import { interpret } from './notation.js';
+import { maia, clampElo, MAIA_MB, MAIA_MIN, MAIA_MAX, uciOf } from './maia.js';
+import { newId, MAIA_START as START, MAIA_RD } from './progress-model.js';
+import { FEATURES } from './features.js';
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const RESIGN_BELOW = 0.04;     // Maia resigns when its winning chances stay below 4% …
+const RESIGN_STREAK = 3;       // … for three of its moves in a row …
+const RESIGN_MIN_PLY = 20;     // … and the game is at least 10 moves old
+const DRAW_MIN_PLY = 30;
+const fmtR = (t) => `${Math.round(t.r)}${t.rd > 110 ? '?' : ''}`;
+
+export function initPlay(ctx) {
+  // ctx: { settings, save(), progress (getter), saveProgress(), boardLook(el) }
+  const S = ctx.settings;
+  S.pl ||= { color: 'random', view: 'blind', elo: 'auto' };
+  S.gmSection ||= 'mini';
+  // With miniatures parked (src/features.js) the Games tab is Play Maia only; the stored choice is kept.
+  const section = () => (FEATURES.miniatures ? S.gmSection : 'maia');
+  let cg = null, g = null, visible = false;
+
+  const store = () => {
+    const p = ctx.progress;
+    p.maia ||= {};
+    p.maia.blind ||= { ...START };
+    p.maia.board ||= { ...START };
+    p.maia.games ||= [];
+    return p.maia;
+  };
+  const track = (v) => store()[v || (g && !g.done ? g.view : S.pl.view)];
+  const maiaElo = () => (S.pl.elo === 'auto' ? clampElo(track(S.pl.view).r) : Number(S.pl.elo));
+
+  // ------------------------------------------------------------- board ---
+  function ensureBoard() {
+    if (cg) return;
+    cg = makeBoard($('pl-board'), {
+      animation: { enabled: true, duration: 150 },
+      highlight: { lastMove: true, check: true },
+      movable: { free: false, showDests: true, events: { after: (from, to) => play({ from, to, promotion: 'q' }) } },
+      premovable: { enabled: false }, draggable: { enabled: true, showGhost: true }, drawable: { enabled: true },
+    });
+    ctx.boardLook($('pl-board'));
+    an = createAnalysis({ cg, box: $('pl-an'), settings: S, save: ctx.save, nav: true, keys: true,
+      onView: ({ k }) => { anK = k; renderMoves(); } });
+  }
+  let an = null, anK = null;   // looking back after the game (analysis.js)
+  const dests = (c) => {
+    const d = new Map();
+    for (const m of c.moves({ verbose: true })) { if (!d.has(m.from)) d.set(m.from, []); d.get(m.from).push(m.to); }
+    return d;
+  };
+  const hiddenNow = () => !!(g && g.view === 'blind' && !g.peeking && !g.done);
+  function sync(lastMove) {
+    if (!g || !cg || an?.active) return;
+    const c = g.ch, turn = c.turn() === 'w' ? 'white' : 'black', hide = hiddenNow();
+    $('pl-board').classList.toggle('blind', hide);
+    cg.set({ fen: c.fen(), orientation: g.color, turnColor: turn, lastMove,
+      check: c.inCheck() && !hide ? turn : false,
+      movable: { color: g.done ? undefined : g.color, showDests: !hide,
+        dests: g.done || g.thinking || turn !== g.color ? new Map() : dests(c) } });
+    // Blindfold: a quiet Lichess-style arrow for Maia's last move (setting, on by default).
+    const h = c.history({ verbose: true }), last = h[h.length - 1];
+    cg.setAutoShapes(g.view === 'blind' && S.oppArrow !== false && last && last.color !== g.color[0]
+      ? [{ orig: last.from, dest: last.to, brush: 'paleBlue' }] : []);
+  }
+  const lastMove = () => { const h = g.ch.history({ verbose: true }); const m = h[h.length - 1]; return m ? [m.from, m.to] : undefined; };
+
+  // -------------------------------------------------------------- game ---
+  async function start() {
+    if (g && !g.done) return;
+    if (!maia.downloaded || !maia.ready) {
+      $('pl-new').disabled = true;
+      try { await download(); } catch { $('pl-new').disabled = false; return; }
+      $('pl-new').disabled = false;
+    }
+    const color = S.pl.color === 'random' ? (Math.random() < 0.5 ? 'white' : 'black') : S.pl.color;
+    g = { ch: new Chess(), color, view: S.pl.view, elo: maiaElo(), peeks: 0, peeking: false, done: false,
+      thinking: false, san: [], uci: [], low: 0, wdl: null };
+    ensureBoard();
+    an.close(); anK = null;
+    $('pl-result').textContent = ''; $('pl-result').className = 'feedback';
+    $('pl-note').textContent = ''; $('pl-move').value = '';
+    sync(undefined);
+    render(); renderMoves();
+    if (color === 'black') maiaMove();
+  }
+
+  async function download() {
+    const box = $('pl-dl');
+    box.innerHTML = `${maia.downloaded ? 'Loading' : 'Downloading'} Maia… <div class="progress"><i></i></div>`;
+    const bar = box.querySelector('.progress > i');
+    try {
+      await maia.load((l, t) => { bar.style.width = `${Math.round((100 * l) / t)}%`; });
+      box.textContent = '';
+    } catch (e) {
+      box.textContent = `Couldn't load Maia: ${e.message}`;
+      throw e;
+    } finally { render(); }
+  }
+
+  async function maiaMove() {
+    const my = g;
+    g.thinking = true;
+    sync(lastMove()); render();
+    let r;
+    try {
+      const t0 = performance.now();
+      r = await maia.pick({ fen: g.ch.fen(), history: g.uci, elo: g.elo, oppElo: clampElo(track(g.view).r) });
+      const wait = 350 - (performance.now() - t0);     // don't answer instantly
+      if (wait > 0) await new Promise((res) => setTimeout(res, wait));
+    } catch (e) {
+      if (my === g) { g.thinking = false; $('pl-note').textContent = `Maia couldn't move: ${e.message}`; render(); }
+      return;
+    }
+    if (my !== g || g.done) return;
+    g.thinking = false;
+    g.wdl = r.wdl;                                      // Maia's view: it is the side to move
+    const chances = r.wdl.win + 0.5 * r.wdl.draw;
+    g.low = chances < RESIGN_BELOW ? g.low + 1 : 0;
+    if (g.low >= RESIGN_STREAK && g.san.length >= RESIGN_MIN_PLY) { finish(1, 'Maia resigned'); return; }
+    const m = g.ch.move({ from: r.uci.slice(0, 2), to: r.uci.slice(2, 4), promotion: r.uci[4] || undefined });
+    g.san.push(m.san); g.uci.push(uciOf(m));
+    sync([m.from, m.to]); renderMoves(); render();
+    checkEnd();
+  }
+
+  function play(mv) {
+    if (!g || g.done || g.thinking) return false;
+    if ((g.ch.turn() === 'w' ? 'white' : 'black') !== g.color) return false;
+    let m;
+    try { m = g.ch.move(mv); } catch { sync(lastMove()); return false; }
+    g.san.push(m.san); g.uci.push(uciOf(m));
+    g.peeking = false;                                   // "Show pieces" lasts until your next move
+    $('pl-note').textContent = '';
+    sync([m.from, m.to]); renderMoves(); render();
+    if (!checkEnd()) maiaMove();
+    return true;
+  }
+  function typed(text) {
+    const note = (t) => { $('pl-note').textContent = t; $('pl-move').select(); };
+    if (!g || g.done || !text.trim()) return;
+    if (g.thinking) { note('Wait for Maia to move.'); return; }
+    const { syntax, cands } = interpret(g.ch, text);
+    if (!syntax) { note('Write moves like Nf3, exd5, e8=Q or O-O.'); return; }
+    if (!cands.length) { note(`${text.trim()} isn't legal here.`); return; }
+    if (cands.length > 1) { note(`${text.trim()} could be ${cands.map((m) => m.san).join(' or ')}.`); return; }
+    $('pl-move').value = '';
+    play({ from: cands[0].from, to: cands[0].to, promotion: cands[0].promotion });
+  }
+
+  function checkEnd() {
+    const c = g.ch;
+    if (c.isCheckmate()) { const loser = c.turn() === 'w' ? 'white' : 'black'; finish(loser === g.color ? 0 : 1, 'Checkmate'); return true; }
+    if (c.isStalemate()) { finish(0.5, 'Stalemate'); return true; }
+    if (c.isInsufficientMaterial()) { finish(0.5, 'Insufficient material'); return true; }
+    if (c.isThreefoldRepetition()) { finish(0.5, 'Threefold repetition'); return true; }
+    if (c.isDraw()) { finish(0.5, 'Fifty-move rule'); return true; }
+    return false;
+  }
+
+  function finish(score, reason) {
+    g.done = true; g.thinking = false; g.peeking = false;
+    const mine = Math.ceil(g.san.length / 2) - (g.color === 'black' && g.san.length % 2 ? 1 : 0);
+    const rated = !(g.view === 'blind' && g.peeks > 0) && mine >= 2;
+    const st = store();
+    const before = { ...st[g.view] };
+    let after = before;
+    if (rated) { after = glicko2(before, { r: g.elo, rd: MAIA_RD }, score); st[g.view] = after; }
+    g.score = score; g.reason = reason;
+    g.pgn = pgn();
+    const now = Date.now();
+    st.games.push({ u: newId(now), t: now, color: g.color, view: g.view, elo: g.elo, score, reason, plies: g.san.length,
+      peeks: g.peeks, rated, before: Math.round(before.r), after: Math.round(after.r), pgn: g.pgn });
+    // every result stays (ratings are recalculated from them when merging); only the moves of
+    // games older than the last 300 are dropped to save space
+    for (let i = 0; i < st.games.length - 300; i++) delete st.games[i].pgn;
+    ctx.saveProgress();
+    const what = score === 1 ? 'You won' : score === 0 ? 'Maia won' : 'Draw';
+    const d = Math.round(after.r) - Math.round(before.r);
+    let text = `${what}: ${reason.toLowerCase()}.`;
+    if (rated) text += ` Rating ${fmtR(before)} → ${fmtR(after)} (${d >= 0 ? '+' : ''}${d}).`;
+    else text += g.peeks ? ' Unrated: you peeked.' : ' Unrated: too short.';
+    $('pl-result').textContent = text;
+    $('pl-result').className = 'feedback ' + (score === 1 ? 'good' : score === 0 ? 'bad' : '');
+    sync(lastMove());
+    ensureBoard();
+    an.open({ startFen: new Chess().fen(), sans: g.san, orientation: g.color });   // look back, Stockfish on request
+    renderMoves(); render(); renderHist();
+  }
+
+  function pgn() {
+    const res = g.score === 0.5 ? '1/2-1/2' : (g.score === 1) === (g.color === 'white') ? '1-0' : '0-1';
+    const d = new Date();
+    const me = `You (${fmtR(track(g.view))})`, them = `Maia-3 ${g.elo}`;
+    const head = [['Event', `visuallychess: ${g.view === 'blind' ? 'blindfold ' : ''}game vs Maia`],
+      ['Date', `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')}`],
+      ['White', g.color === 'white' ? me : them], ['Black', g.color === 'white' ? them : me],
+      ['Result', res], ['Termination', g.reason]].map(([k, v]) => `[${k} "${v}"]`).join('\n');
+    let body = '';
+    g.san.forEach((s, i) => { body += (i % 2 === 0 ? `${i / 2 + 1}. ` : '') + s + ' '; });
+    return `${head}\n\n${body}${res}\n`;
+  }
+
+  // ------------------------------------------------------------ render ---
+  function renderMoves() {
+    const el = $('pl-moves');
+    if (!g) { el.hidden = true; return; }
+    el.hidden = false;
+    let html = '';
+    const look = an?.active;
+    const cell = (k) => (k < g.san.length ? `<span class="m${look ? ' click' : ''}${look && anK === k + 1 ? ' cur' : ''}" data-p="${k + 1}">${esc(g.san[k])}</span>` : '<span></span>');
+    for (let i = 0; i < g.san.length; i += 2) html += `<li><span class="n">${i / 2 + 1}.</span>${cell(i)}${cell(i + 1)}</li>`;
+    el.innerHTML = html || '<li><span class="n"></span><span class="m pre">White to move</span><span></span></li>';
+    const curEl = look && el.querySelector('.cur');
+    if (curEl) { if (curEl.offsetTop < el.scrollTop || curEl.offsetTop > el.scrollTop + el.clientHeight - 30) el.scrollTop = curEl.offsetTop - el.clientHeight / 2; }
+    else if (!look) el.scrollTop = el.scrollHeight;
+  }
+  function render() {
+    const playing = !!(g && !g.done);
+    const view = playing ? g.view : S.pl.view;
+    $('pl-track').textContent = view === 'blind' ? 'blindfold' : 'with board';
+    $('pl-rating').textContent = fmtR(track(view));
+    $('pl-top').textContent = `Maia-3 · ${playing || (g && g.done) ? g.elo : maiaElo()}`;
+    $('pl-bottom').textContent = `You · ${fmtR(track(view))}`;
+    let info;
+    if (!g) {
+      info = maia.downloaded
+        ? `<p class="muted">Maia plays at ${maiaElo()}. Pick your colour and view below, then start.</p>`
+        : `<p class="muted">Maia needs a one-time download of about ${MAIA_MB} MB from this site; after that it works offline. Nothing is sent anywhere.</p>`;
+    } else if (playing) {
+      const side = g.color === 'white' ? 'White' : 'Black';
+      info = `<div class="status">${g.view === 'blind' ? 'Blindfold · ' : ''}${side} vs Maia ${g.elo}</div>`
+        + `<p class="small">${g.thinking ? 'Maia is thinking…' : 'Your move.'}${g.view === 'blind' ? (g.peeking ? ' Pieces shown until your next move: this game is now unrated.' : ' Play on the empty board or type your moves.') : ''}</p>`;
+    } else info = `<div class="status">${g.view === 'blind' ? 'Blindfold · ' : ''}${g.color === 'white' ? 'White' : 'Black'} vs Maia ${g.elo}</div>`;
+    $('pl-info').innerHTML = info;
+    $('pl-move-form').hidden = !playing;
+    $('pl-peek').hidden = !(playing && g.view === 'blind');
+    $('pl-peek').textContent = g && g.peeking ? 'Hide pieces' : 'Show pieces';
+    $('pl-draw').hidden = !playing; $('pl-resign').hidden = !playing;
+    $('pl-copy').hidden = !(g && g.done);
+    $('pl-new').hidden = playing;
+    $('pl-new').textContent = !maia.downloaded ? `Download Maia (${MAIA_MB} MB) and play` : g ? 'Play again' : 'Start a game';
+    for (const b of $('pl-color').querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.v === S.pl.color));
+    for (const b of $('pl-view').querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.v === S.pl.view));
+    $('pl-arrow').checked = S.oppArrow !== false;
+    $('pl-arrow-row').hidden = S.pl.view !== 'blind';
+    const sel = $('pl-elo');
+    if (!sel.options.length) {
+      sel.innerHTML = '<option value="auto">your rating (recommended)</option>'
+        + Array.from({ length: (MAIA_MAX - MAIA_MIN) / 100 + 1 }, (_, i) => MAIA_MIN + i * 100).map((r) => `<option value="${r}">${r}</option>`).join('');
+    }
+    sel.value = String(S.pl.elo);
+    sel.options[0].textContent = `your rating (now ${clampElo(track(S.pl.view).r)})`;
+  }
+  function renderHist() {
+    const games = store().games.slice(-15).reverse();
+    $('pl-hist').hidden = !games.length;
+    $('pl-list').innerHTML = games.map((x) => {
+      const res = x.score === 1 ? '<b class="ok">Won</b>' : x.score === 0 ? '<b class="ko">Lost</b>' : '<b class="dr">Draw</b>';
+      const d = x.after - x.before;
+      return `<div class="pl-row"><span>${res} vs Maia ${x.elo} <small class="muted">· ${x.view === 'blind' ? 'blindfold' : 'board'} · ${Math.ceil(x.plies / 2)} moves · ${esc(x.reason.toLowerCase())}</small></span>`
+        + `<span class="muted">${x.rated ? `${x.after} (${d >= 0 ? '+' : ''}${d})` : 'unrated'}</span></div>`;
+    }).join('');
+  }
+  function renderSection() {
+    const m = section() === 'maia';
+    $('pane-games').classList.toggle('maia', m);
+    $('gm-col').classList.toggle('maia', m);
+    for (const b of $('gm-section').querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.v === section()));
+    if (m && visible) { ensureBoard(); if (!g) cg.set({ fen: 'start', orientation: S.pl.color === 'black' ? 'black' : 'white', lastMove: undefined }); cg.redrawAll(); render(); renderHist(); }
+  }
+
+  // -------------------------------------------------------------- wire ---
+  $('gm-section').onclick = (e) => { const b = e.target.closest('button[data-v]'); if (b) { S.gmSection = b.dataset.v; ctx.save(); renderSection(); } };
+  $('pl-new').onclick = start;
+  $('pl-moves').onclick = (e) => { const m = e.target.closest('.m.click'); if (m && an?.active) an.goto(Number(m.dataset.p)); };
+  $('pl-resign').onclick = () => { if (g && !g.done) finish(0, 'You resigned'); };
+  $('pl-draw').onclick = () => {
+    if (!g || g.done || g.thinking) return;
+    const w = g.wdl;
+    if (w && g.san.length >= DRAW_MIN_PLY && (w.draw >= 0.5 || Math.abs(w.win - w.loss) <= 0.12)) finish(0.5, 'Draw agreed');
+    else $('pl-note').textContent = g.san.length < DRAW_MIN_PLY ? 'Maia declines: too early for a draw.' : 'Maia declines the draw.';
+  };
+  $('pl-peek').onclick = () => {
+    if (!g || g.done || g.view !== 'blind') return;
+    g.peeking = !g.peeking;
+    if (g.peeking) g.peeks++;
+    sync(lastMove()); render();
+  };
+  $('pl-copy').onclick = async () => {
+    if (!g?.pgn) return;
+    try { await navigator.clipboard.writeText(g.pgn); $('pl-note').textContent = 'PGN copied. To analyse it, paste it at lichess.org/paste.'; }
+    catch { $('pl-note').innerHTML = `<textarea class="pgn-box" readonly rows="6">${esc(g.pgn)}</textarea>`; $('pl-note').querySelector('textarea').select(); }
+  };
+  $('pl-move-form').onsubmit = (e) => { e.preventDefault(); typed($('pl-move').value); };
+  $('pl-color').onclick = (e) => { const b = e.target.closest('button[data-v]'); if (b) { S.pl.color = b.dataset.v; ctx.save(); render(); } };
+  $('pl-arrow').onchange = (e) => { S.oppArrow = e.target.checked; ctx.save(); sync(g && lastMove()); };
+  $('pl-view').onclick = (e) => { const b = e.target.closest('button[data-v]'); if (b) { S.pl.view = b.dataset.v; ctx.save(); render(); } };
+  $('pl-elo').onchange = (e) => { S.pl.elo = e.target.value === 'auto' ? 'auto' : Number(e.target.value); ctx.save(); render(); };
+  document.addEventListener('keydown', (e) => {
+    if (!visible || section() !== 'maia' || !g || g.done) return;
+    if (['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName) || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (/^[a-hKQRBNOo0-8xX=]$/.test(e.key)) $('pl-move').focus();
+  });
+  render();
+
+  return {
+    show() { visible = true; renderSection(); },
+    hide() { visible = false; },
+    get state() { return g; },
+  };
+}

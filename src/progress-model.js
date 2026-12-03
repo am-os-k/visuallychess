@@ -1,0 +1,223 @@
+// Progress format, merging and backup files. Pure functions only (no DOM, no storage), so the
+// same code can run in the app, in tests, and later on a sync server.
+//
+// Format 2 is built so that progress from several devices can be combined:
+//   attempts[]    puzzle results (Tactics and Opening)   → those ratings are recalculated from them
+//   endgames[]    endgame conversion results
+//   maia.games[]  games against Maia                     → Maia ratings are recalculated from them
+//   games{}       miniature practice per game: best score, mastered, last time, runs per device,
+//                 tag/untag = when it was added to / removed from "Memorised" (latest wins)
+//   del[]         ids of results removed afterwards (e.g. a retried endgame), so they stay removed
+//   clearedAt     time of the last "Reset", so a reset also applies to older copies
+// Every result has a unique id `u`. mergeProgress(a, b) keeps the union, and gives the same
+// answer in any order and when repeated, so a backup can be merged in either direction, as
+// often as you like. A future sync server (sync code or "Log in with Lichess") only has to
+// store one merged copy per person and run the same merge: see README, "Sync later".
+import { glicko2 } from './glicko2.js';
+
+export const APP_ID = 'visuallychess';
+const OLD_APP_IDS = ['blind-tactics'];   // the app's name before December 2026
+export const FORMAT = 2;
+export const NEW_RATING = { r: 1500, rd: 500, vol: 0.09, n: 0, w: 0, best: null, hist: [] };
+export const MAIA_START = { r: 1500, rd: 350, vol: 0.06 };
+export const MAIA_RD = 60;            // Maia's rating counts as well known
+export const PUZZLE_RD = 80;          // used when a puzzle's own RD is unknown
+export const provisional = (r) => r.rd > 110;
+
+const arr = (x) => (Array.isArray(x) ? x : []);
+const isObj = (x) => !!x && typeof x === 'object' && !Array.isArray(x);
+const hasTime = (x) => isObj(x) && Number.isFinite(x.t);
+const byTime = (a, b) => a.t - b.t || (a.u < b.u ? -1 : a.u > b.u ? 1 : 0);
+
+// ------------------------------------------------------------------- ids ---
+function randomPart(n) {
+  const a = new Uint8Array(n);
+  (globalThis.crypto || { getRandomValues: (x) => x.map(() => Math.floor(Math.random() * 256)) }).getRandomValues(a);
+  return Array.from(a, (x) => (x % 36).toString(36)).join('');
+}
+/** A new unique id for a result or a device: time + random, e.g. "mj3k2x1a-4fz0q". */
+export const newId = (t = Date.now()) => `${t.toString(36)}-${randomPart(5)}`;
+function fnv(s) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193); }
+  return (h >>> 0).toString(36);
+}
+// Results saved before format 2 have no id. They get one made from their content, so the
+// same old result on two devices gets the same id and is counted once.
+const withId = (x, kind, fields) => (typeof x.u === 'string' ? x : { ...x, u: `L${x.t.toString(36)}${kind}${fnv(JSON.stringify(fields))}` });
+
+// ------------------------------------------------------------- normalise ---
+/** Any stored or imported progress (format 1 or 2, possibly damaged) → a clean format-2 object. */
+export function normaliseProgress(p) {
+  if (!isObj(p)) p = {};
+  const out = {
+    v: FORMAT,
+    ratings: isObj(p.ratings) ? p.ratings : {},
+    attempts: arr(p.attempts).filter((a) => hasTime(a) && a.id != null).map((a) => withId(a, 'a', [a.id, a.h, !!a.ok])),
+    endgames: arr(p.endgames).filter(hasTime).map((e) => withId(e, 'e', [e.key, e.mode, !!e.ok])),
+    games: {},
+    del: arr(p.del).filter((u) => typeof u === 'string'),
+    clearedAt: Number.isFinite(p.clearedAt) ? p.clearedAt : 0,
+  };
+  for (const [id, s] of Object.entries(isObj(p.games) ? p.games : {})) {
+    if (!isObj(s)) continue;
+    const runs = isObj(s.runs) ? { ...s.runs } : { L: Number(s.n) || 0 };   // old: one total
+    out.games[id] = { ...s, runs, n: sum(runs) };
+  }
+  if (isObj(p.maia)) {
+    out.maia = { ...p.maia, games: arr(p.maia.games).filter(hasTime).map((g) => withId(g, 'm', [g.view, g.elo, g.score, g.plies])) };
+  }
+  return out;
+}
+const sum = (o) => Object.values(o).reduce((s, x) => s + (Number(x) || 0), 0);
+
+/** Count one finished practice run of a miniature, per device, so merging can't double-count. */
+export function countRun(entry, deviceId) {
+  entry.runs ||= {};
+  entry.runs[deviceId] = (entry.runs[deviceId] || 0) + 1;
+  entry.n = sum(entry.runs);
+}
+
+// ----------------------------------------------------------------- merge ---
+// Same id on both sides: normally identical. If not (an older copy without a field), keep
+// the fuller one; ties are broken by content so the result doesn't depend on the order.
+function pick(x, y) {
+  const kx = Object.keys(x).length, ky = Object.keys(y).length;
+  if (kx !== ky) return kx > ky ? x : y;
+  const sx = JSON.stringify(x), sy = JSON.stringify(y);
+  return sx >= sy ? x : y;
+}
+function unionLog(xs, ys, keep) {
+  const m = new Map();
+  for (const x of [...xs, ...ys]) {
+    if (!keep(x)) continue;
+    const prev = m.get(x.u);
+    m.set(x.u, prev ? pick(prev, x) : x);
+  }
+  return [...m.values()].map((x) => ({ ...x })).sort(byTime);   // copies: the inputs stay untouched
+}
+function mergeGame(x, y) {
+  if (!x || !y) return { ...(x || y) };
+  const runs = { ...x.runs };
+  for (const [k, n] of Object.entries(y.runs || {})) runs[k] = Math.max(runs[k] || 0, n);
+  const better = (a, b) => (!a ? b : !b ? a : (b.mistakes < a.mistakes || (b.mistakes === a.mistakes && (b.helped ?? 0) < (a.helped ?? 0))) ? b : a);
+  const out = { ...x, ...y, runs, n: sum(runs), last: Math.max(x.last || 0, y.last || 0) };
+  for (const k of ['tag', 'untag']) { const t = Math.max(x[k] || 0, y[k] || 0); if (t) out[k] = t; else delete out[k]; }
+  if (!out.last) delete out.last;
+  const best = better(x.best, y.best);
+  if (best) out.best = best; else delete out.best;
+  if (x.mastered || y.mastered) out.mastered = true; else delete out.mastered;
+  return out;
+}
+
+/** Combine two progress objects. Ratings are recalculated (pass the puzzle RD lookup for old results). */
+export function mergeProgress(a, b, opts = {}) {
+  a = normaliseProgress(a); b = normaliseProgress(b);
+  const clearedAt = Math.max(a.clearedAt, b.clearedAt);
+  const del = [...new Set([...a.del, ...b.del])].sort();
+  const gone = new Set(del);
+  const keep = (x) => x.t > clearedAt && !gone.has(x.u);
+  const out = { v: FORMAT, ratings: {}, attempts: unionLog(a.attempts, b.attempts, keep),
+    endgames: unionLog(a.endgames, b.endgames, keep), games: {}, del, clearedAt };
+  for (const id of new Set([...Object.keys(a.games), ...Object.keys(b.games)])) {
+    const g = mergeGame(a.games[id], b.games[id]);
+    if (!clearedAt || Math.max(g.last || 0, g.tag || 0, g.untag || 0) > clearedAt) out.games[id] = g;
+  }
+  if (a.maia || b.maia) out.maia = { ...(a.maia || {}), ...(b.maia || {}), games: unionLog(a.maia?.games || [], b.maia?.games || [], keep) };
+  return deriveRatings(out, opts);
+}
+
+// ------------------------------------------------------- derived ratings ---
+/**
+ * Recalculate every rating by replaying the results in time order (Glicko-2 with no time
+ * decay, exactly as when they were played). Only the first attempt at a puzzle is rated.
+ * opts.puzzleRd(id) gives a puzzle's RD for old results that didn't store it.
+ */
+export function deriveRatings(p, { puzzleRd } = {}) {
+  const tracks = {}, seen = new Set();
+  for (const a of [...p.attempts].sort(byTime)) {
+    if (seen.has(a.id)) { a.d = null; continue; }
+    seen.add(a.id);
+    const t = tracks[a.h] ||= { ...NEW_RATING, hist: [] };
+    const rd = a.prd || puzzleRd?.(a.id) || PUZZLE_RD;
+    const after = glicko2(t, { r: a.pr, rd }, a.ok ? 1 : 0);
+    a.d = Math.round(after.r) - Math.round(t.r);
+    const best = provisional(after) ? t.best : Math.max(t.best ?? 0, Math.round(after.r));
+    t.hist.push([a.t, Math.round(after.r), Math.round(after.rd)]);
+    Object.assign(t, after, { n: t.n + 1, w: t.w + (a.ok ? 1 : 0), best });
+  }
+  p.ratings = tracks;
+  if (p.maia) {
+    const st = { blind: { ...MAIA_START }, board: { ...MAIA_START } };
+    for (const g of [...p.maia.games].sort(byTime)) {
+      const before = st[g.view] ||= { ...MAIA_START };
+      if (!g.rated) { g.before = g.after = Math.round(before.r); continue; }
+      const after = glicko2(before, { r: g.elo, rd: MAIA_RD }, g.score);
+      g.before = Math.round(before.r); g.after = Math.round(after.r);
+      st[g.view] = after;
+    }
+    Object.assign(p.maia, st);
+  }
+  return p;
+}
+
+// ------------------------------------------------------------- summaries ---
+/** Ids of every result, for comparing two copies. */
+export function resultIds(p) {
+  return { attempts: new Set(p.attempts.map((x) => x.u)), endgames: new Set(p.endgames.map((x) => x.u)),
+    maia: new Set((p.maia?.games || []).map((x) => x.u)) };
+}
+export function counts(p) {
+  return { attempts: p.attempts.length, endgames: p.endgames.length, maia: p.maia?.games?.length || 0,
+    miniatures: Object.values(p.games).filter((g) => g.n > 0).length };
+}
+/** Number of results in p newer than time t (for the backup reminder). */
+export function resultsSince(p, t) {
+  let n = 0;
+  for (const list of [p.attempts, p.endgames, p.maia?.games || []]) for (const x of list) if (x.t > t) n++;
+  return n;
+}
+/** What changed from `before` to `after` (e.g. a merge): results added and removed, per kind. */
+export function compare(before, after) {
+  const B = resultIds(before), A = resultIds(after);
+  const out = { added: {}, removed: {} };
+  for (const k of Object.keys(B)) {
+    out.added[k] = [...A[k]].filter((u) => !B[k].has(u)).length;
+    out.removed[k] = [...B[k]].filter((u) => !A[k].has(u)).length;
+  }
+  const runs = (p) => Object.values(p.games).reduce((s, g) => s + (g.n || 0), 0);
+  out.added.runs = Math.max(0, runs(after) - runs(before));
+  out.removed.runs = Math.max(0, runs(before) - runs(after));
+  out.changed = Object.values(out.added).some(Boolean) || Object.values(out.removed).some(Boolean);
+  return out;
+}
+
+// ---------------------------------------------------------- backup files ---
+/** The backup file's contents. Includes the (recalculated) ratings for reading convenience. */
+export function makeBackup({ progress, settings, settingsAt = 0, device = null, build = '' }) {
+  return { app: APP_ID, kind: 'backup', format: FORMAT, exported: new Date().toISOString(), build,
+    device, settingsAt, settings, progress };
+}
+/** Parse a backup file or pasted text. Accepts format 1 ("Copy progress" before Dec 2026) and 2. */
+export function readBackup(text) {
+  let d;
+  try { d = JSON.parse(String(text).trim()); } catch { throw new Error("this isn't a backup file from this app"); }
+  if (!isObj(d) || ![APP_ID, ...OLD_APP_IDS].includes(d.app) || !isObj(d.progress)) throw new Error("this isn't a backup file from this app");
+  const format = Number(d.format || d.v || 1);
+  if (format > FORMAT) throw new Error('this backup comes from a newer version of the app. Reload the app to update it, then try again');
+  const exported = Date.parse(d.exported) || null;
+  return { format, exported, device: isObj(d.device) ? d.device : null,
+    settings: isObj(d.settings) ? d.settings : null, settingsAt: Number(d.settingsAt) || exported || 0,
+    progress: normaliseProgress(d.progress) };
+}
+
+/** Saved opening lines from both sides (by name and moves), so applying settings never loses one. */
+export function unionSavedLines(a = [], b = []) {
+  const out = [], seen = new Set();
+  for (const l of [...arr(a), ...arr(b)]) {
+    if (!isObj(l) || !Array.isArray(l.moves)) continue;
+    const k = `${l.name}|${l.moves.join(' ')}`;
+    if (!seen.has(k)) { seen.add(k); out.push(l); }
+  }
+  return out;
+}

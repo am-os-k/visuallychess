@@ -1,0 +1,514 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- The browser enforces this list: the app can only talk to itself and the hosts under connect-src, and only when you use those features. build.mjs removes the hosts of parked features (src/features.js). -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://tablebase.lichess.ovh; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>visuallychess</title>
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#262421">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="visuallychess">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand"><span class="logo" aria-hidden="true">♞</span><span class="brand-text">visuallychess</span></div>
+  <nav class="tabs" role="tablist">
+    <button role="tab" data-tab="train" aria-selected="true">Tactics</button>
+    <button role="tab" data-tab="opening">Opening</button>
+    <button role="tab" data-tab="endgames">Endgame</button>
+    <button role="tab" data-tab="games">Games</button>
+    <button role="tab" data-tab="stats" class="icon" aria-label="Stats" title="Stats"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>
+    <button role="tab" data-tab="settings" class="icon" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></button>
+  </nav>
+</header>
+
+<main class="layout">
+  <section class="board-col">
+    <div id="eg-col" hidden>
+      <div class="eg-top"><span id="eg-opp-name">Stockfish</span></div>
+      <div class="board-wrap"><div id="eg-board" class="cg-wrap"></div>
+        <div id="eg-pop" class="board-pop" role="alertdialog" aria-labelledby="eg-pop-title" aria-describedby="eg-pop-text" hidden>
+          <div class="pop-card" id="eg-pop-card">
+            <button type="button" class="pop-x" id="eg-pop-x" aria-label="Close">×</button>
+            <div class="pop-title" id="eg-pop-title"></div>
+            <p class="pop-text" id="eg-pop-text"></p>
+            <div class="pop-actions" id="eg-pop-actions"></div>
+          </div>
+        </div>
+      </div>
+      <div class="eg-bottom"><span class="eg-blind-only" hidden>You</span><span id="eg-clock-me" class="clock eg-speed-only">–</span></div>
+      <div class="under-slot" id="eg-play-under"></div>
+      <div id="eg-an" class="an an-under" hidden></div>
+    </div>
+    <div id="gm-col" hidden>
+      <div id="gm-boardbox" data-feature="miniatures"><div class="board-wrap"><div id="gm-board" class="cg-wrap"></div></div>
+        <span class="review gm-ctrl" id="gm-ctrl" hidden>
+          <button type="button" id="gm-first" aria-label="Start">⏮</button>
+          <button type="button" id="gm-prev" aria-label="Back">◀</button>
+          <button type="button" id="gm-auto">▶︎ Play</button>
+          <button type="button" id="gm-next" aria-label="Forward">▶</button>
+          <button type="button" id="gm-last" aria-label="End">⏭</button>
+        </span>
+        <div id="gm-an-browse" class="an an-under" hidden></div>
+        <div id="gm-an-mem" class="an an-under" hidden></div>
+      </div>
+      <div id="pl-boardbox">
+        <div class="eg-top"><span id="pl-top">Maia</span></div>
+        <div class="board-wrap"><div id="pl-board" class="cg-wrap"></div></div>
+        <div class="eg-bottom"><span id="pl-bottom">You</span></div>
+        <div class="under-slot" id="pl-play-under"></div>
+        <div id="pl-an" class="an an-under" hidden></div>
+      </div>
+    </div>
+    <div class="board-wrap" id="pz-board"><div id="board" class="cg-wrap"></div></div>
+    <div class="board-none" id="pz-none" hidden><p>No board: picture the game from move 1.</p></div>
+    <div id="review" class="review" hidden>
+      <button id="rv-first" aria-label="First position">⏮</button>
+      <button id="rv-prev" aria-label="Previous move">◀</button>
+      <button id="rv-next" aria-label="Next move">▶</button>
+      <button id="rv-last" aria-label="Final position">⏭</button>
+    </div>
+    <div id="pz-an" class="an an-under" hidden></div>
+  </section>
+
+  <section class="side">
+    <!-- TRAIN -->
+    <div class="pane" id="pane-train">
+      <div class="view-pick" id="op-view" hidden>
+        <span>Show</span>
+        <span class="seg" id="op-view-seg">
+          <button type="button" data-v="board">Starting position</button>
+          <button type="button" data-v="empty">Empty board</button>
+          <button type="button" data-v="none">No board</button>
+        </span>
+        <div class="op-len"><span>Game length</span>
+          <span class="plies-pick"><input id="op-plies" type="range" min="4" max="20" step="1" aria-label="Plies from move 1 to the puzzle"><output id="op-plies-val"></output></span>
+        </div>
+        <span class="muted small" id="op-count"></span>
+      </div>
+      <div class="rating-strip">
+        <div><span class="muted">Your rating</span> · <span id="r-plies">6 plies</span></div>
+        <div class="r-val"><span id="r-val">1500?</span><span id="r-delta" class="delta"></span></div>
+      </div>
+
+      <div id="filter-note" class="filter-note" hidden></div>
+      <div class="box">
+        <div id="status" class="status">Loading puzzles…</div>
+        <ol id="moves" class="moves" aria-live="polite"></ol>
+        <form id="move-form" class="move-form" autocomplete="off">
+          <input id="move-in" type="text" spellcheck="false" autocapitalize="off" autocorrect="off"
+                 placeholder="Your move, e.g. Nxe5" aria-label="Your move in algebraic notation">
+          <button type="submit" class="primary">Play</button>
+        </form>
+        <div id="keypad" class="keypad" hidden></div>
+        <div id="feedback" class="feedback" role="status"></div>
+        <div class="actions">
+          <button id="btn-solution">Show solution</button>
+          <button id="btn-next" class="primary" hidden>Next puzzle ⏎</button>
+        </div>
+      </div>
+
+      <div class="box info" id="info"></div>
+    </div>
+
+    <!-- ENDGAMES -->
+    <div class="pane" id="pane-endgames" hidden>
+      <div class="box">
+        <div class="seg modes" id="eg-mode" role="group" aria-label="Endgame training" data-feature="speedEndgames">
+          <button type="button" data-v="speed">Speed</button>
+          <button type="button" data-v="blind">Blindfold</button>
+        </div>
+        <div id="eg-info"></div>
+        <ol id="eg-moves" class="moves" hidden></ol>
+        <div id="eg-play-side"><div id="eg-play" class="play-ctrls">
+        <form id="eg-move-form" class="move-form" autocomplete="off" hidden>
+          <input id="eg-move" class="text" type="text" placeholder="Type a move, e.g. Kd4" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="send" aria-label="Your move">
+          <button type="submit" class="primary">Play</button>
+        </form>
+        <div id="eg-note" class="eg-note muted" aria-live="polite"></div>
+        <div id="eg-result" class="feedback" role="status"></div>
+        <div class="actions" id="eg-actions" hidden>
+          <button type="button" id="eg-peek" hidden>Show pieces</button>
+          <button type="button" id="eg-giveup">Give up</button>
+          <button type="button" id="eg-takeback" hidden>Retry move</button>
+          <button type="button" id="eg-best" hidden>Show best move</button>
+          <button type="button" id="eg-continue" hidden>Continue</button>
+          <button type="button" id="eg-retry">Reset position</button>
+          <button type="button" id="eg-next" class="primary">Next position</button>
+        </div>
+        </div></div>
+      </div>
+      <div class="box" id="eg-blindbox" hidden>
+        <h2>Winning endings from Lichess puzzles</h2>
+        <p class="muted small">Each position starts where a popular Lichess endgame puzzle ends (after the opponent's best reply): the tactic is solved, only the technique is left. Study the position; when you make your first move, the pieces disappear and only the last move stays highlighted. Untimed. You're told when the win slips to a draw or a loss.</p>
+        <label class="row">Difficulty
+          <select id="eb-level" aria-label="Difficulty">
+            <option value="easy">Easy: mop-up (+5 or more, up to 8 pieces)</option>
+            <option value="medium">Medium (+3 to +6, up to 12 pieces)</option>
+            <option value="hard">Hard (+1.5 to +3)</option>
+            <option value="custom">Custom</option>
+          </select>
+        </label>
+        <div class="rep-form">
+          <span>Advantage</span>
+          <input id="eb-lo" class="num" type="number" step="0.5" min="0" aria-label="Minimum advantage in pawns"> to
+          <input id="eb-hi" class="num" type="number" step="0.5" placeholder="any" aria-label="Maximum advantage in pawns (empty = no limit)"> pawns
+        </div>
+        <label class="row check"><input type="checkbox" id="eb-mates"> also positions with a forced mate</label>
+        <div class="rep-form">
+          <select id="eb-type" aria-label="Kind of ending">
+            <option value="any">All endings</option>
+            <option value="pawnEndgame">Pawn endings</option>
+            <option value="rookEndgame">Rook endings</option>
+            <option value="bishopEndgame">Bishop endings</option>
+            <option value="knightEndgame">Knight endings</option>
+            <option value="queenEndgame">Queen endings</option>
+            <option value="queenRookEndgame">Queen and rook endings</option>
+            <option value="other">Mixed endings</option>
+          </select>
+          <select id="eb-pieces" aria-label="Number of pieces">
+            <option value="0">any number of pieces</option>
+            <option value="5">up to 5 pieces</option>
+            <option value="7">up to 7 pieces</option>
+            <option value="8">up to 8 pieces</option>
+            <option value="10">up to 10 pieces</option>
+            <option value="12">up to 12 pieces</option>
+            <option value="14">up to 14 pieces</option>
+          </select>
+        </div>
+        <label class="row check"><input type="checkbox" id="eb-arrow"> Arrow for the opponent's last move</label>
+        <button type="button" id="eb-start" class="primary wide">Start</button>
+        <div id="eb-msg" class="small muted"></div>
+      </div>
+      <div class="box" data-feature="speedEndgames gameImport">
+        <h2>From your bullet games</h2>
+        <p class="muted small">Finds bullet games you lost on time while winning the endgame. Training starts where you entered the endgame with your advantage in range, or where the advantage appeared.</p>
+        <div class="rep-form">
+          <select id="eg-site" aria-label="Site"><option value="lichess">Lichess</option><option value="chesscom">Chess.com</option></select>
+          <input id="eg-user" class="text" type="text" placeholder="Username" autocapitalize="off" spellcheck="false" aria-label="Username">
+        </div>
+        <div class="rep-form">
+          <span>Advantage</span>
+          <input id="eg-min" class="num" type="number" step="0.5" value="3" aria-label="Minimum advantage in pawns"> to
+          <input id="eg-maxev" class="num" type="number" step="0.5" value="5" placeholder="any" aria-label="Maximum advantage in pawns (empty = no limit)"> pawns
+        </div>
+        <div class="rep-form">
+          <select id="eg-max" aria-label="How many games"><option value="100">last 100 bullet games</option><option value="200" selected>last 200 bullet games</option><option value="500">last 500 bullet games</option></select>
+          <label class="check"><input type="checkbox" id="eg-other"> also games I lost or drew on the board</label>
+        </div>
+        <button type="button" id="eg-scan" class="primary wide">Find my lost endgames</button>
+        <div id="eg-msg" class="small muted"></div>
+        <div id="eg-list" class="eg-list"></div>
+      </div>
+      <div class="box">
+        <h2>Technique drills</h2>
+        <p class="muted small eg-speed-only">Random winning positions; mate before your clock runs out.</p>
+        <p class="muted small eg-blind-only" hidden>Random winning positions with only a few pieces. Study the position, then mate blindfold.</p>
+        <div class="drills" id="eg-drills">
+          <button type="button" data-drill="KQK">King + queen</button>
+          <button type="button" data-drill="KRK">King + rook</button>
+          <button type="button" data-drill="KBBK">Two bishops</button>
+          <button type="button" data-drill="KBNK">Bishop + knight</button>
+          <button type="button" data-drill="KQKR">Queen vs rook</button>
+        </div>
+        <div id="eg-drill-msg" class="small muted"></div>
+      </div>
+      <div class="box">
+        <h2><span class="eg-speed-only">Clock &amp; opponent</span><span class="eg-blind-only" hidden>Defence</span></h2>
+        <div class="row col eg-speed-only">Your clock for your games
+          <label class="check"><input type="radio" name="eg-clock" value="game"> the time you had in that game (+ its increment)</label>
+          <label class="check"><input type="radio" name="eg-clock" value="custom"> <input id="eg-secs" class="num" type="number" min="1" step="1" aria-label="Seconds"> s + <input id="eg-inc" class="num" type="number" min="0" step="1" aria-label="Increment"> s per move</label>
+          <label class="check"><input type="radio" name="eg-clock" value="none"> no clock, just time me</label>
+        </div>
+        <label class="row eg-speed-only">Drill clock <span><input id="eg-drill-secs" class="num" type="number" min="5" step="5" aria-label="Drill seconds"> s</span></label>
+        <label class="row">Opponent
+          <select id="eg-opp"><option value="stockfish">Stockfish: best defence</option><option value="maia">Maia: human-like defence</option></select>
+        </label>
+        <label class="row" id="eg-maia-row" hidden>Maia's rating <select id="eg-maia-elo"></select></label>
+        <p class="muted small" id="eg-maia-note" hidden></p>
+        <label class="row">Stockfish speed
+          <select id="eg-speed"><option value="100">instant (0.1 s)</option><option value="300">fast (0.3 s)</option><option value="1000">strong (1 s)</option></select>
+        </label>
+        <label class="row check"><input id="eg-tb" type="checkbox"> Perfect defence from the Lichess tablebase with 7 pieces or fewer</label>
+        <p class="muted small eg-speed-only">Promotions are always to a queen. Premoves work while Stockfish thinks; its thinking time doesn't count against you.</p>
+        <p class="muted small eg-blind-only" hidden>Blindfold games have no clock; Stockfish takes at least 0.5 s per move so it can judge the position. Promotions are to a queen unless you type another piece (e8=N).</p>
+      </div>
+    </div>
+
+    <!-- GAMES -->
+    <div class="pane" id="pane-games" hidden>
+      <div class="seg modes" id="gm-section" role="group" aria-label="Games" data-feature="miniatures">
+        <button type="button" data-v="mini">Miniatures</button>
+        <button type="button" data-v="maia">Play Maia</button>
+      </div>
+      <div class="box" id="pl-box">
+        <div class="pl-rating"><span class="muted">Your rating vs Maia · <span id="pl-track"></span></span><b id="pl-rating"></b></div>
+        <div id="pl-info"></div>
+        <ol id="pl-moves" class="moves" hidden></ol>
+        <div id="pl-play-side"><div id="pl-play" class="play-ctrls">
+        <form id="pl-move-form" class="move-form" autocomplete="off" hidden>
+          <input id="pl-move" class="text" type="text" placeholder="Type a move, e.g. Nf3" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="send" aria-label="Your move">
+          <button type="submit" class="primary">Play</button>
+        </form>
+        <div id="pl-note" class="eg-note muted" aria-live="polite"></div>
+        <div id="pl-result" class="feedback" role="status"></div>
+        <div class="actions" id="pl-actions">
+          <button type="button" id="pl-peek" hidden>Show pieces</button>
+          <button type="button" id="pl-draw" hidden>Offer draw</button>
+          <button type="button" id="pl-resign" hidden>Resign</button>
+          <button type="button" id="pl-copy" hidden>Copy PGN</button>
+          <button type="button" id="pl-new" class="primary">Start a game</button>
+        </div>
+        </div></div>
+      </div>
+      <div class="box" id="pl-setup">
+        <h2>Play Maia</h2>
+        <p class="muted small">Maia-3 is a neural network trained on millions of Lichess games to play like a human of a given rating, mistakes included. It runs on your device. Your rating starts at 1500 and Maia plays at your current rating, so games stay close; after every win, draw or loss your rating, and with it Maia, adjusts.</p>
+        <div class="row">You play <span class="seg" id="pl-color"><button type="button" data-v="white">White</button><button type="button" data-v="black">Black</button><button type="button" data-v="random">Random</button></span></div>
+        <div class="row">View <span class="seg" id="pl-view"><button type="button" data-v="blind">Blindfold</button><button type="button" data-v="board">Board</button></span></div>
+        <label class="row check" id="pl-arrow-row"><input type="checkbox" id="pl-arrow"> Arrow for Maia's last move (blindfold)</label>
+        <label class="row">Maia's rating <select id="pl-elo"></select></label>
+        <p class="muted small">Untimed. Blindfold and board games have separate ratings; peeking during a blindfold game makes it unrated. Maia resigns hopeless positions and accepts a draw offer when the position is level.</p>
+        <div id="pl-dl" class="small"></div>
+      </div>
+      <div class="box" id="pl-hist" hidden>
+        <h2>Recent games</h2>
+        <div id="pl-list" class="eg-list"></div>
+      </div>
+      <div class="box" id="gm-listbox" data-feature="miniatures">
+        <h2>Miniatures</h2>
+        <div class="seg modes" id="gm-lists"><button type="button" data-v="all">All games</button><button type="button" data-v="mine">Memorised <span id="gm-mine-n"></span></button></div>
+        <p class="muted small" id="gm-hint"></p>
+        <label class="row">Player <select id="gm-player"><option value="">All players</option></select></label>
+        <div class="list-head"><label class="check small"><input type="checkbox" id="gm-onlymate"> Only games ending in mate</label><span id="gm-count" class="muted small"></span></div>
+        <div class="actions"><button type="button" id="gm-random" class="primary">Random game</button></div>
+        <div id="gm-list" class="gm-list"></div>
+      </div>
+      <div class="box" id="gm-play" data-feature="miniatures" hidden>
+        <button type="button" class="link" id="gm-back">← All games</button>
+        <h2 id="gm-title"></h2>
+        <p class="muted small" id="gm-sub"></p>
+        <div class="seg modes" id="gm-mode"><button type="button" data-v="browse">Browse</button><button type="button" data-v="memory">Memory</button></div>
+        <div id="gm-browse">
+          <div class="muted small" id="gm-pos"></div>
+          <ol id="gm-moves" class="moves"></ol>
+          <p class="muted small">Step through with ◀ ▶ or the arrow keys. When you think you know it, switch to <b>Memory</b> and play every move yourself, for both sides.</p>
+        </div>
+        <div id="gm-memory" hidden>
+          <div class="status" id="gm-pstatus"></div>
+          <div id="gm-pfeed" class="feedback" role="status"></div>
+          <div class="muted small" id="gm-pscore"></div>
+          <ol id="gm-pmoves" class="moves"></ol>
+          <div class="actions">
+            <button type="button" id="gm-showmove">Show move</button>
+            <button type="button" id="gm-restart">Start again</button>
+            <button type="button" id="gm-nextrecall" class="primary" hidden>Recall another game</button>
+          </div>
+        </div>
+        <p class="muted small gm-mine" id="gm-tagged" hidden>In your memorised games. <button type="button" class="link" id="gm-untag">Remove</button></p>
+      </div>
+    </div>
+
+    <!-- STATS -->
+    <div class="pane" id="pane-stats" hidden>
+      <div class="remind" id="bk-remind" hidden>
+        <span id="bk-remind-text"></span>
+        <span class="remind-acts"><button type="button" id="bk-remind-save" class="primary">Save backup</button><button type="button" id="bk-remind-later">Not now</button></span>
+      </div>
+      <div class="box">
+        <h2>Rating by hidden plies</h2>
+        <p class="muted small">Glicko-2, like Lichess puzzles, kept separately for each number of hidden plies. "?" means the rating is still provisional.</p>
+        <table class="rtable">
+          <thead><tr><th>Training</th><th>Rating</th><th>Puzzles</th><th>Solved</th><th>Best</th></tr></thead>
+          <tbody id="rtable"></tbody>
+        </table>
+      </div>
+      <div class="box">
+        <h2>Progress over time</h2>
+        <div class="fig" id="chart-fig"><svg id="chart" role="img" aria-label="Rating history per number of hidden plies"></svg></div>
+        <div id="chart-legend" class="legend"></div>
+      </div>
+      <div class="box">
+        <h2>Themes</h2>
+        <p class="muted small">Performance = average puzzle rating + 400 × (solved − failed) / played, from rated first attempts. Weakest first; themes need 3+ puzzles.</p>
+        <label class="row check"><input id="th-cur" type="checkbox" checked><span>Only <span id="th-plies">6</span>-ply puzzles</span></label>
+        <table class="rtable" id="th-table">
+          <thead><tr><th>Theme</th><th>Played</th><th>Solved</th><th>Perf.</th><th></th></tr></thead>
+          <tbody id="th-body"></tbody>
+        </table>
+      </div>
+      <div class="box">
+        <h2>Recent puzzles</h2>
+        <ol id="recent" class="recent"></ol>
+      </div>
+      <div class="box">
+        <h2>Your data</h2>
+        <p class="muted small">Your progress is saved in this browser only. <a href="#backup" id="to-backup">Back it up or move it to another device</a> in Settings.</p>
+      </div>
+    </div>
+
+    <!-- SETTINGS -->
+    <div class="pane" id="pane-settings" hidden>
+      <div class="box">
+        <h2>Training</h2>
+        <div class="row">Hidden plies
+          <span class="plies-pick"><input id="set-plies" type="range" min="2" max="20" step="1" aria-label="Hidden plies"><output id="set-plies-val">6</output></span>
+        </div>
+        <label class="row">Difficulty
+          <select id="set-diff">
+            <option value="-600">Easiest</option><option value="-300">Easier</option>
+            <option value="0">Normal</option><option value="300">Harder</option>
+            <option value="600">Hardest</option><option value="custom">Custom range</option>
+          </select>
+        </label>
+        <div class="row" id="custom-range" hidden>Puzzle rating
+          <span class="pair"><input id="set-rmin" type="number" step="50" inputmode="numeric"> – <input id="set-rmax" type="number" step="50" inputmode="numeric"></span>
+        </div>
+        <div class="row">Blunderer rating
+          <span class="pair"><input id="set-bmin" type="number" step="50" inputmode="numeric"> – <input id="set-bmax" type="number" step="50" inputmode="numeric"></span>
+        </div>
+        <label class="row check"><input id="set-close" type="checkbox"> Only games between players within 120 rating points</label>
+        <div class="row">Solve as
+          <span class="seg" id="set-side"></span>
+        </div>
+        <div class="row col">Themes <span class="muted small" id="theme-note">all themes</span>
+          <div class="chips" id="set-themes"></div>
+        </div>
+        <p class="pool" id="pool-count"></p>
+      </div>
+      <div class="box" id="open-box">
+        <h2>Openings</h2>
+        <div class="open-active" id="open-active"></div>
+        <div class="seg modes" role="group" aria-label="How to pick openings">
+          <button type="button" data-act="mode" data-v="families">Families</button>
+          <button type="button" data-act="mode" data-v="explorer">Moves</button>
+          <button type="button" data-act="mode" data-v="games" data-feature="gameImport">My games</button>
+        </div>
+        <div id="om-families">
+          <input id="fam-search" class="text" type="search" placeholder="Search, e.g. Sicilian" aria-label="Search openings">
+          <div id="fam-list" class="ol"></div>
+        </div>
+        <div id="om-explorer" hidden>
+          <div class="ex-board-wrap"><div id="ex-board" class="cg-wrap"></div></div>
+          <div id="ex-line" class="ex-line"></div>
+          <div id="ex-count" class="pool"></div>
+          <div class="ex-input">
+            <input id="ex-san" class="text" type="text" placeholder="Type a move, e.g. e4" autocapitalize="off" spellcheck="false" aria-label="Type a move">
+            <button type="button" data-act="ex-back" aria-label="Take back">◀</button>
+            <button type="button" data-act="ex-reset">Reset</button>
+            <button type="button" data-act="ex-flip" aria-label="Flip board">⇅</button>
+          </div>
+          <div id="ex-msg" class="feedback bad"></div>
+          <div class="ol-head">Next moves in puzzle games</div>
+          <div id="ex-next" class="ex-next"></div>
+          <div class="ex-save">
+            <input id="ex-name" class="text" type="text" placeholder="Name this line" aria-label="Name for this line">
+            <button type="button" class="primary" data-act="ex-save">Save line</button>
+          </div>
+          <div id="ex-status" class="muted small"></div>
+        </div>
+        <div id="om-games" data-feature="gameImport" hidden>
+          <p class="muted small">Finds the openings you play, then trains you on puzzles from them.</p>
+          <div class="rep-form">
+            <select id="rep-site" aria-label="Site"><option value="lichess">Lichess</option><option value="chesscom">Chess.com</option></select>
+            <input id="rep-user" class="text" type="text" placeholder="Username" autocapitalize="off" spellcheck="false" aria-label="Username">
+          </div>
+          <div class="rep-form">
+            <label class="check"><input type="checkbox" id="rep-blitz"> Blitz</label>
+            <label class="check"><input type="checkbox" id="rep-rapid"> Rapid</label>
+            <label class="check"><input type="checkbox" id="rep-classical"> Classical</label>
+            <select id="rep-max" aria-label="How many games"><option value="100">last 100 games</option><option value="300">last 300 games</option><option value="1000">last 1000 games</option></select>
+          </div>
+          <button type="button" id="rep-import" class="primary wide" data-act="rep-import">Load my openings</button>
+          <div id="rep-msg" class="small muted"></div>
+          <div class="rep-opts">
+            <span>Puzzles where</span>
+            <label class="check"><input type="radio" name="rep-side" value="mine" checked> I'm the one to move</label>
+            <label class="check"><input type="radio" name="rep-side" value="both"> either side moves</label>
+            <label>Group by <select id="rep-level"><option value="variation">variation</option><option value="family">family</option></select></label>
+          </div>
+          <div id="rep-result"></div>
+        </div>
+      </div>
+      <div class="box">
+        <h2>Board &amp; input</h2>
+        <label class="row">Board colours
+          <span class="seg" id="set-board"></span>
+        </label>
+        <label class="row check"><input id="set-coords" type="checkbox"> Show coordinates</label>
+        <label class="row">Move lists
+          <select id="set-moverows"><option value="pairs">one move pair per row</option><option value="compact">two pairs per row (compact)</option></select>
+        </label>
+        <label class="row check"><input id="set-keypad" type="checkbox"> On-screen keypad (for phones)</label>
+      </div>
+      <div class="box">
+        <h2>Stockfish</h2>
+        <p class="muted small">After a puzzle, an exercise or a game, the switch under the board shows Stockfish's best moves as arrows, with the evaluation and the first moves of each line.</p>
+        <div class="row">Lines to show
+          <span class="plies-pick"><input id="set-lines" type="range" min="1" max="3" step="1" aria-label="Number of Stockfish lines"><output id="set-lines-val">1</output></span>
+        </div>
+        <p class="muted small">More lines share the same thinking time (1.2 s per position), so each one is a little less deep.</p>
+      </div>
+      <div class="box" id="backup">
+        <h2>Backup &amp; other devices</h2>
+        <p class="small" id="bk-summary"></p>
+        <div class="actions wrap">
+          <button type="button" id="bk-save" class="primary">Save backup file</button>
+          <button type="button" id="bk-share" hidden>Send to a device…</button>
+          <label class="filebtn">Open backup file<input id="bk-file" type="file" accept=".json,application/json,text/plain"></label>
+        </div>
+        <div class="bk-preview" id="bk-preview" hidden>
+          <p id="bk-pv-title"></p>
+          <p class="small" id="bk-pv-body"></p>
+          <fieldset class="bk-modes">
+            <label class="check"><input type="radio" name="bk-mode" value="merge" checked><span><b>Merge</b> with this device's progress (recommended): keeps everything from both and recalculates your ratings</span></label>
+            <label class="check"><input type="radio" name="bk-mode" value="replace"><span><b>Replace</b> this device's progress with the backup</span></label>
+            <label class="check"><input type="checkbox" id="bk-settings"><span>Also use the backup's settings (training filters, board, opening choices)</span></label>
+          </fieldset>
+          <p class="small bad-text" id="bk-pv-warn" hidden></p>
+          <div class="actions wrap">
+            <button type="button" id="bk-apply" class="primary">Merge</button>
+            <button type="button" id="bk-cancel">Cancel</button>
+          </div>
+        </div>
+        <div id="bk-msg" class="feedback" role="status"></div>
+        <details class="small bk-more">
+          <summary>How moving to another device works, and more options</summary>
+          <p>Save a backup file here, open it in the app on the other device and choose <b>Merge</b>. On an iPhone or iPad, send it with AirDrop or keep it in Files; on a computer it goes to your Downloads folder. Merging never loses anything, so you can do it in both directions, as often as you like. Your progress belongs to this exact web address and browser: an app installed on the home screen keeps its own copy, separate from the browser.</p>
+          <div class="actions wrap">
+            <button type="button" id="bk-copy">Copy as text</button>
+            <button type="button" id="bk-paste">Paste text…</button>
+            <button type="button" id="btn-reset" class="danger">Reset…</button>
+          </div>
+          <div id="bk-textbox" hidden>
+            <textarea id="bk-text" rows="4" spellcheck="false" placeholder="Paste a backup here"></textarea>
+            <div class="actions wrap"><button type="button" id="bk-text-ok" class="primary">Continue</button><button type="button" id="bk-text-cancel">Cancel</button></div>
+          </div>
+        </details>
+      </div>
+      <div class="box" id="privacy-box">
+        <h2>Privacy</h2>
+        <p class="small">No account, no cookies, no analytics, no ads, no Google. Your progress and settings stay in this browser; back them up as a file under Backup &amp; other devices, above. Backup files go only where you send them. Puzzles, endgame positions, opening names, Stockfish and Maia (fetched from this site the first time you play it) are part of the app, so training works offline.</p>
+        <p class="small">The app contacts another site only when you use one of these features:</p>
+        <ul class="small privacy-list">
+          <li data-feature="gameImport"><b>Loading your games</b> (My games, endgame scan): lichess.org or api.chess.com receive the username you enter.</li>
+          <li><b>Tablebase defence</b> in the endgame trainer (off unless you turn it on): positions are sent to tablebase.lichess.ovh.</li>
+          <li><b>Links to Lichess</b> open lichess.org in a new tab, without telling it where you came from.</li>
+        </ul>
+        <p class="small muted">The website's host sees ordinary request data (such as your IP address) when the app loads. Installed to your home screen, it then runs from your device.</p>
+        <label class="row check"><input id="set-offline" type="checkbox"> Offline mode: never contact other sites</label>
+      </div>
+      <p class="muted small credits">Puzzles: Lichess puzzle database (CC0). Board: chessground (GPL-3.0). Moves: chess.js. Engine: Stockfish 19 lite (GPL-3.0, stockfish.js). Opening names: lichess-org/chess-openings (CC0). <span data-feature="miniatures">Miniature games: historical game scores. </span>Tablebase: Lichess. Human-like opponent: Maia-3 (CSSLab, University of Toronto; AGPL-3.0) via maia3-js (MIT) and ONNX Runtime Web (MIT). This app is free software under the <a href="LICENSE.txt">GPL-3.0</a>.</p>
+    </div>
+  </section>
+</main>
+<script src="app.js"></script>
+</body>
+</html>

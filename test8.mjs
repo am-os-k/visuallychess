@@ -1,0 +1,22 @@
+import puppeteer from 'puppeteer-core';
+import { execSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const hits = () => (readFileSync('/tmp/serve.log', 'utf8').match(/GET \/puzzles-[0-9a-f]+\.json/g) || []).length;
+const b = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome', headless: 'new', args: ['--no-sandbox'] });
+const page = await b.newPage();
+await page.goto('http://localhost:8765/', { waitUntil: 'networkidle0' });
+await page.waitForFunction(() => window.__bt && window.__bt.cur);
+await page.evaluate(async () => { await navigator.serviceWorker.ready; });
+await wait(500);
+console.log('puzzle file downloads after first visit:', hits());
+execSync('node build.mjs ../blind-tactics/work/puzzles-app.json');   // code-only update: new sw.js, same puzzles
+await page.reload({ waitUntil: 'networkidle0' }); await wait(1500);
+await page.reload({ waitUntil: 'networkidle0' }); await wait(500);
+await page.waitForFunction(() => window.__bt && window.__bt.cur);
+const caches = await page.evaluate(async () => (await caches.keys()));
+console.log('after a code update: downloads', hits(), '| caches', caches);
+await page.setOfflineMode(true);
+await page.reload({ waitUntil: 'domcontentloaded' });
+console.log('offline after update:', await page.waitForFunction(() => window.__bt && window.__bt.cur, { timeout: 8000 }).then(() => 'works', () => 'FAILED'));
+await b.close();

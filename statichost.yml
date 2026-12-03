@@ -1,0 +1,3 @@
+# statichost.eu: publish the ready-built app as it is (no build step there).
+# Rebuild locally with `node build.mjs <puzzles-app.json>` and commit dist/ together with the source.
+public: dist

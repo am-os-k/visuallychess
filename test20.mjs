@@ -1,0 +1,11 @@
+import puppeteer from 'puppeteer-core';
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const b = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome', headless: 'new', args: ['--no-sandbox'] });
+const page = await b.newPage();
+await page.setViewport({ width: 390, height: 844, isMobile: true });
+await page.evaluateOnNewDocument(() => localStorage.setItem('bt.v1.settings', JSON.stringify({ plies: 20, keypad: true })));
+await page.goto('http://localhost:8767/', { waitUntil: 'networkidle0' });
+await page.waitForFunction(() => window.__bt && window.__bt.cur);
+console.log(await page.evaluate(() => ({ h: window.__bt.cur.h, rows: document.querySelectorAll('#moves li').length, status: document.getElementById('status').textContent })));
+await page.screenshot({ path: 'shot-15-20ply-phone.png', fullPage: true });
+await b.close();

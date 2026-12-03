@@ -1,0 +1,132 @@
+# visuallychess (app)
+
+Chess visualisation training: blind tactics, opening visualisation, blindfold endgames and blindfold games
+against Maia. Future address: visuallychess.org.
+
+Static web app (PWA). No server code, no accounts, no cookies, no analytics.
+
+## Parked features
+
+To keep the app focused on blindfold chess and visualisation, some finished parts are switched off in
+`src/features.js` (one line each). Their code, tests and data files stay in the repository, and nobody's
+stored progress or settings for them is deleted. To bring one back: set it to `true`, rebuild, done.
+
+| Switch | What it is | Why parked |
+| --- | --- | --- |
+| `miniatures` | Games → Miniatures: Browse a famous short game, then play it from Memory; Memorised list (`src/games.js`, `public/games.json`) | Comes back once there is a curated set of really good miniatures |
+| `speedEndgames` | Endgame → Speed: converting on a clock, and "From your bullet games" | Off-focus: the Endgame tab is blindfold only (puzzle endings and drills, vs Stockfish or Maia) |
+| `gameImport` | Loading a player's Lichess / Chess.com games: Settings → Openings → My games, and the bullet-game scan | Could come back together with "Log in with Lichess" |
+
+How it works: elements in `index.html` marked `data-feature="name"` (several names = all must be on) get the
+class `parked` (hidden) at startup; `src/endgame.js` treats every game as blindfold when `speedEndgames` is
+off, `src/play.js` shows only Play Maia when `miniatures` is off, and `src/main.js` doesn't start the
+miniature module. `build.mjs` leaves parked data files out of `dist/` and the offline cache (`games.json`) and
+drops the hosts of parked features from the Content-Security-Policy (lichess.org and api.chess.com, used only
+for game imports). `node test-lean.mjs` checks the parked state; the other tests skip parked parts, except `test-mini.mjs` and
+`test4.mjs` (bullet-game scan), which need their switches on.
+
+## Build
+
+    npm install
+    node build.mjs path/to/puzzles-app.json   # writes dist/
+
+Tests: `node test-merge.mjs` (progress model, plain Node). Browser tests (headless Chrome, test-only):
+`node test.mjs`, `test2.mjs`, `test10.mjs`, `test12.mjs` (privacy), `test-backup.mjs` (backup files),
+`test-lean.mjs` (parked features), `test-hidden.mjs` (arrows on boards of hidden tabs, see `src/board.js`)
+with `cd dist && python3 -m http.server 8765` running. The tests of the parked game import (`test3.mjs`, `test4.mjs`)
+need a Lichess account with games: `LICHESS_USER=<username> node test3.mjs` (no username is stored in the code).
+
+## Data files
+
+- `public/games.json` (parked, see above): miniatures (≤ 25 moves, decisive, at least one world champion or other very famous player;
+  moves only, no notes), made with `python3 tools/make_games.py <games.pgn | games.json> …`. The famous-player
+  list is at the top of that script. Games already in the file keep their id, so saved progress stays attached.
+  (`tools/commentary.json` and `tools/merge_commentary.py` are no longer used.)
+
+- `public/endgames.json`: winning endings for the blindfold endgame trainer, made with
+  `python3 tools/make_endgames.py lichess_db_puzzle.csv.zst public/endgames.json` (Stockfish, ~15 min on 2 cores).
+
+## Maia-3 (human-like opponent)
+
+- `public/maia3-5m-q8.onnx`: the 5M Maia-3 model from the `maia3-js` npm package with its weight matrices stored
+  as int8 (`python3 tools/quantize_maia.py node_modules/maia3-js/models/maia3_5m.onnx public/maia3-5m-q8.onnx`;
+  7.2 MB instead of 22.5 MB, top move agrees 99.6% with the original).
+- `build.mjs` bundles `src/maia-worker.js` with the WebAssembly-only ONNX Runtime and copies its .wasm (14.8 MB)
+  under a versioned name. Both are downloaded only when someone first plays Maia, then cached offline.
+- Maia-3's code and weights are AGPL-3.0 (CSSLab); keep this repository public so the source stays available.
+
+## Publish (GitHub + statichost.eu)
+
+The code lives in a public GitHub repository (it must stay public: Maia is AGPL-3.0). The site is served by
+[statichost.eu](https://www.statichost.eu) (Sweden, no visitor data collected), which publishes the ready-built
+`dist/` folder straight from the repository: `statichost.yml` says `public: dist`, so there is no build step there.
+
+1. Build locally (`node build.mjs …`) and commit the source together with `dist/`.
+2. Push to GitHub.
+3. On statichost.eu: create a site from the repository's address. The site is at
+   `https://<site-name>.statichost.page/` until a domain of your own is pointed at it (an ALIAS/CNAME record to
+   `<site-name>.statichost.page`, see their docs).
+4. For automatic updates, add a GitHub webhook (repository Settings → Webhooks): payload URL
+   `https://builder.statichost.eu/<site-name>`, content type `application/json`, push event only. Every push
+   then rebuilds the site; without it, press the build button in the statichost dashboard.
+
+Progress belongs to the exact web address. When the address changes (e.g. moving to your own domain), people
+carry their progress over with a backup file (below).
+
+## Looking back after a puzzle or game
+
+`src/analysis.js` turns a board into an analysis board when a puzzle, endgame/drill, Maia game or miniature
+Memory run is over (and in miniature Browse): step through the moves, move pieces to try a side line, and
+switch on Stockfish (setting `engineOn`, off by default and remembered) to see its best move as an arrow with
+the evaluation (Settings → Stockfish: 1–3 lines, `engineLines`). The box sits right under the board, with the
+move buttons and the switch in one row. All boards share one Stockfish worker; only the newest position is
+searched (1.2 s each, results cached).
+
+In the stacked layout (narrower than 900 px), the endgame trainer's and Maia's move box, result and buttons are
+moved under the board too (`placePlayControls` in main.js).
+
+## Preview on claude.ai
+
+`node make_preview.mjs` (after a build) writes `../preview/`: the built app without the CSP meta tag (the
+preview host sets its own) and with the Maia model renamed to `maia3-5m-q8.onnx.wasm`, because that host only
+serves some file types. Those files are published to the private claude.ai artifact used for testing.
+Service workers, downloads and the Lichess/Chess.com/tablebase requests don't work there.
+
+## Backups and moving between devices
+
+Settings → Backup & other devices saves `visuallychess-backup-YYYY-MM-DD.json` (a download on computers; the
+share sheet on phones, so AirDrop or Save to Files) and opens one again. Opening shows what the backup would add,
+then **Merge** (default) or **Replace**. The Stats tab reminds you about once a month when there are new results ("Not now" waits
+another month). Backups from before the rename (`blind-tactics-backup-…`) still open.
+
+How merging works (`src/progress-model.js`, tested by `node test-merge.mjs`):
+
+- Progress is a set of logs: puzzle attempts, endgame results, Maia games. Every result has a unique id `u`
+  (results saved before format 2 get a stable id made from their content, so two copies of the same old result
+  count once). Miniatures keep per-game bests plus a run count per device.
+- Merging keeps the union; removed results (`del`) and resets (`clearedAt`) are remembered so they stay removed.
+- Ratings are never merged: they are recalculated by replaying the results in time order (Glicko-2 has no time
+  decay here, so a replay gives exactly the ratings you saw). Only the first attempt at a puzzle is rated, also
+  when the same puzzle was played on two devices.
+- The merge is order-independent and repeatable, so backups can go back and forth as often as you like.
+  Two open tabs of the app use the same merge, so they no longer overwrite each other's results.
+
+## Sync later
+
+The app is local-first: each device keeps its full progress, and anything on a server is only a copy. A sync
+server would be a second way for a backup to travel, using the same backup format and the same merge:
+
+1. The app sends its backup (`makeBackup`) to the server, e.g. after each session.
+2. The server keeps one copy per person: `stored = mergeProgress(stored, received)` (same file, runs in Node).
+3. The app downloads that copy and merges it into its own.
+
+Who "a person" is can be a random **sync code** (the backup can then be encrypted on the device with a key
+derived from the code, so the server can't read it) or **Log in with Lichess** (OAuth with PKCE; works from a
+static site without registering an app). Settings travel in the backup too, with `settingsAt` for "newest wins".
+`meta.device` (a random id per browser) labels backups and counts miniature runs per device.
+
+## What leaves the device
+
+Only when the user asks for it: the optional Lichess tablebase (positions), and, while `gameImport` is
+switched on, Lichess / Chess.com game imports (username). Settings → Privacy → Offline mode blocks both. The Content-Security-Policy in index.html enforces
+that list in the browser. Backup files are made on the device and go only where the user sends them.

@@ -1,0 +1,109 @@
+{
+  "l-gal-s-mate-1750": {
+    "intro": "The most famous opening trap. White seems to blunder the queen, but three minor pieces deliver mate. Watch the pin on f3 and ask whether it is really a pin.",
+    "notes": {
+      "5": "Pins the knight to the queen. But a pin to the queen is not absolute: the knight may still move if it gains enough.",
+      "8": "Ignores the pin and offers the queen.",
+      "9": "Greed. 5...dxe5 was necessary; White is then only a pawn up. Now White mates in two.",
+      "10": "The bishop checks and drives the king forward; Ke7 is the only move.",
+      "12": "Mate by three minor pieces: the king is boxed in by its own pawns and pieces."
+    }
+  },
+  "blackburne-shilling-trap": {
+    "intro": "Named after Joseph Henry Blackburne, said to have used it to win shillings from amateurs. 3...Nd4 is objectively dubious, but it sets a nasty trap if White grabs the e5 pawn.",
+    "notes": {
+      "5": "Leaves e5 hanging as bait.",
+      "6": "Takes the bait. Calm development such as 4.O-O or 4.Nxd4 keeps White better.",
+      "7": "Hits the knight on e5 and the pawn on g2 at the same time.",
+      "8": "The fork of queen and rook looks tempting, but White's king is now in trouble. 5.Bxf7+ was the way to stay afloat.",
+      "9": "Attacks the rook on h1.",
+      "11": "Check, and the e2 square is the only block left.",
+      "12": "Forced, but now the knight mates on f3.",
+      "13": "Smothered on the f-file: the king's own bishop and rook take its escape squares."
+    }
+  },
+  "r-ti-tartakower-1910": {
+    "intro": "A miniature in the Caro-Kann. White castles long and lures the black king onto the d-file with a queen sacrifice; two bishops finish the job.",
+    "notes": {
+      "8": "An unusual queen move that prepares to castle queenside quickly.",
+      "9": "Opens the centre while Black's king is still on e8. This will backfire.",
+      "11": "Wins the pawn back with check.",
+      "14": "Castles and leaves the knight on e4 hanging: the open d-file is what counts.",
+      "15": "Takes the knight and allows a forced mate. 8...Be7 was necessary.",
+      "16": "The queen sacrifice. The king must take.",
+      "18": "Double check from the bishop and the rook on d1, so the king has to move.",
+      "19": "Or 10...Ke8 11.Rd8#.",
+      "20": "Mate on d8, the square where the queen was sacrificed."
+    }
+  },
+  "paul-morphy-duke-karl-count-isouard-1858": {
+    "intro": "The Opera Game: played in a box at the Paris Opera against two allied amateurs. A model of rapid development: Morphy brings every piece into play and finishes with a queen sacrifice.",
+    "notes": {
+      "7": "Black gives up the bishop pair to save time, but White's queen comes out with tempo.",
+      "10": "Threatens Qxf7 mate.",
+      "11": "Blocks the threat, but Black is behind in development.",
+      "12": "Double attack on f7 and b7.",
+      "14": "Morphy prefers development to the b7 pawn: 8.Qxb7 Qb4+ would let Black trade queens.",
+      "18": "A piece sacrifice to keep the initiative and open lines against the king in the centre.",
+      "22": "Castles long and puts the rook on the open d-file.",
+      "24": "Another sacrifice: the exchange, to remove the knight on d7.",
+      "26": "The last white piece joins the attack.",
+      "30": "The famous queen sacrifice: the knight must take, and the d8 square is left to the rook.",
+      "32": "Rook and bishop deliver mate."
+    }
+  },
+  "adolf-anderssen-jean-dufresne-1852": {
+    "intro": "The Evergreen Game, named by Steinitz. An Evans Gambit in which Anderssen leaves pieces hanging to open lines, and ends with a queen sacrifice and a mate by the bishops.",
+    "notes": {
+      "6": "The Evans Gambit: a pawn for fast development and a strong centre.",
+      "32": "A knight sacrifice that opens the g-file and the long diagonal.",
+      "36": "The famous quiet move: White leaves the knight on f3 to be taken, with mate in mind.",
+      "38": "The rook sacrifice begins the final combination.",
+      "40": "Queen sacrifice: the king must take.",
+      "42": "Double check from the bishop and the rook on d1.",
+      "46": "The two bishops deliver mate."
+    }
+  },
+  "edward-lasker-george-alan-thomas-1912": {
+    "intro": "One of the most famous king hunts. A queen sacrifice drags the black king from g8 across the whole board to g1, where it is mated.",
+    "notes": {
+      "18": "Lining up against h7.",
+      "19": "Allows the combination. 10...Bxe5 was necessary; now White mates in seven.",
+      "20": "The queen sacrifice. The king has to take.",
+      "22": "Double check from the knight and the bishop on d3.",
+      "24": "The hunt continues: every check pushes the king further up the board.",
+      "34": "Mate by the king. Castling long would also have mated."
+    }
+  },
+  "wilhelm-steinitz-curt-von-bardeleben-1895": {
+    "intro": "From Hastings 1895. Steinitz sacrifices a pawn to keep Black's king in the centre, then a rook that cannot be taken. Von Bardeleben left the tournament hall instead of resigning.",
+    "notes": {
+      "32": "A pawn sacrifice to open the centre while Black's king is still uncastled.",
+      "40": "The knight joins the attack with check.",
+      "42": "The famous rook sacrifice. It cannot be taken: White's queen and knight cover the escape squares.",
+      "44": "The rook keeps checking along the seventh rank.",
+      "48": "Here von Bardeleben left without resigning; Steinitz then showed the spectators a forced mate."
+    }
+  },
+  "georg-rotlewi-akiba-rubinstein-1907": {
+    "intro": "Rubinstein's Immortal. Two bishops aimed at the white king and a cascade of sacrifices.",
+    "notes": {
+      "39": "Brings the knight to the kingside to attack h2.",
+      "41": "The queen goes to h4: after g3 Black continues with sacrifices instead of retreating.",
+      "43": "Leaves the queen en prise: the combination starts.",
+      "45": "A second rook sacrifice, deflecting the white queen.",
+      "47": "Now both bishops rake the long diagonals towards the white king.",
+      "49": "Threatens ...Rxh2 mate, and White resigned."
+    }
+  },
+  "glucksberg-miguel-najdorf-1929": {
+    "intro": "Known as the Polish Immortal. Black sacrifices piece after piece to drag the white king up the board, and the game ends with a pawn mate.",
+    "notes": {
+      "17": "A bishop sacrifice on h2 starts the attack.",
+      "25": "Another bishop sacrifice to open lines.",
+      "31": "The knights sacrifice themselves to keep the king moving.",
+      "39": "The last bishop sacrifice: the king is dragged to g4.",
+      "43": "A pawn delivers mate."
+    }
+  }
+}
