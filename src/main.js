@@ -910,7 +910,7 @@ function registerOffline() {
   // Installable/offline only where service workers are allowed (not inside previews).
   try {
     if ('serviceWorker' in navigator && window.isSecureContext && window.top === window.self) {
-      navigator.serviceWorker.register('sw.js').catch(() => {});
+      navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
     }
   } catch { /* not available here */ }
 }

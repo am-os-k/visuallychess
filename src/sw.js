@@ -10,9 +10,11 @@ const DATA = ['__PUZZLES__', 'stockfish-19-lite-single.wasm'];
 const ON_DEMAND = ['maia3-5m-q8.onnx', '__ORT_WASM__'];
 self.addEventListener('install', (e) => {
   e.waitUntil((async () => {
-    await (await caches.open(SHELL_CACHE)).addAll(SHELL);
+    // cache: 'reload' skips the browser's HTTP cache, which could otherwise hand back last
+    // deploy's app.css/app.js and lock the old version into the new shell cache.
+    await (await caches.open(SHELL_CACHE)).addAll(SHELL.map((u) => new Request(u, { cache: 'reload' })));
     const data = await caches.open(DATA_CACHE);
-    for (const url of DATA) if (!(await data.match(url))) await data.add(url);
+    for (const url of DATA) if (!(await data.match(url))) await data.add(new Request(url, { cache: 'reload' }));
     await self.skipWaiting();
   })());
 });
@@ -39,7 +41,7 @@ self.addEventListener('fetch', (e) => {
     }
     const shell = await caches.open(SHELL_CACHE);
     const hit = await shell.match(e.request, { ignoreSearch: true });
-    const fresh = fetch(e.request).then((res) => {
+    const fresh = fetch(e.request, { cache: 'no-cache' }).then((res) => {   // revalidate, never a stale HTTP copy
       if (res.ok) shell.put(e.request, res.clone());
       return res;
     }).catch(() => hit);
