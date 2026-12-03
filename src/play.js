@@ -22,6 +22,7 @@ export function initPlay(ctx) {
   // ctx: { settings, save(), progress (getter), saveProgress(), boardLook(el) }
   const S = ctx.settings;
   S.pl ||= { color: 'random', view: 'blind', elo: 'auto' };
+  S.pl.mode ||= 'rated';                                // 'rated' or 'casual' (never changes the rating)
   S.gmSection ||= 'mini';
   // With miniatures parked (src/features.js) the Games tab is Play Maia only; the stored choice is kept.
   const section = () => (FEATURES.miniatures ? S.gmSection : 'maia');
@@ -82,7 +83,7 @@ export function initPlay(ctx) {
       $('pl-new').disabled = false;
     }
     const color = S.pl.color === 'random' ? (Math.random() < 0.5 ? 'white' : 'black') : S.pl.color;
-    g = { ch: new Chess(), color, view: S.pl.view, elo: maiaElo(), peeks: 0, peeking: false, done: false,
+    g = { ch: new Chess(), color, view: S.pl.view, elo: maiaElo(), casual: S.pl.mode === 'casual', peeks: 0, peeking: false, done: false,
       thinking: false, san: [], uci: [], low: 0, wdl: null };
     ensureBoard();
     an.close(); anK = null;
@@ -169,7 +170,10 @@ export function initPlay(ctx) {
   function finish(score, reason) {
     g.done = true; g.thinking = false; g.peeking = false;
     const mine = Math.ceil(g.san.length / 2) - (g.color === 'black' && g.san.length % 2 ? 1 : 0);
-    const rated = !(g.view === 'blind' && g.peeks > 0) && mine >= 2;
+    // Peeking in a blindfold game: a win or draw no longer counts, but a loss still does,
+    // so peeking never protects your rating.
+    const peeked = g.view === 'blind' && g.peeks > 0;
+    const rated = !g.casual && mine >= 2 && (!peeked || score === 0);
     const st = store();
     const before = { ...st[g.view] };
     let after = before;
@@ -178,7 +182,7 @@ export function initPlay(ctx) {
     g.pgn = pgn();
     const now = Date.now();
     st.games.push({ u: newId(now), t: now, color: g.color, view: g.view, elo: g.elo, score, reason, plies: g.san.length,
-      peeks: g.peeks, rated, before: Math.round(before.r), after: Math.round(after.r), pgn: g.pgn });
+      peeks: g.peeks, rated, ...(g.casual ? { casual: true } : {}), before: Math.round(before.r), after: Math.round(after.r), pgn: g.pgn });
     // every result stays (ratings are recalculated from them when merging); only the moves of
     // games older than the last 300 are dropped to save space
     for (let i = 0; i < st.games.length - 300; i++) delete st.games[i].pgn;
@@ -186,8 +190,8 @@ export function initPlay(ctx) {
     const what = score === 1 ? 'You won' : score === 0 ? 'Maia won' : 'Draw';
     const d = Math.round(after.r) - Math.round(before.r);
     let text = `${what}: ${reason.toLowerCase()}.`;
-    if (rated) text += ` Rating ${fmtR(before)} → ${fmtR(after)} (${d >= 0 ? '+' : ''}${d}).`;
-    else text += g.peeks ? ' Unrated: you peeked.' : ' Unrated: too short.';
+    if (rated) text += ` Rating ${fmtR(before)} → ${fmtR(after)} (${d >= 0 ? '+' : ''}${d}).${peeked ? ' You peeked: losses still count.' : ''}`;
+    else text += g.casual ? ' Casual game: rating unchanged.' : mine < 2 ? ' Unrated: too short.' : ` Unrated: you peeked, so a ${score === 1 ? 'win' : 'draw'} doesn't count.`;
     $('pl-result').textContent = text;
     $('pl-result').className = 'feedback ' + (score === 1 ? 'good' : score === 0 ? 'bad' : '');
     sync(lastMove());
@@ -237,9 +241,9 @@ export function initPlay(ctx) {
         : `<p class="muted">Maia needs a one-time download of about ${MAIA_MB} MB from this site; after that it works offline. Nothing is sent anywhere.</p>`;
     } else if (playing) {
       const side = g.color === 'white' ? 'White' : 'Black';
-      info = `<div class="status">${g.view === 'blind' ? 'Blindfold · ' : ''}${side} vs Maia ${g.elo}</div>`
-        + `<p class="small">${g.thinking ? 'Maia is thinking…' : 'Your move.'}${g.view === 'blind' ? (g.peeking ? ' Pieces shown until your next move: this game is now unrated.' : ' Play on the empty board or type your moves.') : ''}</p>`;
-    } else info = `<div class="status">${g.view === 'blind' ? 'Blindfold · ' : ''}${g.color === 'white' ? 'White' : 'Black'} vs Maia ${g.elo}</div>`;
+      info = `<div class="status">${g.casual ? 'Casual · ' : ''}${g.view === 'blind' ? 'Blindfold · ' : ''}${side} vs Maia ${g.elo}</div>`
+        + `<p class="small">${g.thinking ? 'Maia is thinking…' : 'Your move.'}${g.view === 'blind' ? (g.peeking ? ` Pieces shown until your next move.${g.casual ? '' : ' A win or draw won\'t count now; a loss still will.'}` : ' Play on the empty board or type your moves.') : ''}</p>`;
+    } else info = `<div class="status">${g.casual ? 'Casual · ' : ''}${g.view === 'blind' ? 'Blindfold · ' : ''}${g.color === 'white' ? 'White' : 'Black'} vs Maia ${g.elo}</div>`;
     $('pl-info').innerHTML = info;
     $('pl-move-form').hidden = !playing;
     $('pl-peek').hidden = !(playing && g.view === 'blind');
@@ -250,6 +254,7 @@ export function initPlay(ctx) {
     $('pl-new').textContent = !maia.downloaded ? `Download Maia (${MAIA_MB} MB) and play` : g ? 'Play again' : 'Start a game';
     for (const b of $('pl-color').querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.v === S.pl.color));
     for (const b of $('pl-view').querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.v === S.pl.view));
+    for (const b of $('pl-mode').querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.v === S.pl.mode));
     $('pl-arrow').checked = S.oppArrow !== false;
     $('pl-arrow-row').hidden = S.pl.view !== 'blind';
     const sel = $('pl-elo');
@@ -266,8 +271,8 @@ export function initPlay(ctx) {
     $('pl-list').innerHTML = games.map((x) => {
       const res = x.score === 1 ? '<b class="ok">Won</b>' : x.score === 0 ? '<b class="ko">Lost</b>' : '<b class="dr">Draw</b>';
       const d = x.after - x.before;
-      return `<div class="pl-row"><span>${res} vs Maia ${x.elo} <small class="muted">· ${x.view === 'blind' ? 'blindfold' : 'board'} · ${Math.ceil(x.plies / 2)} moves · ${esc(x.reason.toLowerCase())}</small></span>`
-        + `<span class="muted">${x.rated ? `${x.after} (${d >= 0 ? '+' : ''}${d})` : 'unrated'}</span></div>`;
+      return `<div class="pl-row"><span>${res} vs Maia ${x.elo} <small class="muted">· ${x.view === 'blind' ? (x.peeks ? 'blindfold, peeked' : 'blindfold') : 'board'} · ${Math.ceil(x.plies / 2)} moves · ${esc(x.reason.toLowerCase())}</small></span>`
+        + `<span class="muted">${x.rated ? `${x.after} (${d >= 0 ? '+' : ''}${d})` : x.casual ? 'casual' : 'unrated'}</span></div>`;
     }).join('');
   }
   function renderSection() {
@@ -304,6 +309,7 @@ export function initPlay(ctx) {
   $('pl-color').onclick = (e) => { const b = e.target.closest('button[data-v]'); if (b) { S.pl.color = b.dataset.v; ctx.save(); render(); } };
   $('pl-arrow').onchange = (e) => { S.oppArrow = e.target.checked; ctx.save(); sync(g && lastMove()); };
   $('pl-view').onclick = (e) => { const b = e.target.closest('button[data-v]'); if (b) { S.pl.view = b.dataset.v; ctx.save(); render(); } };
+  $('pl-mode').onclick = (e) => { const b = e.target.closest('button[data-v]'); if (b) { S.pl.mode = b.dataset.v; ctx.save(); render(); } };
   $('pl-elo').onchange = (e) => { S.pl.elo = e.target.value === 'auto' ? 'auto' : Number(e.target.value); ctx.save(); render(); };
   document.addEventListener('keydown', (e) => {
     if (!visible || section() !== 'maia' || !g || g.done) return;

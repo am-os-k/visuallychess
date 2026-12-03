@@ -273,9 +273,10 @@
         <p class="muted small">Maia-3 is a neural network trained on millions of Lichess games to play like a human of a given rating, mistakes included. It runs on your device. Your rating starts at 1500 and Maia plays at your current rating, so games stay close; after every win, draw or loss your rating, and with it Maia, adjusts.</p>
         <div class="row">You play <span class="seg" id="pl-color"><button type="button" data-v="white">White</button><button type="button" data-v="black">Black</button><button type="button" data-v="random">Random</button></span></div>
         <div class="row">View <span class="seg" id="pl-view"><button type="button" data-v="blind">Blindfold</button><button type="button" data-v="board">Board</button></span></div>
+        <div class="row">Game <span class="seg" id="pl-mode"><button type="button" data-v="rated">Rated</button><button type="button" data-v="casual">Casual</button></span></div>
         <label class="row check" id="pl-arrow-row"><input type="checkbox" id="pl-arrow"> Arrow for Maia's last move (blindfold)</label>
         <label class="row">Maia's rating <select id="pl-elo"></select></label>
-        <p class="muted small">Untimed. Blindfold and board games have separate ratings; peeking during a blindfold game makes it unrated. Maia resigns hopeless positions and accepts a draw offer when the position is level.</p>
+        <p class="muted small">Untimed. Blindfold and board games have separate ratings. In a rated blindfold game, peeking means a win or draw doesn't count but a loss still does; casual games never change your rating. Maia resigns hopeless positions and accepts a draw offer when the position is level.</p>
         <div id="pl-dl" class="small"></div>
       </div>
       <div class="box" id="pl-hist" hidden>

@@ -1,5 +1,5 @@
 // Play Maia: download, blindfold game from move 1, typed moves, Maia resigns or mates, rating update,
-// draw offer, peek → unrated, PGN, persistence, offline cache of the model.
+// draw offer, peek → a loss still rated, PGN, persistence, offline cache of the model.
 import puppeteer from 'puppeteer-core';
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const b = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome', headless: 'new', args: ['--no-sandbox'] });
@@ -48,7 +48,7 @@ console.log('rating shown:', await page.$eval('#pl-rating', (e) => e.textContent
 await page.screenshot({ path: '/home/claude/shots/pl-done.png' });
 await page.click('#pl-copy'); await wait(200);
 console.log('copy:', (await page.$eval('#pl-note', (e) => e.innerText || e.querySelector('textarea')?.value || '')).slice(0, 80).replace(/\n/g, ' | '));
-// game 2: black, peek, then resign → unrated
+// game 2: black, peek, then resign → still a rated loss (peeking only voids wins and draws)
 await page.click('#pl-color [data-v=black]');
 await page.click('#pl-new');
 await page.waitForFunction(() => window.__bt.pl && !window.__bt.pl.done && window.__bt.pl.san.length === 1, { timeout: 20000 });
