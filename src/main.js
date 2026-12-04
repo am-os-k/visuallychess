@@ -119,9 +119,10 @@ let cur = null;   // current puzzle state
 
 // Opening mode: opPlies = length of the game to visualise (plies from move 1, up to and including
 // the blunder); 0 = any length up to 20.
-// Only games that Stockfish found clean from move 1 up to the blunder: opening-only puzzles were
-// checked by the pipeline's opening stage; a tactics puzzle counts when its clean window reaches move 1.
-const wholeGameClean = (p) => p.ply <= OP_MAX && (p.hlen === 0 || p.hlen >= p.ply);
+// Only games that are clean from move 1 up to the blunder (no mistake by either side in Lichess's
+// analysis): p.oc = 1 opening-only puzzle, 2 tactics puzzle that is also in the opening set
+// (pipeline `openings` + `pack`). Older puzzle files without p.oc: the tactics window must reach move 1.
+const wholeGameClean = (p) => p.ply <= OP_MAX && (p.oc !== undefined ? p.oc > 0 : (p.hlen === 0 || p.hlen >= p.ply));
 function pool(h = settings.plies, useRange = settings.diff === 'custom', ignoreOpening = false, opPlies = settings.opPlies) {
   const sel = new Set(settings.themes);
   const opening = trainMode === 'opening';
@@ -905,7 +906,7 @@ function decodePuzzles(data) {
       color: r[4] === 'w' ? 'white' : 'black', rating: r[5], rd: r[6], popularity: r[7], plays: r[8],
       themes: th, opening: openings[r[10]], eco: r[11], game: r[12], ply: r[13],
       speed: r[14], clock: r[15], date: r[16], blundererRating: r[17], solverRating: r[18],
-      openingTags: r[19].length ? r[19].map((i) => tags[i]) : [], st: r[20] || '' });
+      openingTags: r[19].length ? r[19].map((i) => tags[i]) : [], st: r[20] || '', oc: r[21] });
   });
 }
 
