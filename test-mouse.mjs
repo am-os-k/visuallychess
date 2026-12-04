@@ -1,6 +1,6 @@
 // Moves by mouse and touch (src/blindinput.js): drag or two clicks, only the start square lights up
 // (piece or not), no move dots anywhere; a puzzle counts an impossible move as a miss, games ignore
-// it; promotion picker for real pawn promotions; boards after a puzzle take moves with both off; Settings switches; no selectable text outside input fields.
+// it; promotion picker for real pawn promotions; boards after a puzzle take moves with both off; Settings switches; page text selectable, boards and buttons not.
 //   (serve dist/ on :8765 first)
 import puppeteer from 'puppeteer-core';
 import { Chess } from 'chess.js';
@@ -206,16 +206,17 @@ if (mv) {
   check(await page.evaluate((to) => window.__bt.board.state.pieces.has(to), mv[1]), 'analysis board: the piece moved');
 } else check(false, 'analysis board has moves');
 
-// text can't be selected outside fields
-const sel = await page.evaluate(() => {
-  const st = document.getElementById('status');
-  const r = document.createRange(); r.selectNodeContents(st);
-  return { body: getComputedStyle(document.body).userSelect, input: getComputedStyle(document.getElementById('move-in')).userSelect };
-});
+// page text is selectable again; boards and buttons are not
+const sel = await page.evaluate(() => ({ body: getComputedStyle(document.body).userSelect,
+  board: getComputedStyle(document.querySelector('.cg-wrap')).userSelect,
+  button: getComputedStyle(document.querySelector('button')).userSelect,
+  input: getComputedStyle(document.getElementById('move-in')).userSelect }));
 const st = await page.$('#status'); const bb = await st.boundingBox();
-await page.mouse.click(bb.x + 5, bb.y + bb.height / 2, { clickCount: 3 }); await wait(50);
+await page.mouse.click(bb.x + 5, bb.y + bb.height / 2, { count: 3 }); await wait(50);
 const picked = await page.evaluate(() => window.getSelection().toString());
-check(sel.body === 'none' && sel.input !== 'none' && picked === '', 'page text is not selectable, the move box is', JSON.stringify(sel) + ' picked=' + JSON.stringify(picked));
+await page.evaluate(() => window.getSelection().removeAllRanges());
+check(sel.body !== 'none' && sel.input !== 'none' && sel.board === 'none' && sel.button === 'none' && picked.trim() !== '',
+  'page text is selectable, boards and buttons are not', JSON.stringify(sel) + ' picked=' + JSON.stringify(picked));
 
 // ------------------------------------------------------------------------ blindfold endgame ---
 await page.click('[data-tab=endgames]'); await wait(300);
