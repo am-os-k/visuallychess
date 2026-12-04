@@ -39,6 +39,8 @@ const DEFAULTS = { plies: 6, diff: '0', rmin: 1000, rmax: 2000, bmin: 1500, bmax
   engineLines: 1,     // how many of its best lines (1–3)
   dragMoves: true,    // moves by dragging on the board (Settings → Board & input; typing always works)
   clickMoves: true,   // moves by clicking two squares
+  mgShare: 60,        // Tactics: % of puzzles from the middlegame side (every puzzle not tagged endgame,
+                      // opening-phase ones included); the rest endgames (Settings → Training)
   bookMin: 100 };     // Opening training: leave out games whose rarest move in the first 6 plies was
                       // chosen in fewer than this share of Lichess games from that position
                       // (hundredths of a percent: 0 = off, 50, 100 = 1 %, 200; pipeline `book`)
@@ -218,7 +220,14 @@ function choosePuzzle() {
     return r ? !r.has(p.id) : !seen.has(p.id);
   };
   const fresh = P.filter(isFresh);
-  if (fresh.length) P = fresh;
+  if (trainMode === 'opening') { if (fresh.length) P = fresh; }
+  else {
+    // Tactics: middlegame or endgame first (Settings → Training → Middlegame share), then a fresh
+    // puzzle of that side; when that side has none left in the round, the other side fills in.
+    const mg = Math.random() * 100 < settings.mgShare;
+    const side = (arr, m) => arr.filter((p) => p.eg !== m);
+    P = [side(fresh, mg), side(fresh, !mg), side(P, mg), P].find((a) => a.length);
+  }
   // Opening with several lengths (warm-up, pairs, range): a random length first, so short and long
   // games alternate however many puzzles each length has
   if (trainMode === 'opening') { const L = pick([...new Set(P.map((p) => p.ply))]); P = P.filter((p) => p.ply === L); }
@@ -621,6 +630,7 @@ function showPly(k) {
 }
 
 // ---------------------------------------------------------------- settings --
+const mgText = (v) => `${v}% middlegame`;
 const pliesText = (n) => (n % 2 ? `${Math.floor(n / 2)}½ moves each` : `${n / 2} move${n === 2 ? '' : 's'} each`);
 function renderSettings() {
   $('set-plies').value = settings.plies;
@@ -633,6 +643,7 @@ function renderSettings() {
   $('set-rmin').value = settings.rmin; $('set-rmax').value = settings.rmax;
   $('set-bmin').value = settings.bmin; $('set-bmax').value = settings.bmax;
   $('set-close').checked = settings.close;
+  $('set-mg').value = settings.mgShare; $('set-mg-val').textContent = mgText(settings.mgShare);
   $('set-coords').checked = settings.coords;
   $('set-moverows').value = settings.moveRows || 'pairs';
   $('set-lines').value = settings.engineLines || 1; $('set-lines-val').textContent = settings.engineLines || 1;
@@ -653,8 +664,10 @@ function renderSettings() {
   $('set-themes').innerHTML = [...th].sort((a, b) => themeName(a[0]).localeCompare(themeName(b[0])))
     .map(([t, n]) => `<button type="button" data-v="${esc(t)}" aria-pressed="${sel.has(t)}">${esc(themeName(t))}<small>${n}</small></button>`).join('');
   $('theme-note').textContent = sel.size ? `${sel.size} selected (puzzles with any of them)` : 'all themes';
-  const n = pool().length;
-  $('pool-count').textContent = `${n.toLocaleString()} puzzle${n === 1 ? '' : 's'} match` + (settings.diff === 'custom' ? '' : ' (picked near your rating)');
+  const P = pool(), n = P.length, neg = P.filter((p) => p.eg).length;
+  $('pool-count').textContent = `${n.toLocaleString()} puzzle${n === 1 ? '' : 's'} match`
+    + (trainMode === 'opening' ? '' : `: ${(n - neg).toLocaleString()} middlegame, ${neg.toLocaleString()} endgame`)
+    + (settings.diff === 'custom' ? '' : ' (picked near your rating)');
   openingsUI?.render();
 }
 
@@ -697,6 +710,8 @@ function bindSettings() {
   const num = (id, key) => { $(id).onchange = (e) => { const v = Number(e.target.value); if (Number.isFinite(v)) settings[key] = v; changed(false); }; };
   num('set-rmin', 'rmin'); num('set-rmax', 'rmax'); num('set-bmin', 'bmin'); num('set-bmax', 'bmax');
   $('set-close').onchange = (e) => { settings.close = e.target.checked; changed(false); };
+  $('set-mg').oninput = (e) => { $('set-mg-val').textContent = mgText(e.target.value); };
+  $('set-mg').onchange = (e) => { settings.mgShare = Number(e.target.value); changed(false); };
   $('set-side').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; settings.side = b.dataset.v; changed(true); };
   $('set-book').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; settings.bookMin = Number(b.dataset.v); changed(true); };
   $('set-themes').onclick = (e) => {
@@ -1168,6 +1183,7 @@ class Puzzle {
   get hidden() { return this._h || (this._h = this.hs.split(' ')); }
   get solution() { return this._s || (this._s = this.ss.split(' ')); }
   get start() { return this.st ? this.st.split(' ') : []; }
+  get eg() { return this._eg ?? (this._eg = this.themes.includes('endgame')); }   // endgame side of the Middlegame share
 }
 // puzzles.json comes in two shapes: version 1 (one object per puzzle, readable) and
 // version 2 (compact rows with shared theme/opening tables, for the hosted app).
@@ -1244,4 +1260,4 @@ function upgradeStoredProgress() {
 init();
 
 // Read-only hook for automated tests.
-window.__bt = { get cur() { return cur; }, get board() { return cg; }, get progress() { return progress; }, pool, get eg() { return endgameUI?.state; }, egStart: (p) => endgameUI?.start(p), get gm() { return gamesUI?.state; }, get pl() { return playUI?.state; }, maia };
+window.__bt = { choose: () => choosePuzzle(), get cur() { return cur; }, get board() { return cg; }, get progress() { return progress; }, pool, get eg() { return endgameUI?.state; }, egStart: (p) => endgameUI?.start(p), get gm() { return gamesUI?.state; }, get pl() { return playUI?.state; }, maia };

@@ -360,3 +360,5 @@ cg-board square.vc-from{background-color:rgba(20,85,30,.5)}
 .tc-grid button[aria-pressed=true] small{color:rgba(255,255,255,.85)}
 .tc-grid button:disabled{opacity:.55;cursor:default}
 #pl-boardbox .clock{font-size:24px;padding:6px 12px;min-width:4.5em}
+/* Settings → Training → Middlegame share */
+.mg-note{margin:-2px 0 10px}
