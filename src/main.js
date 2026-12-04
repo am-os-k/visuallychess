@@ -119,10 +119,13 @@ let cur = null;   // current puzzle state
 
 // Opening mode: opPlies = length of the game to visualise (plies from move 1, up to and including
 // the blunder); 0 = any length up to 20.
+// Only games that Stockfish found clean from move 1 up to the blunder: opening-only puzzles were
+// checked by the pipeline's opening stage; a tactics puzzle counts when its clean window reaches move 1.
+const wholeGameClean = (p) => p.ply <= OP_MAX && (p.hlen === 0 || p.hlen >= p.ply);
 function pool(h = settings.plies, useRange = settings.diff === 'custom', ignoreOpening = false, opPlies = settings.opPlies) {
   const sel = new Set(settings.themes);
   const opening = trainMode === 'opening';
-  return PUZZLES.filter((p) => (opening ? (opPlies ? p.ply === opPlies : p.ply <= OP_MAX) : p.hlen >= h)
+  return PUZZLES.filter((p) => (opening ? wholeGameClean(p) && (!opPlies || p.ply === opPlies) : p.hlen >= h)
     && p.blundererRating >= settings.bmin && p.blundererRating <= settings.bmax
     && (!settings.close || Math.abs(p.blundererRating - p.solverRating) <= 120)
     && (settings.side === 'any' || p.color === settings.side)
