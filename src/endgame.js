@@ -9,7 +9,7 @@ import { Chess } from 'chess.js';
 import { createAnalysis } from './analysis.js';
 import { Engine, pawns, tbProbe, tbAvailable, pieceCount } from './engine.js';
 import { fetchGames } from './openings.js';
-import { interpret, resolveMove } from './notation.js';
+import { interpret, resolveMove, isPromotion } from './notation.js';
 import { blindInput } from './blindinput.js';
 import { newId } from './progress-model.js';
 import { maia, clampElo, MAIA_MB, MAIA_MIN, MAIA_MAX, uciOf } from './maia.js';
@@ -90,7 +90,8 @@ export function initEndgames(ctx) {
     });
     ctx.boardLook($('eg-board'));
     // Blindfold games: moves on the board go through blindinput.js (no feedback about the position).
-    bi = blindInput(cg, $('eg-board'), { active: () => !!(g && g.blind && !g.done && !an?.active), color: () => g.color, onMove: boardMove });
+    bi = blindInput(cg, $('eg-board'), { active: () => !!(g && g.blind && !g.done && !an?.active), color: () => g.color,
+      promotes: (from, to) => isPromotion(g.ch, from, to), onMove: boardMove });
     an = createAnalysis({ cg, box: $('eg-an'), settings: S, save: ctx.save, nav: true, keys: true,
       onView: ({ k }) => { anK = k; renderMoves(); } });
   }

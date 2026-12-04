@@ -8,7 +8,8 @@
 //
 // Move input is the same on every board: dragging a piece and clicking two squares can each be
 // switched off in Settings (typing always works), and no board ever shows where a piece could go
-// (no move dots). Boards that don't show the real position (puzzles, blindfold games) take their
+// (no move dots). Looking back after a puzzle or game there is nothing to type, so with both
+// switched off, both work there (cg.setReview, called by src/analysis.js). Boards that don't show the real position (puzzles, blindfold games) take their
 // mouse and touch moves through src/blindinput.js instead of chessground.
 import { Chessground } from 'chessground';
 
@@ -55,10 +56,14 @@ export function makeBoard(el, config) {
     if (parked && c.fen) parked.user = [];   // a new position clears hand-drawn arrows, as chessground does
     set(noDots(c));
   };
+  let review = false;
   cg.applyInputPrefs = () => {
-    set({ draggable: { enabled: inputPrefs.drag }, selectable: { enabled: inputPrefs.click } });
-    el.classList.toggle('vc-drag', inputPrefs.drag);
+    const none = !inputPrefs.drag && !inputPrefs.click;
+    const drag = inputPrefs.drag || (review && none), click = inputPrefs.click || (review && none);
+    set({ draggable: { enabled: drag }, selectable: { enabled: click } });
+    el.classList.toggle('vc-drag', drag);
   };
+  cg.setReview = (on) => { review = !!on; cg.applyInputPrefs(); };
   cg.applyInputPrefs();
   boards.add(cg);
   new ResizeObserver(() => {

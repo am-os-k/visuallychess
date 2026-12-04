@@ -5,7 +5,7 @@ import { makeBoard } from './board.js';
 import { Chess } from 'chess.js';
 import { createAnalysis } from './analysis.js';
 import { glicko2 } from './glicko2.js';
-import { interpret, resolveMove } from './notation.js';
+import { interpret, resolveMove, isPromotion } from './notation.js';
 import { blindInput } from './blindinput.js';
 import { maia, clampElo, MAIA_MB, MAIA_MIN, MAIA_MAX, uciOf } from './maia.js';
 import { newId, MAIA_START as START, MAIA_RD } from './progress-model.js';
@@ -51,7 +51,8 @@ export function initPlay(ctx) {
     });
     ctx.boardLook($('pl-board'));
     // Blindfold games: moves on the board go through blindinput.js (no feedback about the position).
-    bi = blindInput(cg, $('pl-board'), { active: () => !!(g && g.view === 'blind' && !g.done && !an?.active), color: () => g.color, onMove: boardMove });
+    bi = blindInput(cg, $('pl-board'), { active: () => !!(g && g.view === 'blind' && !g.done && !an?.active), color: () => g.color,
+      promotes: (from, to) => isPromotion(g.ch, from, to), onMove: boardMove });
     an = createAnalysis({ cg, box: $('pl-an'), settings: S, save: ctx.save, nav: true, keys: true,
       onView: ({ k }) => { anK = k; renderMoves(); } });
   }

@@ -129,6 +129,7 @@ export function createAnalysis({ cg, box, settings, save, nav = false, navEl = n
         premove: cg.state.premovable.enabled, drawVisible: cg.state.drawable.visible };
     }
     st = { fens, moves, k: Math.max(0, Math.min(moves.length, k)), line: [], vi: 0, orientation };
+    cg.setReview?.(true);    // moves on the board work here even with both switched off in Settings
     box.hidden = false;
     draw(false);
     // chessground binds the board's mouse/touch handlers and creates the arrow layer only when it
@@ -140,6 +141,7 @@ export function createAnalysis({ cg, box, settings, save, nav = false, navEl = n
     if (!st) return;
     st = null; result = null; error = '';
     cancelAnalysis();
+    cg.setReview?.(false);
     cg.setAutoShapes([]);
     cg.set({ viewOnly: saved.viewOnly, movable: { color: undefined, dests: new Map(), events: { after: saved.after } },
       premovable: { enabled: saved.premove }, drawable: { visible: saved.drawVisible } });

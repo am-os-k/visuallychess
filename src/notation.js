@@ -43,6 +43,9 @@ function preferQueen(c, noLetter) {
 }
 export const sameMove = (a, b) => a.from === b.from && a.to === b.to && (a.promotion || '') === (b.promotion || '');
 
+/** Can a pawn of the side to move promote by going from `from` to `to`? */
+export const isPromotion = (ch, from, to) => ch.moves({ verbose: true }).some((m) => m.from === from && m.to === to && m.promotion);
+
 /** A move given by its squares (dragged or clicked on the board): the legal move it stands for,
  *  or null. A promotion choice is ignored when the piece isn't a pawn, and the king moving onto
  *  its own rook castles (as on Lichess). */

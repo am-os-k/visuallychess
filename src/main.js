@@ -14,7 +14,7 @@ import { initPlay } from './play.js';
 import { FEATURES, parkFeatures } from './features.js';
 import { maia } from './maia.js';
 import { net } from './net.js';
-import { interpret, sameMove, normalise, resolveMove } from './notation.js';
+import { interpret, sameMove, normalise, resolveMove, isPromotion } from './notation.js';
 import { normaliseProgress, mergeProgress, deriveRatings, newId, makeBackup, readBackup, compare, counts,
   unionSavedLines, NEW_RATING, provisional, PUZZLE_RD } from './progress-model.js';
 import { loadMeta, saveMeta, backupFileName, canShareFile, shareFirst, downloadFile, shareFile, keepStorage,
@@ -109,7 +109,8 @@ const cg = makeBoard(boardEl, {
 });
 cg.set({ viewOnly: true });
 // Moves on the board while the puzzle is on: dragged or two clicks, judged like typed ones.
-const pzInput = blindInput(cg, boardEl, { active: () => !!cur && !cur.done, color: () => cur.p.color, onMove: boardMove });
+const pzInput = blindInput(cg, boardEl, { active: () => !!cur && !cur.done, color: () => cur.p.color,
+  promotes: (from, to) => isPromotion(cur.ch, from, to), onMove: boardMove });
 // After a puzzle: step back, try other moves, Stockfish on request (src/analysis.js).
 const pzAn = createAnalysis({ cg, box: $('pz-an'), settings, save: () => saveSettings(), navEl: $('review'),
   onView: ({ k }) => { if (cur && cur.done) { cur.view = k; renderMoves(); } } });

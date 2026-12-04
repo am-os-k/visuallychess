@@ -1,6 +1,6 @@
 // Moves by mouse and touch (src/blindinput.js): drag or two clicks, only the start square lights up
 // (piece or not), no move dots anywhere; a puzzle counts an impossible move as a miss, games ignore
-// it; promotion picker by geometry; Settings switches; no selectable text outside input fields.
+// it; promotion picker for real pawn promotions; boards after a puzzle take moves with both off; Settings switches; no selectable text outside input fields.
 //   (serve dist/ on :8765 first)
 import puppeteer from 'puppeteer-core';
 import { Chess } from 'chess.js';
@@ -110,23 +110,38 @@ await drag(B, x1, x2);
 s2 = await pz();
 check(s2.failed && s2.tries === s.tries + 1 && s2.fb.includes(`${x1}–${x2}`) && /isn't the move/.test(s2.fb), 'impossible drag (no piece there) is a miss', s2.fb);
 
-// promotion picker by geometry, even without a pawn
+// promotion picker: only for a pawn that can promote (position swapped in for the test)
 await freshPuzzle();
+const promoPuzzle = (white) => page.evaluate((white) => {
+  const c = window.__bt.cur;
+  c.ch.load(white ? 'r3k3/1P6/8/8/8/8/R7/4K3 w - - 0 1' : '4k3/r7/8/8/8/8/1p6/R3K3 b - - 0 1');
+  c.p = { ...c.p, solution: [white ? 'b8=N' : 'b1=N'] }; c.step = 0;
+}, white);
 s = await pz();
-const [r7, r8] = s.color === 'white' ? ['a7', 'a8'] : ['a2', 'a1'];
-await click(B, r7); await click(B, r8);
+const W = s.color === 'white';
+await promoPuzzle(W);
+const [pa, pz8, rk, rk8, bad8] = W ? ['b7', 'b8', 'a2', 'a8', 'c8'] : ['b2', 'b1', 'a7', 'a1', 'c1'];
+await click(B, rk); await click(B, rk8);
+s2 = await pz();
+check(!(await page.$(`${B} .vc-promo`)) && s2.failed, 'rook to the last rank: no picker, judged at once (a miss here)', s2.fb);
+await freshPuzzle(); await promoPuzzle(W);
+await click(B, pa); await click(B, bad8);
+s2 = await pz();
+check(!(await page.$(`${B} .vc-promo`)) && s2.failed && s2.fb.includes(`${pa}–${bad8}`), 'pawn to the last rank where it can\'t go: no picker, a miss', s2.fb);
+await freshPuzzle(); await promoPuzzle(W);
+await click(B, pa); await click(B, pz8);
 let picker = await page.$$eval(`${B} .vc-promo square`, (q) => q.map((e) => e.dataset.p));
-check(picker.join() === 'queen,knight,rook,bishop', 'picker opens for a move to the last rank', picker.join());
+check(picker.join() === 'queen,knight,rook,bishop', 'pawn promoting: picker opens', picker.join());
 const pieceShown = await page.$eval(`${B} .vc-promo piece`, (e) => getComputedStyle(e).opacity === '1' && getComputedStyle(e).backgroundImage.includes('url'));
 check(pieceShown, 'picker shows the pieces');
-const corner = await pos(B, s.color === 'white' ? 'h1' : 'h8');
+const corner = await pos(B, W ? 'h1' : 'h8');
 await page.mouse.click(corner.x, corner.y); await wait(60);
 s2 = await pz();
-check(!(await page.$(`${B} .vc-promo`)) && !s2.failed && s2.step === s.step, 'clicking beside the picker cancels, no miss');
-await drag(B, r7, r8);
-await page.click(`${B} .vc-promo square[data-p=knight]`); await wait(60);
+check(!(await page.$(`${B} .vc-promo`)) && !s2.failed && s2.step === 0, 'clicking beside the picker cancels, no miss');
+await drag(B, pa, pz8);
+await page.click(`${B} .vc-promo square[data-p=knight]`); await wait(100);
 s2 = await pz();
-check(s2.failed && s2.fb.includes(`${r7}–${r8}=N`), 'picking a knight sends the move with =N (a miss here)', s2.fb);
+check(s2.done && !s2.failed, 'dragging the pawn and picking a knight solves it', s2.fb);
 
 // Settings switches
 await freshPuzzle();
@@ -155,7 +170,28 @@ await click(B, f); await click(B, t); await drag(B, f, t);
 check((await pz()).step === s.step && !(await pz()).failed && (await marks(B)).from.length === 0, 'both off: the board takes no moves');
 const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('bt.v1.settings')));
 check(saved.dragMoves === false && saved.clickMoves === false, 'switches are saved');
-await page.click('[data-tab=settings]'); await page.click('#set-click'); await page.click('#set-drag'); await page.click('[data-tab=train]'); await wait(150);
+// both off: after the puzzle you can still drag and click on the board
+const reviewMove = async (how) => {
+  await page.click('#btn-solution'); await wait(300);
+  await page.click('#rv-first'); await wait(200);
+  const mv = await page.evaluate(() => { const d = window.__bt.board.state.movable.dests; const e = d && [...d.entries()][0]; return e ? [e[0], e[1][0]] : null; });
+  if (how === 'drag') await drag(B, mv[0], mv[1]); else { await click(B, mv[0]); await click(B, mv[1]); }
+  await wait(100);
+  return page.evaluate((to) => window.__bt.board.state.pieces.has(to) && window.__bt.board.state.lastMove?.[1] === to, mv[1]);
+};
+check(await reviewMove('click'), 'both off: after the puzzle two clicks move a piece');
+await freshPuzzle();
+check(await reviewMove('drag'), 'both off: after the puzzle dragging moves a piece');
+await freshPuzzle();
+s = await pz(); [f, t] = fromTo(s.fen, s.sol);
+await click(B, f); await click(B, t);
+check((await pz()).step === s.step, 'both off: the next puzzle takes no board moves again');
+await page.click('[data-tab=settings]'); await page.click('#set-drag'); await page.click('[data-tab=train]'); await wait(150);
+check(!(await reviewMove('click')), 'only dragging on: after the puzzle clicks stay off');
+await freshPuzzle();
+check(await reviewMove('drag'), 'only dragging on: after the puzzle dragging works');
+await freshPuzzle();
+await page.click('[data-tab=settings]'); await page.click('#set-click'); await page.click('[data-tab=train]'); await wait(150);
 check(await page.$eval(`${B} cg-board`, (e) => getComputedStyle(e).touchAction) === 'none', 'dragging on: no page scrolling from the board (as on Lichess)');
 
 // after the puzzle: the analysis board moves real pieces, still without dots

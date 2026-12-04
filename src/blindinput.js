@@ -5,9 +5,9 @@
 // piece following the pointer, no highlight under it, and the pieces drawn on the board never
 // move. What an impossible move means is up to the caller (a miss in a puzzle, nothing in a game).
 //
-// Promotion: any move from your 7th rank to the 8th (next file at most) opens a Q/N/R/B picker,
-// whether or not a pawn is there, so the picker gives nothing away either. Click outside it or
-// press Esc to take the move back.
+// Promotion: a pawn move to the last rank opens a Q/N/R/B picker (only then: once you have made the
+// move, seeing that it is a promotion gives nothing away). Click beside it or press Esc to take the
+// move back.
 //
 // Dragging and clicking can each be switched off in Settings (src/board.js inputPrefs).
 import { inputPrefs } from './board.js';
@@ -19,9 +19,10 @@ const LETTER = { queen: 'q', knight: 'n', rook: 'r', bishop: 'b' };
 /**
  * cg: the chessground board, el: its element.
  * active(): does the board take moves now. color(): 'white' or 'black', the side you play.
+ * promotes(from, to): is it a pawn promoting (asks the real position).
  * onMove({ from, to, promotion }): a move was made; the caller checks it.
  */
-export function blindInput(cg, el, { active, color, onMove }) {
+export function blindInput(cg, el, { active, color, promotes, onMove }) {
   let sel = null;        // square picked by a first click, waiting for the second
   let press = null;      // pointer down on the board: { id, from, x, y, moved, wasSel }
   let promo = null;      // the open promotion picker
@@ -54,8 +55,7 @@ export function blindInput(cg, el, { active, color, onMove }) {
   }
 
   function attempt(from, to) {
-    const [r7, r8] = color() === 'white' ? ['7', '8'] : ['2', '1'];
-    if (from[1] === r7 && to[1] === r8 && Math.abs(from.charCodeAt(0) - to.charCodeAt(0)) <= 1) { openPicker(from, to); return; }
+    if (promotes(from, to)) { openPicker(from, to); return; }
     cancel();
     onMove({ from, to });
   }
