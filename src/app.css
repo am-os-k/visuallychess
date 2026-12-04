@@ -362,3 +362,5 @@ cg-board square.vc-from{background-color:rgba(20,85,30,.5)}
 #pl-boardbox .clock{font-size:24px;padding:6px 12px;min-width:4.5em}
 /* Settings → Training → Middlegame share */
 .mg-note{margin:-2px 0 10px}
+/* Endgame Defence box: room for the opponent and Maia's rating to be read in full */
+#eg-opp,#eg-maia-elo{max-width:none}

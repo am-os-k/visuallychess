@@ -28,6 +28,9 @@ export function initPlay(ctx) {
   S.pl ||= { color: 'random', view: 'blind', elo: 'auto' };
   S.pl.mode ||= 'rated';                                // 'rated' or 'casual' (never changes the rating)
   S.pl.tc ||= 'untimed';                                // a time control from TIME_CONTROLS
+  // Untimed is the default until you pick a time control yourself. Settings from before December
+  // 2026 (time controls were new and got tried out) start on Untimed once.
+  if (!S.pl.tcV) { S.pl.tc = 'untimed'; S.pl.tcV = 1; }
   S.gmSection ||= 'mini';
   // With miniatures parked (src/features.js) the Games tab is Play Maia only; the stored choice is kept.
   const section = () => (FEATURES.miniatures ? S.gmSection : 'maia');

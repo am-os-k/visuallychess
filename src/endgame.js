@@ -11,7 +11,7 @@ import { Engine, pawns, tbProbe, tbAvailable, pieceCount } from './engine.js';
 import { fetchGames } from './openings.js';
 import { interpret, resolveMove, isPromotion } from './notation.js';
 import { blindInput } from './blindinput.js';
-import { newId } from './progress-model.js';
+import { newId, maiaKey, MAIA_START } from './progress-model.js';
 import { maia, clampElo, MAIA_MB, MAIA_MIN, MAIA_MAX, uciOf } from './maia.js';
 import { FEATURES, featureOn } from './features.js';
 
@@ -65,8 +65,18 @@ export function initEndgames(ctx) {
     else f.level = 'custom';
   }
   S.eg.opp ||= 'stockfish';          // or 'maia': human-like defence at a rating
-  S.eg.maiaElo ||= 'auto';           // 'auto' = your rating against Maia
-  const maiaEloNow = () => (S.eg.maiaElo === 'auto' ? clampElo(ctx.progress.maia?.blind?.r ?? 1500) : Number(S.eg.maiaElo));
+  // Maia's rating: 'high' / 'low' = your highest / lowest rating against Maia (over the views and
+  // time controls you have played rated games in), or a fixed rating. Before December 2026: 'auto'
+  // (your blindfold untimed rating), now 'high'.
+  if (!S.eg.maiaElo || S.eg.maiaElo === 'auto') S.eg.maiaElo = 'high';
+  function myMaiaRatings() {
+    const m = ctx.progress.maia;
+    const keys = new Set((m?.games || []).filter((x) => x.rated).map((x) => maiaKey(x.view, x.tc)));
+    const rs = [...keys].map((k) => m[k]?.r).filter((r) => Number.isFinite(r));
+    return rs.length ? rs : [MAIA_START.r];
+  }
+  const maiaEloFor = (v) => (v === 'high' ? clampElo(Math.max(...myMaiaRatings())) : v === 'low' ? clampElo(Math.min(...myMaiaRatings())) : Number(v));
+  const maiaEloNow = () => maiaEloFor(S.eg.maiaElo);
   let EGP = null;         // winning endings from Lichess puzzles (loaded on first use)
   const engine = new Engine();
   let cg = null;
@@ -190,7 +200,8 @@ export function initEndgames(ctx) {
         if (dtm != null && tb.category === 'win') { g.optimal = Math.ceil(Math.abs(dtm) / 2); renderPlayInfo(); }
       });
     }
-    if (window.innerWidth < 900) $('eg-col').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    // the board into view: on phones it is above the options, on a big screen only if scrolled away
+    if (window.innerWidth < 900 || $('eg-col').getBoundingClientRect().top < 0) $('eg-col').scrollIntoView({ behavior: 'smooth', block: 'start' });
     if ((ch.turn() === 'w' ? 'white' : 'black') !== g.color) engineMove();
     else startClock();
   }
@@ -543,6 +554,7 @@ export function initEndgames(ctx) {
     $('eg-opp-name').textContent = opp === 'maia' ? `Maia ${g ? g.maiaElo : maiaEloNow()}` : 'Stockfish';
   }
   function renderMode() {
+    renderOptions();     // the Stockfish speeds on offer depend on the mode
     const blind = egMode() === 'blind';
     for (const b of $('eg-mode').querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.v === egMode()));
     $('eg-blindbox').hidden = !blind;
@@ -583,7 +595,7 @@ export function initEndgames(ctx) {
     }
     const ms = g.blind ? Math.max(S.eg.speed, BLIND_MIN_MS) : S.eg.speed;
     const opp = g.opp === 'maia' ? `Maia ${g.maiaElo} (human-like defence)${g.blind ? '; Stockfish judges your moves' : ''}`
-      : `${S.eg.tb && tbAvailable() ? 'tablebase (perfect) with ≤ 7 pieces, otherwise ' : ''}Stockfish at ${ms} ms/move`;
+      : `${S.eg.tb && tbAvailable() ? 'tablebase (perfect) with ≤ 7 pieces, otherwise ' : ''}Stockfish, ${secs(ms)} per move`;
     html += `<p class="muted small">Opponent: ${opp}.${g.optimal ? ` Fastest mate from here: ${g.optimal} moves.` : ''}</p>`;
     box.innerHTML = html;
     $('eg-actions').hidden = false;
@@ -729,17 +741,29 @@ export function initEndgames(ctx) {
   }
 
   // ------------------------------------------------------------- options --
+  // Stockfish's thinking time per move, as offered in the Defence box: blindfold games need at least
+  // BLIND_MIN_MS (Stockfish also judges your moves there), so only times it really uses are offered.
+  const SPEEDS = [[100, 'instant (0.1 s)'], [300, 'fast (0.3 s)'], [500, 'fast (0.5 s)'], [1000, 'strong (1 s)']];
+  const speedNow = () => (egMode() === 'blind' ? Math.max(S.eg.speed, BLIND_MIN_MS) : S.eg.speed);
+  const secs = (ms) => `${(ms / 1000).toLocaleString('en', { maximumFractionDigits: 1 })} s`;
   function renderOptions() {
     for (const el of document.querySelectorAll('input[name=eg-clock]')) el.checked = el.value === S.eg.clock;
     $('eg-secs').value = S.eg.secs; $('eg-inc').value = S.eg.inc; $('eg-drill-secs').value = S.eg.drillSecs;
-    $('eg-speed').value = String(S.eg.speed); $('eg-tb').checked = S.eg.tb;
+    const blind = egMode() === 'blind';
+    $('eg-speed').innerHTML = SPEEDS.filter(([ms]) => (blind ? ms >= BLIND_MIN_MS : ms !== 500))
+      .map(([ms, l]) => `<option value="${ms}">${l}</option>`).join('');
+    $('eg-speed').value = String(speedNow()); $('eg-tb').checked = S.eg.tb;
+    // Maia or Stockfish: only the setting of the opponent you play is shown
+    const maiaOn = S.eg.opp === 'maia';
+    $('eg-speed-row').hidden = maiaOn; $('eg-tb-row').hidden = maiaOn;
     $('eg-opp').value = S.eg.opp;
     const sel = $('eg-maia-elo');
     if (!sel.options.length) {
-      sel.innerHTML = '<option value="auto"></option>' + Array.from({ length: (MAIA_MAX - MAIA_MIN) / 100 + 1 }, (_, i) => MAIA_MIN + i * 100)
+      sel.innerHTML = '<option value="high"></option><option value="low"></option>' + Array.from({ length: (MAIA_MAX - MAIA_MIN) / 100 + 1 }, (_, i) => MAIA_MIN + i * 100)
         .map((r) => `<option value="${r}">${r}</option>`).join('');
     }
-    sel.options[0].textContent = `your rating vs Maia (now ${maiaEloNow()})`;
+    sel.options[0].textContent = `your highest vs Maia (${maiaEloFor('high')})`;
+    sel.options[1].textContent = `your lowest vs Maia (${maiaEloFor('low')})`;
     sel.value = String(S.eg.maiaElo);
     $('eg-maia-row').hidden = S.eg.opp !== 'maia';
     $('eg-maia-note').hidden = S.eg.opp !== 'maia';
@@ -808,7 +832,7 @@ export function initEndgames(ctx) {
     $('eg-speed').onchange = (e) => { S.eg.speed = Number(e.target.value); ctx.save(); if (g) renderPlayInfo(); };
     $('eg-tb').onchange = (e) => { S.eg.tb = e.target.checked; ctx.save(); if (g) renderPlayInfo(); };
     $('eg-opp').onchange = (e) => { S.eg.opp = e.target.value; ctx.save(); renderOptions(); if (!g) renderOppName(); };
-    $('eg-maia-elo').onchange = (e) => { S.eg.maiaElo = e.target.value === 'auto' ? 'auto' : Number(e.target.value); ctx.save(); if (!g) renderOppName(); };
+    $('eg-maia-elo').onchange = (e) => { const v = e.target.value; S.eg.maiaElo = v === 'high' || v === 'low' ? v : Number(v); ctx.save(); if (!g) renderOppName(); };
   }
   bind();
 

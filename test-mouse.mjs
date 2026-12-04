@@ -35,8 +35,13 @@ await page.goto('http://localhost:8765/', { waitUntil: 'networkidle0' });
 await page.waitForFunction(() => window.__bt && window.__bt.cur);
 
 // ------------------------------------------------------------------------------- helpers ---
+// (the board is scrolled fully into view first: a click outside the window reaches nothing, and
+// starting an endgame from the side panel can leave the page scrolled down)
 const pos = (sel, sq) => page.evaluate((sel, sq) => {
-  const w = document.querySelector(sel), r = w.querySelector('cg-board').getBoundingClientRect();
+  const w = document.querySelector(sel);
+  const b0 = w.getBoundingClientRect();
+  if (b0.top < 0 || b0.bottom > innerHeight) w.scrollIntoView({ block: 'nearest' });
+  const r = w.querySelector('cg-board').getBoundingClientRect();
   const white = !w.classList.contains('orientation-black');
   const f = 'abcdefgh'.indexOf(sq[0]), k = Number(sq[1]) - 1;
   const col = white ? f : 7 - f, row = white ? 7 - k : k;
@@ -86,7 +91,8 @@ check(m.from[0] === f && !m.dots && !m.selected, 'first click: only the start sq
 await click(B, t);
 let s2 = await pz();
 check(s2.step === s.step + 1 && !s2.failed, 'two clicks play the right move', s2.fb);
-check(s2.shown.split(' ')[0] === new Chess(s.start).fen().split(' ')[0] || s.start.startsWith('8/8/8/8/8/8/8/8'), 'the board still shows the starting position');
+// (a one-move puzzle is solved by it, and a solved puzzle jumps to its final position)
+check(s2.done || s2.shown.split(' ')[0] === new Chess(s.start).fen().split(' ')[0] || s.start.startsWith('8/8/8/8/8/8/8/8'), 'the board still shows the starting position (until solved)');
 check((await marks(B)).from.length === 0, 'highlight gone after the move');
 if (!s2.done) {
   await page.waitForFunction(() => !window.__bt.cur.busy && !window.__bt.cur.done);
@@ -224,7 +230,13 @@ await page.evaluate(() => document.querySelector('#eg-mode [data-v=blind]')?.cli
 await page.click('#eb-start');
 await page.waitForFunction(() => window.__bt.eg && !window.__bt.eg.thinking && window.__bt.eg.ch.turn() === window.__bt.eg.color[0], { timeout: 60000 });
 const E = '#eg-board';
-const eg = () => page.evaluate(() => { const g = window.__bt.eg; return { n: g.san.length, fen: g.ch.fen(), color: g.color, hidden: g.hidden, note: document.getElementById('eg-note').textContent, moves: g.ch.moves({ verbose: true }).map((x) => [x.from, x.to]) }; });
+// moves listed quiet ones first: no promotion (that opens the picker) and not ending the game, so a
+// random endgame position doesn't end the test early
+const eg = () => page.evaluate(() => { const g = window.__bt.eg, C = g.ch.constructor;
+  const ends = (m) => { const c = new C(g.ch.fen()); c.move(m); return c.isGameOver(); };
+  const ms = g.ch.moves({ verbose: true }), quiet = ms.filter((x) => !x.promotion && !ends(x.san));
+  return { n: g.san.length, fen: g.ch.fen(), color: g.color, hidden: g.hidden, note: document.getElementById('eg-note').textContent,
+    moves: (quiet.length ? quiet : ms).concat(ms.filter((x) => !quiet.includes(x))).map((x) => [x.from, x.to]) }; });
 let g = await eg();
 const mine = new Chess(g.fen).board().flat().filter((p) => p && p.color === g.color[0]).map((p) => p.square);
 const own = mine.find((q) => g.moves.some(([a]) => a === q)) || mine[0];

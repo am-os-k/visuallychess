@@ -2,7 +2,7 @@
 //  - shell (app code, styles, icons): renewed on every deploy, refreshed in the background;
 //  - data (puzzle file named by its content hash, engine wasm): kept across deploys, so a
 //    code update never re-downloads the multi-megabyte puzzle file.
-const SHELL_CACHE = 'bt-shell-20261204220540', DATA_CACHE = 'bt-data';
+const SHELL_CACHE = 'bt-shell-20261204224029', DATA_CACHE = 'bt-data';
 const SHELL = ['./', 'index.html', 'app.js', 'app.css', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png',
   'icon-180.png', 'openings.json', 'endgames.json', 'stockfish-19-lite-single.js', 'maia-worker.js'].concat([]);   // + files of features that are switched on (build.mjs)
 const DATA = ['puzzles-6926b93c07.json', 'stockfish-19-lite-single.wasm'];

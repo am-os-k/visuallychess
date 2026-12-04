@@ -246,12 +246,12 @@
         </label>
         <label class="row" id="eg-maia-row" hidden>Maia's rating <select id="eg-maia-elo"></select></label>
         <p class="muted small" id="eg-maia-note" hidden></p>
-        <label class="row">Stockfish speed
-          <select id="eg-speed"><option value="100">instant (0.1 s)</option><option value="300">fast (0.3 s)</option><option value="1000">strong (1 s)</option></select>
+        <label class="row" id="eg-speed-row">Stockfish speed
+          <select id="eg-speed"></select>
         </label>
-        <label class="row check"><input id="eg-tb" type="checkbox"> Perfect defence from the Lichess tablebase with 7 pieces or fewer</label>
+        <label class="row check" id="eg-tb-row"><input id="eg-tb" type="checkbox"> Perfect defence from the Lichess tablebase with 7 pieces or fewer</label>
         <p class="muted small eg-speed-only">Promotions are always to a queen. Premoves work while Stockfish thinks; its thinking time doesn't count against you.</p>
-        <p class="muted small eg-blind-only" hidden>Blindfold games have no clock; Stockfish takes at least 0.5 s per move so it can judge the position. Promotions are to a queen unless you type another piece (e8=N).</p>
+        <p class="muted small eg-blind-only" hidden>Blindfold games have no clock. Promotions are to a queen unless you type another piece (e8=N).</p>
       </div>
     </div>
 
