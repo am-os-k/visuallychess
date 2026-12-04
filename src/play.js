@@ -5,7 +5,8 @@ import { makeBoard } from './board.js';
 import { Chess } from 'chess.js';
 import { createAnalysis } from './analysis.js';
 import { glicko2 } from './glicko2.js';
-import { interpret } from './notation.js';
+import { interpret, resolveMove } from './notation.js';
+import { blindInput } from './blindinput.js';
 import { maia, clampElo, MAIA_MB, MAIA_MIN, MAIA_MAX, uciOf } from './maia.js';
 import { newId, MAIA_START as START, MAIA_RD } from './progress-model.js';
 import { FEATURES } from './features.js';
@@ -45,14 +46,17 @@ export function initPlay(ctx) {
     cg = makeBoard($('pl-board'), {
       animation: { enabled: true, duration: 150 },
       highlight: { lastMove: true, check: true },
-      movable: { free: false, showDests: true, events: { after: (from, to) => play({ from, to, promotion: 'q' }) } },
+      movable: { free: false, showDests: false, events: { after: (from, to) => play({ from, to, promotion: 'q' }) } },
       premovable: { enabled: false }, draggable: { enabled: true, showGhost: true }, drawable: { enabled: true },
     });
     ctx.boardLook($('pl-board'));
+    // Blindfold games: moves on the board go through blindinput.js (no feedback about the position).
+    bi = blindInput(cg, $('pl-board'), { active: () => !!(g && g.view === 'blind' && !g.done && !an?.active), color: () => g.color, onMove: boardMove });
     an = createAnalysis({ cg, box: $('pl-an'), settings: S, save: ctx.save, nav: true, keys: true,
       onView: ({ k }) => { anK = k; renderMoves(); } });
   }
   let an = null, anK = null;   // looking back after the game (analysis.js)
+  let bi = null;               // mouse/touch moves in blindfold games (blindinput.js)
   const dests = (c) => {
     const d = new Map();
     for (const m of c.moves({ verbose: true })) { if (!d.has(m.from)) d.set(m.from, []); d.get(m.from).push(m.to); }
@@ -65,8 +69,8 @@ export function initPlay(ctx) {
     $('pl-board').classList.toggle('blind', hide);
     cg.set({ fen: c.fen(), orientation: g.color, turnColor: turn, lastMove,
       check: c.inCheck() && !hide ? turn : false,
-      movable: { color: g.done ? undefined : g.color, showDests: !hide,
-        dests: g.done || g.thinking || turn !== g.color ? new Map() : dests(c) } });
+      movable: { color: g.done || g.view === 'blind' ? undefined : g.color,
+        dests: g.done || g.view === 'blind' || g.thinking || turn !== g.color ? new Map() : dests(c) } });
     // Blindfold: a quiet Lichess-style arrow for Maia's last move (setting, on by default).
     const h = c.history({ verbose: true }), last = h[h.length - 1];
     cg.setAutoShapes(g.view === 'blind' && S.oppArrow !== false && last && last.color !== g.color[0]
@@ -87,6 +91,7 @@ export function initPlay(ctx) {
       thinking: false, san: [], uci: [], low: 0, wdl: null };
     ensureBoard();
     an.close(); anK = null;
+    bi.cancel();
     $('pl-result').textContent = ''; $('pl-result').className = 'feedback';
     $('pl-note').textContent = ''; $('pl-move').value = '';
     sync(undefined);
@@ -145,6 +150,12 @@ export function initPlay(ctx) {
     if (!checkEnd()) maiaMove();
     return true;
   }
+  // Blindfold, moved on the board: an impossible move (or one while Maia thinks) does nothing.
+  function boardMove(mv) {
+    if (!g || g.done || g.thinking || (g.ch.turn() === 'w' ? 'white' : 'black') !== g.color) return;
+    const m = resolveMove(g.ch, mv);
+    if (m) play({ from: m.from, to: m.to, promotion: m.promotion });
+  }
   function typed(text) {
     const note = (t) => { $('pl-note').textContent = t; $('pl-move').select(); };
     if (!g || g.done || !text.trim()) return;
@@ -169,6 +180,7 @@ export function initPlay(ctx) {
 
   function finish(score, reason) {
     g.done = true; g.thinking = false; g.peeking = false;
+    bi?.cancel();
     const mine = Math.ceil(g.san.length / 2) - (g.color === 'black' && g.san.length % 2 ? 1 : 0);
     // Peeking in a blindfold game: a win or draw no longer counts, but a loss still does,
     // so peeking never protects your rating.

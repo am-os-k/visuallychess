@@ -152,7 +152,7 @@ export function createAnalysis({ cg, box, settings, save, nav = false, navEl = n
     const over = c.isGameOver();
     cg.set({ fen, orientation: st.orientation, turnColor: turn, lastMove: lastMove(),
       check: c.inCheck() ? turn : false, viewOnly: false, animation: { enabled: animate },
-      movable: { free: false, color: over ? undefined : turn, dests: over ? new Map() : dests(c), showDests: true, events: { after: onMove } },
+      movable: { free: false, color: over ? undefined : turn, dests: over ? new Map() : dests(c), showDests: false, events: { after: onMove } },
       premovable: { enabled: false }, drawable: { visible: true } });
     result = null; error = '';
     renderBox();

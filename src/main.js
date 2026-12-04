@@ -1,7 +1,8 @@
 // visuallychess — app logic.
 // Board stays at the position N plies before the puzzle; the user visualises the
 // listed moves and types the solution in algebraic notation.
-import { makeBoard } from './board.js';
+import { makeBoard, setInputPrefs } from './board.js';
+import { blindInput } from './blindinput.js';
 import { Chess } from 'chess.js';
 import { glicko2 } from './glicko2.js';
 import { themeName } from './themes.js';
@@ -13,7 +14,7 @@ import { initPlay } from './play.js';
 import { FEATURES, parkFeatures } from './features.js';
 import { maia } from './maia.js';
 import { net } from './net.js';
-import { interpret, sameMove, normalise } from './notation.js';
+import { interpret, sameMove, normalise, resolveMove } from './notation.js';
 import { normaliseProgress, mergeProgress, deriveRatings, newId, makeBackup, readBackup, compare, counts,
   unionSavedLines, NEW_RATING, provisional, PUZZLE_RD } from './progress-model.js';
 import { loadMeta, saveMeta, backupFileName, canShareFile, shareFirst, downloadFile, shareFile, keepStorage,
@@ -30,7 +31,9 @@ const DEFAULTS = { plies: 6, diff: '0', rmin: 1000, rmax: 2000, bmin: 1500, bmax
   side: 'any', openFilter: null, savedLines: [], rep: null, opView: 'board', opPlies: 12, offline: false,
   oppArrow: true,     // blindfold boards: arrow for the opponent's last move
   engineOn: false,    // after a puzzle or game: Stockfish's best moves + evaluation (switch under the board)
-  engineLines: 1 };   // how many of its best lines (1–3)
+  engineLines: 1,     // how many of its best lines (1–3)
+  dragMoves: true,    // moves by dragging on the board (Settings → Board & input; typing always works)
+  clickMoves: true }; // moves by clicking two squares
 function load(key, fallback) {
   try { const v = JSON.parse(localStorage.getItem(key)); return v ?? fallback; } catch { return fallback; }
 }
@@ -92,6 +95,8 @@ function boardSvg([light, dark]) {
 }
 for (const t of ['brown', 'blue', 'green', 'grey']) document.documentElement.style.setProperty(`--b-${t}`, boardSvg(SQUARES[t]));
 
+const applyInputPrefs = () => setInputPrefs({ drag: settings.dragMoves !== false, click: settings.clickMoves !== false });
+applyInputPrefs();
 const boardEl = $('board');
 // Created movable (chessground binds its mouse/touch handlers only for a board that starts that
 // way) and then made view-only: puzzles are typed; after a puzzle the analysis board allows moves.
@@ -103,6 +108,8 @@ const cg = makeBoard(boardEl, {
   drawable: { enabled: false, visible: true },
 });
 cg.set({ viewOnly: true });
+// Moves on the board while the puzzle is on: dragged or two clicks, judged like typed ones.
+const pzInput = blindInput(cg, boardEl, { active: () => !!cur && !cur.done, color: () => cur.p.color, onMove: boardMove });
 // After a puzzle: step back, try other moves, Stockfish on request (src/analysis.js).
 const pzAn = createAnalysis({ cg, box: $('pz-an'), settings, save: () => saveSettings(), navEl: $('review'),
   onView: ({ k }) => { if (cur && cur.done) { cur.view = k; renderMoves(); } } });
@@ -111,7 +118,7 @@ function lookFor(el) {
   if (settings.board !== 'brown') el.classList.add('t-' + settings.board);
   el.classList.toggle('coords', settings.coords);
 }
-function applyBoardLook() { document.body.classList.toggle('compact-moves', settings.moveRows === 'compact'); lookFor(boardEl); for (const id of ['eg-board', 'gm-board', 'pl-board']) { const el = document.getElementById(id); if (el) lookFor(el); } }
+function applyBoardLook() { applyInputPrefs(); document.body.classList.toggle('compact-moves', settings.moveRows === 'compact'); lookFor(boardEl); for (const id of ['eg-board', 'gm-board', 'pl-board']) { const el = document.getElementById(id); if (el) lookFor(el); } }
 
 // ------------------------------------------------------------------ puzzles --
 let PUZZLES = [];
@@ -169,6 +176,7 @@ function startPuzzle(p) {
     line.push({ san: m.san, from: m.from, to: m.to, fen: ch.fen(), color: m.color, kind: i === arr.length - 1 ? 'setup' : 'hidden' });
   });
   pzAn.close();
+  pzInput.cancel();
   cur = { p, h, ch, startFen, line, step: 0, failed: false, rated: false, done: false, delta: null,
     view: null, t0: Date.now(), mode: trainMode, track: trackKey(), result: null };
   curByMode[trainMode] = cur;
@@ -207,6 +215,7 @@ function setTrainMode(m) {
   if (m === trainMode && cur) return;
   trainMode = m;
   pzAn.close();
+  pzInput.cancel();
   cur = curByMode[m];
   renderOpView();
   if (!cur) { if (PUZZLES.length) nextPuzzle(); return; }
@@ -254,14 +263,29 @@ function submitMove(text) {
   if (!cur || cur.busy) return;
   if (cur.done) { if (!text.trim()) nextPuzzle(); return; }
   if (!text.trim()) return;
-  const { ch, p } = cur;
-  const expected = new Chess(ch.fen()).move(p.solution[cur.step]);
-  const { syntax, cands } = interpret(ch, text);
+  const { syntax, cands } = interpret(cur.ch, text);
   if (!syntax) {
     setFeedback('Use algebraic notation, e.g. Nxe5, exd5, O-O, e8=Q', '');
     $('move-in').select();
     return;
   }
+  $('move-in').value = '';
+  judge(cands, normalise(text));
+}
+
+// A move made on the board (dragged, or two clicks). It counts like a typed one, so an impossible
+// move (no piece of yours on that square, or it can't go there) is a miss too. The message names
+// the squares only, never the piece, so it tells nothing about the position.
+function boardMove(mv) {
+  if (!cur || cur.busy || cur.done) return;
+  const m = resolveMove(cur.ch, mv);
+  judge(m ? [m] : [], `${mv.from}–${mv.to}${mv.promotion ? '=' + mv.promotion.toUpperCase() : ''}`);
+}
+
+// cands: the legal moves the input could mean (none if it isn't legal); label: how to name it.
+function judge(cands, label) {
+  const { ch, p } = cur;
+  const expected = new Chess(ch.fen()).move(p.solution[cur.step]);
   let played = cands.find((m) => sameMove(m, expected));
   let mateFinish = false;
   if (!played && cur.step === p.solution.length - 1) {
@@ -269,10 +293,9 @@ function submitMove(text) {
     played = cands.find((m) => { const t = new Chess(ch.fen()); t.move(m); return t.isCheckmate(); });
     mateFinish = !!played;
   }
-  $('move-in').value = '';
   if (!played) {
     // Same message for illegal and wrong moves, so it reveals nothing about the position.
-    setFeedback(`✗ ${normalise(text)} isn't the move. Try again.`, 'bad');
+    setFeedback(`✗ ${label} isn't the move. Try again.`, 'bad');
     if (!cur.failed) { cur.failed = true; rate(false); }
     return;
   }
@@ -283,11 +306,14 @@ function submitMove(text) {
   setFeedback('✓ Best move! Keep going…', 'good');
   cur.busy = true;
   renderMoves();
+  const me = cur;   // "Show solution" or another mode within these 350 ms must not get this reply
   setTimeout(() => {
-    const r = ch.move(p.solution[cur.step]);
-    cur.line.push({ san: r.san, from: r.from, to: r.to, fen: ch.fen(), color: r.color, kind: 'reply' });
-    cur.step++;
-    cur.busy = false;
+    me.busy = false;
+    if (me.done) return;
+    const r = ch.move(p.solution[me.step]);
+    me.line.push({ san: r.san, from: r.from, to: r.to, fen: ch.fen(), color: r.color, kind: 'reply' });
+    me.step++;
+    if (cur !== me) return;
     renderMoves();
     renderStatus();
   }, 350);
@@ -308,6 +334,7 @@ function showSolution() {
 
 function finish(solved) {
   cur.done = true;
+  pzInput.cancel();
   if (!cur.failed) rate(true);
   $('btn-next').hidden = false;
   $('btn-solution').hidden = true;
@@ -449,6 +476,8 @@ function renderSettings() {
   $('set-moverows').value = settings.moveRows || 'pairs';
   $('set-lines').value = settings.engineLines || 1; $('set-lines-val').textContent = settings.engineLines || 1;
   $('set-keypad').checked = settings.keypad;
+  $('set-drag').checked = settings.dragMoves !== false;
+  $('set-click').checked = settings.clickMoves !== false;
   $('set-offline').checked = !!settings.offline;
   $('set-board').innerHTML = Object.entries(SQUARES).map(([k, [l, d]]) =>
     `<button type="button" class="sw" data-v="${k}" aria-pressed="${k === settings.board}" aria-label="${k}"><span style="background:linear-gradient(135deg,${l} 50%,${d} 50%)"></span></button>`).join('');
@@ -502,6 +531,8 @@ function bindSettings() {
   $('set-lines').oninput = (e) => { $('set-lines-val').textContent = e.target.value; };
   $('set-lines').onchange = (e) => { settings.engineLines = Number(e.target.value); saveSettings(); document.dispatchEvent(new Event('vc:engine')); };
   $('set-keypad').onchange = (e) => { settings.keypad = e.target.checked; changed(false); };
+  $('set-drag').onchange = (e) => { settings.dragMoves = e.target.checked; saveSettings(); applyInputPrefs(); };
+  $('set-click').onchange = (e) => { settings.clickMoves = e.target.checked; saveSettings(); applyInputPrefs(); };
   $('set-offline').onchange = (e) => { settings.offline = net.offline = e.target.checked; saveSettings(); };
 }
 

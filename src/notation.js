@@ -42,3 +42,18 @@ function preferQueen(c, noLetter) {
   return c;
 }
 export const sameMove = (a, b) => a.from === b.from && a.to === b.to && (a.promotion || '') === (b.promotion || '');
+
+/** A move given by its squares (dragged or clicked on the board): the legal move it stands for,
+ *  or null. A promotion choice is ignored when the piece isn't a pawn, and the king moving onto
+ *  its own rook castles (as on Lichess). */
+export function resolveMove(ch, { from, to, promotion }) {
+  const mine = ch.moves({ verbose: true }).filter((m) => m.from === from);
+  let c = mine.filter((m) => m.to === to);
+  if (!c.length) {
+    const k = ch.get(from), r = ch.get(to);
+    if (k && r && k.type === 'k' && r.type === 'r' && k.color === r.color && from[1] === to[1]) {
+      c = mine.filter((m) => m.flags.includes(to[0] > from[0] ? 'k' : 'q'));
+    }
+  }
+  return c.find((m) => !m.promotion) || c.find((m) => m.promotion === (promotion || 'q')) || null;
+}

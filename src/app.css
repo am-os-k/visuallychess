@@ -315,3 +315,17 @@ input.num{width:64px;min-height:36px;border:1px solid var(--line);border-radius:
 /* move box, result and buttons under the board in the stacked layout (main.js placePlayControls) */
 .under-slot:has(.play-ctrls > :not([hidden]):not(:empty)){margin-top:10px;background:var(--box);border-radius:6px;padding:10px 14px;box-shadow:0 1px 2px rgba(0,0,0,.12)}
 .under-slot .play-ctrls > .feedback:first-child,.under-slot .play-ctrls > .eg-note:empty + .feedback{margin-top:0}
+/* moves by mouse and touch on boards that hide the position (src/blindinput.js): the square you
+   start from is the only thing that lights up; the promotion picker is Lichess's */
+cg-board square.vc-from{background-color:rgba(20,85,30,.5)}
+.cg-wrap.vc-input cg-board{cursor:pointer;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+.cg-wrap.vc-input.vc-drag cg-board{touch-action:none}
+.cg-wrap.vc-dragging cg-board{cursor:grabbing}
+.vc-promo{position:absolute;inset:0;z-index:10;background:rgba(250,250,250,.6)}
+.vc-promo square{position:absolute;width:12.5%;height:12.5%;border-radius:50%;background:#b0b0b0;box-shadow:inset 0 0 25px 3px #808080;cursor:pointer}
+@media (hover:hover){.vc-promo square:hover{border-radius:0;background:#d64f00}}
+.cg-wrap.cg-wrap .vc-promo piece{position:absolute;inset:0;width:100%;height:100%;background-size:cover;transform:scale(.8);opacity:1!important;pointer-events:none}
+/* no selectable text outside the fields you type in: no accidental highlighting while moving
+   pieces, and nothing for "do something with this text" buttons of browsers and extensions */
+body{-webkit-user-select:none;user-select:none}
+input,textarea,select,[contenteditable]{-webkit-user-select:text;user-select:text}

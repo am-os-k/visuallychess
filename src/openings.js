@@ -145,7 +145,7 @@ export function initOpenings(ctx) {
     if (ex.cg) return;
     ex.cg = makeBoard($('ex-board'), {
       coordinates: false, animation: { enabled: true, duration: 150 },
-      movable: { free: false, showDests: true, events: { after: (from, to) => {
+      movable: { free: false, showDests: false, events: { after: (from, to) => {
         const c = chessAt(ex.moves);
         try { const m = c.move({ from, to, promotion: 'q' }); ex.moves.push(m.san); } catch { /* ignore */ }
         syncExplorer(true);

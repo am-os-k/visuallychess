@@ -5,10 +5,31 @@
 // arrows with NaN coordinates: nothing visible goes wrong, but the browser logs errors. So while a
 // board is hidden its arrows are set aside (kept, not drawn), and they come back as soon as the
 // board is visible again. Callers use cg.setAutoShapes / cg.set exactly as before.
+//
+// Move input is the same on every board: dragging a piece and clicking two squares can each be
+// switched off in Settings (typing always works), and no board ever shows where a piece could go
+// (no move dots). Boards that don't show the real position (puzzles, blindfold games) take their
+// mouse and touch moves through src/blindinput.js instead of chessground.
 import { Chessground } from 'chessground';
 
+export const inputPrefs = { drag: true, click: true };
+const boards = new Set();
+/** Settings → Board & input: { drag, click } for every board, made or still to come. */
+export function setInputPrefs(p) {
+  Object.assign(inputPrefs, p);
+  for (const b of boards) b.applyInputPrefs();
+}
+// No move dots, whatever a caller asks for.
+function noDots(c) {
+  const out = { ...c };
+  if (c.movable) out.movable = { ...c.movable, showDests: false };
+  if (c.premovable) out.premovable = { ...c.premovable, showDests: false };
+  return out;
+}
+
 export function makeBoard(el, config) {
-  const cg = Chessground(el, config);
+  const cg = Chessground(el, noDots({ ...config, movable: { ...config.movable, showDests: false },
+    draggable: { ...config.draggable, enabled: inputPrefs.drag }, selectable: { enabled: inputPrefs.click } }));
   const dr = () => cg.state.drawable;
   const shown = () => el.offsetWidth > 0;
   const setAutoShapes = cg.setAutoShapes, set = cg.set;
@@ -32,8 +53,14 @@ export function makeBoard(el, config) {
   };
   cg.set = (c) => {
     if (parked && c.fen) parked.user = [];   // a new position clears hand-drawn arrows, as chessground does
-    set(c);
+    set(noDots(c));
   };
+  cg.applyInputPrefs = () => {
+    set({ draggable: { enabled: inputPrefs.drag }, selectable: { enabled: inputPrefs.click } });
+    el.classList.toggle('vc-drag', inputPrefs.drag);
+  };
+  cg.applyInputPrefs();
+  boards.add(cg);
   new ResizeObserver(() => {
     if (!shown()) { park(); return; }
     unpark();

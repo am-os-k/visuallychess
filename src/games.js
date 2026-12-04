@@ -46,7 +46,7 @@ export function initGames(ctx) {
     if (cg) return;
     cg = makeBoard($('gm-board'), {
       animation: { enabled: true, duration: 180 }, highlight: { lastMove: true, check: true },
-      movable: { free: false, showDests: true, events: { after: onMemoryMove } },
+      movable: { free: false, showDests: false, events: { after: onMemoryMove } },
       draggable: { enabled: true }, premovable: { enabled: false }, drawable: { enabled: true, visible: true },
     });
     ctx.boardLook($('gm-board'));

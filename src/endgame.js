@@ -9,7 +9,8 @@ import { Chess } from 'chess.js';
 import { createAnalysis } from './analysis.js';
 import { Engine, pawns, tbProbe, tbAvailable, pieceCount } from './engine.js';
 import { fetchGames } from './openings.js';
-import { interpret } from './notation.js';
+import { interpret, resolveMove } from './notation.js';
+import { blindInput } from './blindinput.js';
 import { newId } from './progress-model.js';
 import { maia, clampElo, MAIA_MB, MAIA_MIN, MAIA_MAX, uciOf } from './maia.js';
 import { FEATURES, featureOn } from './features.js';
@@ -72,6 +73,7 @@ export function initEndgames(ctx) {
   let an = null;          // looking back after the game (analysis.js)
   let anK = null;         // move shown by it, marked in the move list
   let g = null;           // current training game
+  let bi = null;          // mouse/touch moves in blindfold games (blindinput.js)
   let tick = null;
   let visible = false;
 
@@ -80,13 +82,15 @@ export function initEndgames(ctx) {
     if (cg) return;
     cg = makeBoard($('eg-board'), {
       animation: { enabled: true, duration: 120 },
-      movable: { free: false, showDests: true, events: { after: onUserMove } },
-      premovable: { enabled: true, showDests: true },
+      movable: { free: false, showDests: false, events: { after: onUserMove } },
+      premovable: { enabled: true, showDests: false },
       draggable: { enabled: true, showGhost: true },
       highlight: { lastMove: true, check: true },
       drawable: { enabled: true },
     });
     ctx.boardLook($('eg-board'));
+    // Blindfold games: moves on the board go through blindinput.js (no feedback about the position).
+    bi = blindInput(cg, $('eg-board'), { active: () => !!(g && g.blind && !g.done && !an?.active), color: () => g.color, onMove: boardMove });
     an = createAnalysis({ cg, box: $('eg-an'), settings: S, save: ctx.save, nav: true, keys: true,
       onView: ({ k }) => { anK = k; renderMoves(); } });
   }
@@ -112,11 +116,11 @@ export function initEndgames(ctx) {
     const c = g.ch, turn = c.turn() === 'w' ? 'white' : 'black';
     const hide = hiddenNow();
     $('eg-board').classList.toggle('blind', hide);
-    // Blindfold: no pieces, no check square, no move dots: only the last move's squares.
+    // Blindfold: no pieces, no check square: only the last move's squares. Its moves are taken by
+    // blindinput.js, so chessground moves nothing there.
     cg.set({ fen: c.fen(), turnColor: turn, lastMove,
       check: c.inCheck() && !hide ? turn : false,
-      movable: { color: g.done ? undefined : g.color, dests: g.done || turn !== g.color ? new Map() : dests(c), showDests: !hide },
-      premovable: { showDests: !hide } });
+      movable: { color: g.done || g.blind ? undefined : g.color, dests: g.done || g.blind || turn !== g.color ? new Map() : dests(c) } });
     cg.setAutoShapes(shapes());
   }
 
@@ -147,6 +151,7 @@ export function initEndgames(ctx) {
   async function startGame(pos) {
     ensureBoard();
     an.close(); anK = null;
+    bi.cancel();
     if (g && !g.done) g.done = true;
     const ch = new Chess(pos.fen);
     const blind = egMode() === 'blind';
@@ -190,6 +195,12 @@ export function initEndgames(ctx) {
   }
 
   function onUserMove(from, to) { playUser({ from, to, promotion: 'q' }); }
+  // Blindfold, moved on the board: an impossible move (or one while the opponent thinks) does nothing.
+  function boardMove(mv) {
+    if (!g || g.done || g.thinking || (g.ch.turn() === 'w' ? 'white' : 'black') !== g.color) return;
+    const m = resolveMove(g.ch, mv);
+    if (m) playUser({ from: m.from, to: m.to, promotion: m.promotion });
+  }
   function playUser(mv) {
     if (!g || g.done) return false;
     stopClock();
@@ -286,6 +297,7 @@ export function initEndgames(ctx) {
   function finish(ok, reason) {
     stopClock();
     g.done = true;
+    bi?.cancel();
     clearInterval(tick); renderClock();
     syncBoard(cg.state.lastMove);
     cg.cancelPremove();
