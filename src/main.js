@@ -33,7 +33,10 @@ const DEFAULTS = { plies: 6, diff: '0', rmin: 1000, rmax: 2000, bmin: 1500, bmax
   engineOn: false,    // after a puzzle or game: Stockfish's best moves + evaluation (switch under the board)
   engineLines: 1,     // how many of its best lines (1–3)
   dragMoves: true,    // moves by dragging on the board (Settings → Board & input; typing always works)
-  clickMoves: true }; // moves by clicking two squares
+  clickMoves: true,   // moves by clicking two squares
+  bookMin: 100 };     // Opening training: leave out games whose rarest move in the first 6 plies was
+                      // chosen in fewer than this share of Lichess games from that position
+                      // (hundredths of a percent: 0 = off, 50, 100 = 1 %, 200; pipeline `book`)
 function load(key, fallback) {
   try { const v = JSON.parse(localStorage.getItem(key)); return v ?? fallback; } catch { return fallback; }
 }
@@ -131,10 +134,15 @@ let cur = null;   // current puzzle state
 // analysis): p.oc = 1 opening-only puzzle, 2 tactics puzzle that is also in the opening set
 // (pipeline `openings` + `pack`). Older puzzle files without p.oc: the tactics window must reach move 1.
 const wholeGameClean = (p) => p.ply <= OP_MAX && (p.oc !== undefined ? p.oc > 0 : (p.hlen === 0 || p.hlen >= p.ply));
+// "Skip unusual openings" (Settings → Openings): p.bm = share of the game's rarest move among its
+// first 6 plies, in hundredths of a percent (Lichess explorer, 1600–2500, blitz to classical).
+// Puzzles without it (older puzzle files) always count.
+const BOOK_STEPS = [[0, 'Off'], [50, '0.5%'], [100, '1%'], [200, '2%']];
+const bookOk = (p) => !settings.bookMin || p.bm == null || p.bm >= settings.bookMin;
 function pool(h = settings.plies, useRange = settings.diff === 'custom', ignoreOpening = false, opPlies = settings.opPlies) {
   const sel = new Set(settings.themes);
   const opening = trainMode === 'opening';
-  return PUZZLES.filter((p) => (opening ? wholeGameClean(p) && (!opPlies || p.ply === opPlies) : p.hlen >= h)
+  return PUZZLES.filter((p) => (opening ? wholeGameClean(p) && bookOk(p) && (!opPlies || p.ply === opPlies) : p.hlen >= h)
     && p.blundererRating >= settings.bmin && p.blundererRating <= settings.bmax
     && (!settings.close || Math.abs(p.blundererRating - p.solverRating) <= 120)
     && (settings.side === 'any' || p.color === settings.side)
@@ -484,6 +492,7 @@ function renderSettings() {
     `<button type="button" class="sw" data-v="${k}" aria-pressed="${k === settings.board}" aria-label="${k}"><span style="background:linear-gradient(135deg,${l} 50%,${d} 50%)"></span></button>`).join('');
   $('set-side').innerHTML = [['any', 'Either'], ['white', 'White'], ['black', 'Black']]
     .map(([v, l]) => `<button type="button" data-v="${v}" aria-pressed="${v === settings.side}">${l}</button>`).join('');
+  renderBookSetting();
   // themes, with counts in the current ply pool
   const base = PUZZLES.filter((p) => p.hlen >= settings.plies);
   const th = new Map();
@@ -495,6 +504,18 @@ function renderSettings() {
   const n = pool().length;
   $('pool-count').textContent = `${n.toLocaleString()} puzzle${n === 1 ? '' : 's'} match` + (settings.diff === 'custom' ? '' : ' (picked near your rating)');
   openingsUI?.render();
+}
+
+function renderBookSetting() {
+  $('set-book').innerHTML = BOOK_STEPS.map(([v, l]) =>
+    `<button type="button" data-v="${v}" aria-pressed="${v === settings.bookMin}">${l}</button>`).join('');
+  const all = PUZZLES.filter(wholeGameClean), n = all.filter(bookOk).length;
+  const pct = (settings.bookMin / 100).toLocaleString();
+  $('book-note').textContent = settings.bookMin
+    ? `Opening training leaves out games in which one of the first 3 moves on either side is chosen in fewer than ${pct}% of Lichess games from that position (players rated 1600–2500, blitz to classical).`
+      + (all.length ? ` ${n.toLocaleString()} of ${all.length.toLocaleString()} opening games.` : '')
+    : `Opening training shows every game, however unusual its first moves.`
+      + (all.length ? ` ${all.length.toLocaleString()} opening games.` : '');
 }
 
 function changed(restartIfFresh) {
@@ -520,6 +541,7 @@ function bindSettings() {
   num('set-rmin', 'rmin'); num('set-rmax', 'rmax'); num('set-bmin', 'bmin'); num('set-bmax', 'bmax');
   $('set-close').onchange = (e) => { settings.close = e.target.checked; changed(false); };
   $('set-side').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; settings.side = b.dataset.v; changed(true); };
+  $('set-book').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; settings.bookMin = Number(b.dataset.v); changed(true); };
   $('set-themes').onclick = (e) => {
     const b = e.target.closest('button'); if (!b) return;
     const t = b.dataset.v, s = new Set(settings.themes);
@@ -924,8 +946,8 @@ class Puzzle {
 function decodePuzzles(data) {
   const make = (o) => Object.assign(new Puzzle(), o);
   if (data.version !== 2) {
-    return data.puzzles.map(({ hidden, solution, start, ...o }) => make({ ...o, hs: hidden.join(' '),
-      hlen: hidden.length, ss: solution.join(' '), st: (start || []).join(' ') }));
+    return data.puzzles.map(({ hidden, solution, start, bookMin, ...o }) => make({ ...o, hs: hidden.join(' '),
+      hlen: hidden.length, ss: solution.join(' '), st: (start || []).join(' '), bm: bookMin ?? null }));
   }
   const { themes, openings, tags } = data;
   const themeLists = new Map();   // many puzzles share the same theme set
@@ -938,7 +960,7 @@ function decodePuzzles(data) {
       color: r[4] === 'w' ? 'white' : 'black', rating: r[5], rd: r[6], popularity: r[7], plays: r[8],
       themes: th, opening: openings[r[10]], eco: r[11], game: r[12], ply: r[13],
       speed: r[14], clock: r[15], date: r[16], blundererRating: r[17], solverRating: r[18],
-      openingTags: r[19].length ? r[19].map((i) => tags[i]) : [], st: r[20] || '', oc: r[21] });
+      openingTags: r[19].length ? r[19].map((i) => tags[i]) : [], st: r[20] || '', oc: r[21], bm: r[22] ?? null });
   });
 }
 

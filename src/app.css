@@ -329,3 +329,4 @@ cg-board square.vc-from{background-color:rgba(20,85,30,.5)}
    pieces, and nothing for "do something with this text" buttons of browsers and extensions */
 body{-webkit-user-select:none;user-select:none}
 input,textarea,select,[contenteditable]{-webkit-user-select:text;user-select:text}
+.book-note{margin:6px 0 12px}
