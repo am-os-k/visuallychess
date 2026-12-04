@@ -330,3 +330,24 @@ cg-board square.vc-from{background-color:rgba(20,85,30,.5)}
 body{-webkit-user-select:none;user-select:none}
 input,textarea,select,[contenteditable]{-webkit-user-select:text;user-select:text}
 .book-note{margin:6px 0 12px}
+
+/* Opening length options; the "bin played through" popup covers the page */
+.op-opts{display:flex;flex-wrap:wrap;gap:4px 16px;margin:2px 0 4px}
+.op-opts .check{display:flex;align-items:center;gap:6px;min-height:36px}
+#op-range-pick select,#t-range-pick select{min-height:40px;border:1px solid var(--line);border-radius:4px;background:var(--box2);color:inherit;padding:0 6px;font-size:16px}
+.page-pop{position:fixed;z-index:60;border-radius:0}
+/* Stats: view switch above each plot; the current line in the legend */
+.st-view{margin:2px 0 8px}.st-view button{padding:0 12px}
+.legend span.cur{font-weight:700}
+#st-tactics .fig,#st-opening .fig,#st-maia .fig{margin-top:10px}
+
+/* Maia time controls: Lichess-style tiles */
+.tc-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:4px 0 10px}
+.tc-grid button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:64px;border:1px solid var(--line);border-radius:6px;background:var(--box2);color:inherit;cursor:pointer;padding:6px 4px}
+.tc-grid button b{font-size:20px;font-weight:500;letter-spacing:.02em;font-variant-numeric:tabular-nums}
+.tc-grid button small{font-size:13px;color:var(--muted)}
+.tc-grid button b.tc-untimed{font-size:16px}
+.tc-grid button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:#fff}
+.tc-grid button[aria-pressed=true] small{color:rgba(255,255,255,.85)}
+.tc-grid button:disabled{opacity:.55;cursor:default}
+#pl-boardbox .clock{font-size:24px;padding:6px 12px;min-width:4.5em}

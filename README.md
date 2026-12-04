@@ -32,7 +32,7 @@ for game imports). `node test-lean.mjs` checks the parked state; the other tests
 
 Tests: `node test-merge.mjs` (progress model, plain Node). Browser tests (headless Chrome, test-only):
 `node test.mjs`, `test2.mjs`, `test10.mjs`, `test12.mjs` (privacy), `test-backup.mjs` (backup files),
-`test-lean.mjs` (parked features), `test-hidden.mjs` (arrows on boards of hidden tabs, see `src/board.js`), `test-peek.mjs` (rated/casual Maia games and peeking), `test-mouse.mjs` (drag and click moves without feedback, see `src/blindinput.js`), `test-book.mjs` (Settings → Openings → Skip unusual openings: Off / 0.5 / 1 / 2 %)
+`test-lean.mjs` (parked features), `test-hidden.mjs` (arrows on boards of hidden tabs, see `src/board.js`), `test-peek.mjs` (rated/casual Maia games and peeking), `test-mouse.mjs` (drag and click moves without feedback, see `src/blindinput.js`), `test-book.mjs` (Settings → Openings → Skip unusual openings: Off / 0.5 / 1 / 2 %), `test-bins.mjs` (opening warm-up / pairs / ranges, tactics range, "bin played through" rounds, Stats sections, Maia time controls and clocks); plain Node: `test-rounds.mjs` (rounds, warm-up tracks, ratings per time control, Maia's thinking time)
 with `cd dist && python3 -m http.server 8765` running. The tests of the parked game import (`test3.mjs`, `test4.mjs`)
 need a Lichess account with games: `LICHESS_USER=<username> node test3.mjs` (no username is stored in the code).
 

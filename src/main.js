@@ -13,10 +13,11 @@ import { createAnalysis } from './analysis.js';
 import { initPlay } from './play.js';
 import { FEATURES, parkFeatures } from './features.js';
 import { maia } from './maia.js';
+import { TIME_CONTROLS, tcName, tcSpeed } from './timecontrol.js';
 import { net } from './net.js';
 import { interpret, sameMove, normalise, resolveMove, isPromotion } from './notation.js';
 import { normaliseProgress, mergeProgress, deriveRatings, newId, makeBackup, readBackup, compare, counts,
-  unionSavedLines, NEW_RATING, provisional, PUZZLE_RD } from './progress-model.js';
+  unionSavedLines, NEW_RATING, provisional, PUZZLE_RD, opTrack, roundStart, roundsOf, isRated, maiaKey } from './progress-model.js';
 import { loadMeta, saveMeta, backupFileName, canShareFile, shareFirst, downloadFile, shareFile, keepStorage,
   backupStatus, ago, REMIND_EVERY } from './backup.js';
 
@@ -28,7 +29,11 @@ parkFeatures();   // hide the parts of parked features (src/features.js)
 const KEY_S = 'bt.v1.settings', KEY_P = 'bt.v1.progress';
 const DEFAULTS = { plies: 6, diff: '0', rmin: 1000, rmax: 2000, bmin: 1500, bmax: 3200, close: false,
   themes: [], board: 'brown', coords: true, keypad: false, moveRows: 'pairs',
-  side: 'any', openFilter: null, savedLines: [], rep: null, opView: 'board', opPlies: 12, offline: false,
+  side: 'any', openFilter: null, savedLines: [], rep: null, opView: 'board', offline: false,
+  opBin: 12,          // Opening game length: 'w' = warm-up (5–8 plies) or 9…20 (with opPairs: 9, 11 … 19 = 9–10 …)
+  opPairs: false,     // "Combine White and Black": lengths in pairs, 9–10, 11–12 …
+  opRange: { on: false, lo: 9, hi: 14 },   // Opening "Custom range" of game lengths
+  tRange: { on: false, lo: 4, hi: 8 },     // Tactics "Custom range" of hidden plies
   oppArrow: true,     // blindfold boards: arrow for the opponent's last move
   engineOn: false,    // after a puzzle or game: Stockfish's best moves + evaluation (switch under the board)
   engineLines: 1,     // how many of its best lines (1–3)
@@ -43,6 +48,9 @@ function load(key, fallback) {
 // keys starting with _ are derived caches and are not saved
 function save(key, val) { try { localStorage.setItem(key, JSON.stringify(val, (k, v) => (k.startsWith('_') ? undefined : v))); } catch { /* storage off */ } }
 let settings = { ...DEFAULTS, ...load(KEY_S, {}) };
+// Before December 2026 the Opening length was one number, opPlies (4–20).
+if (settings.opPlies !== undefined) { const n = Number(settings.opPlies) || 12; settings.opBin = n <= 8 ? 'w' : n; delete settings.opPlies; }
+for (const k of ['opRange', 'tRange']) settings[k] = { ...DEFAULTS[k], ...(settings[k] || {}) };
 if (typeof settings.opening === 'string') {   // v0.2 stored a family name here
   if (settings.opening) settings.openFilter = { kind: 'family', name: settings.opening };
   delete settings.opening;
@@ -75,15 +83,49 @@ let seen = new Set(progress.attempts.map((a) => a.id));
 let trainMode = 'tactics', currentTab = 'train';
 const curByMode = { tactics: null, opening: null };
 const OP_VIEWS = { board: 'starting position', empty: 'empty board', none: 'no board' };
-const OP_MAX = 20, OP_MIN = 4;   // opening puzzles start within 20 plies (the shortest in the data: 4)
+const OP_MAX = 20, OP_MIN = 5;   // opening puzzles: 5 to 20 plies from move 1
 // Opening ratings are kept per board view and per game length (like Tactics per hidden plies):
-// "o:board:12". Ratings from before December 2026 have no length ("o:board", all lengths mixed).
-const trackKey = () => (trainMode === 'opening' ? `o:${settings.opView}:${settings.opPlies}` : settings.plies);
+// "o:board:12"; 5–8 plies share the warm-up rating "o:board:w" (progress-model.js opTrack).
+// Ratings from before December 2026 may have no length ("o:board", all lengths mixed).
+// Every puzzle counts for the rating of its own length, whatever bin, pair or range it came from.
+const rangeOf = (r, min, max) => { const lo = Math.max(min, Math.min(r.lo, r.hi)), hi = Math.min(max, Math.max(r.lo, r.hi)); return Array.from({ length: Math.max(0, hi - lo + 1) }, (_, i) => lo + i); };
+const opStops = () => ['w', ...Array.from({ length: OP_MAX - 8 }, (_, i) => 9 + i).filter((n) => !settings.opPairs || n % 2)];
+const opBinLengths = (b = settings.opBin) => (b === 'w' ? [5, 6, 7, 8] : settings.opPairs ? [b, b + 1].filter((n) => n <= OP_MAX) : [b]);
+const opLengths = () => (settings.opRange.on ? rangeOf(settings.opRange, OP_MIN, OP_MAX) : opBinLengths());
+const tacticsNs = () => (settings.tRange.on ? rangeOf(settings.tRange, 2, 20) : [settings.plies]);
+function fixOpBin() {   // keep opBin on a stop of the slider (pairs start at an odd length)
+  if (settings.opBin !== 'w') {
+    let n = Math.max(9, Math.min(OP_MAX, Number(settings.opBin) || 12));
+    if (settings.opPairs && n % 2 === 0) n--;
+    settings.opBin = n;
+  }
+}
+fixOpBin();
+// The rating track a puzzle counts for: Opening by its own length, Tactics by the hidden plies shown.
+const trackOf = (p, N) => (trainMode === 'opening' ? opTrack(settings.opView, p.ply) : N);
+// The track shown when no puzzle is on (and highlighted in Stats).
+const trackKey = () => (trainMode === 'opening'
+  ? opTrack(settings.opView, settings.opRange.on ? opLengths()[0] ?? 9 : settings.opBin === 'w' ? 5 : settings.opBin)
+  : tacticsNs()[0]);
+// The bin you are working through, if it gets a "played through" popup: a single length (or the
+// warm-up) in Opening, a single number of hidden plies in Tactics. Ranges and pairs don't.
+function binTrack() {
+  if (trainMode === 'opening') return settings.opRange.on || (settings.opPairs && settings.opBin !== 'w') ? null : trackKey();
+  return settings.tRange.on ? null : settings.plies;
+}
+const binLabel = (b) => (b === 'w' ? 'Warm-up (5–8 plies)' : settings.opPairs ? `${b}–${Math.min(OP_MAX, b + 1)} plies` : `${b} plies (${pliesText(b)})`);
 function trackLabel(k) {
   const [o, view, n] = String(k).split(':');
   if (o !== 'o' || !view) return `${k} plies`;
-  return `Opening · ${OP_VIEWS[view] || view} · ${n ? `${n} plies` : 'mixed lengths'}`;
+  return `Opening · ${OP_VIEWS[view] || view} · ${n === 'w' ? 'warm-up (5–8 plies)' : n ? `${n} plies` : 'mixed lengths'}`;
 }
+// Ids played on a track since its current round started (round 0: null = use `seen`).
+function playedInRound(h) {
+  const since = roundStart(progress, h);
+  if (!since) return null;
+  return new Set(progress.attempts.filter((a) => String(a.h) === String(h) && a.t > since).map((a) => a.id));
+}
+const playedSince = (h, since) => new Set(progress.attempts.filter((a) => String(a.h) === String(h) && a.t > since).map((a) => a.id));
 const ratingFor = (h) => progress.ratings[h] || { ...NEW_RATING, hist: [] };
 const fmtRating = (r) => `${Math.round(r.r)}${provisional(r) ? '?' : ''}`;
 
@@ -128,8 +170,8 @@ function applyBoardLook() { applyInputPrefs(); document.body.classList.toggle('c
 let PUZZLES = [];
 let cur = null;   // current puzzle state
 
-// Opening mode: opPlies = length of the game to visualise (plies from move 1, up to and including
-// the blunder); 0 = any length up to 20.
+// Opening mode: lens = the game lengths to pick from (plies from move 1, up to and including the
+// blunder); null = any length up to 20.
 // Only games that are clean from move 1 up to the blunder (no mistake by either side in Lichess's
 // analysis): p.oc = 1 opening-only puzzle, 2 tactics puzzle that is also in the opening set
 // (pipeline `openings` + `pack`). Older puzzle files without p.oc: the tactics window must reach move 1.
@@ -139,10 +181,11 @@ const wholeGameClean = (p) => p.ply <= OP_MAX && (p.oc !== undefined ? p.oc > 0 
 // Puzzles without it (older puzzle files) always count.
 const BOOK_STEPS = [[0, 'Off'], [50, '0.5%'], [100, '1%'], [200, '2%']];
 const bookOk = (p) => !settings.bookMin || p.bm == null || p.bm >= settings.bookMin;
-function pool(h = settings.plies, useRange = settings.diff === 'custom', ignoreOpening = false, opPlies = settings.opPlies) {
+function pool(h = tacticsNs()[0], useRange = settings.diff === 'custom', ignoreOpening = false, lens = opLengths()) {
   const sel = new Set(settings.themes);
   const opening = trainMode === 'opening';
-  return PUZZLES.filter((p) => (opening ? wholeGameClean(p) && bookOk(p) && (!opPlies || p.ply === opPlies) : p.hlen >= h)
+  const L = lens && new Set(lens);
+  return PUZZLES.filter((p) => (opening ? wholeGameClean(p) && bookOk(p) && p.ply >= OP_MIN && (!L || L.has(p.ply)) : p.hlen >= h)
     && p.blundererRating >= settings.bmin && p.blundererRating <= settings.bmax
     && (!settings.close || Math.abs(p.blundererRating - p.solverRating) <= 120)
     && (settings.side === 'any' || p.color === settings.side)
@@ -151,28 +194,55 @@ function pool(h = settings.plies, useRange = settings.diff === 'custom', ignoreO
     && (!useRange || (p.rating >= settings.rmin && p.rating <= settings.rmax)));
 }
 // everything except the opening filter: what the opening counts are based on
-const basePool = () => pool(settings.plies, settings.diff === 'custom', true);
+const basePool = () => pool(tacticsNs()[0], settings.diff === 'custom', true);
 const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
 
+// Tactics with a range: a random number of hidden plies from the range first, then a puzzle.
+// A puzzle is "fresh" if it hasn't been played in the current round of its track (before a bin
+// was ever played through: never played at all). Fresh puzzles come first, near the rating of
+// each puzzle's own track.
 function choosePuzzle() {
-  let P = pool();
-  const fresh = P.filter((p) => !seen.has(p.id));
-  if (fresh.length) P = fresh;
+  let N = null, P;
+  if (trainMode === 'opening') P = pool();
+  else {
+    const Ns = tacticsNs().filter((n) => pool(n).length);
+    if (!Ns.length) return null;
+    N = pick(Ns); P = pool(N);
+  }
   if (!P.length) return null;
-  if (settings.diff === 'custom') return pick(P);
-  const target = ratingFor(trackKey()).r + Number(settings.diff);
+  const rounds = new Map();
+  const isFresh = (p) => {
+    const h = String(trackOf(p, N));
+    if (!rounds.has(h)) rounds.set(h, playedInRound(h));
+    const r = rounds.get(h);
+    return r ? !r.has(p.id) : !seen.has(p.id);
+  };
+  const fresh = P.filter(isFresh);
+  if (fresh.length) P = fresh;
+  // Opening with several lengths (warm-up, pairs, range): a random length first, so short and long
+  // games alternate however many puzzles each length has
+  if (trainMode === 'opening') { const L = pick([...new Set(P.map((p) => p.ply))]); P = P.filter((p) => p.ply === L); }
+  if (settings.diff === 'custom') return { p: pick(P), N };
+  const target = (p) => ratingFor(trackOf(p, N)).r + Number(settings.diff);
   for (let w = 100; ; w += 100) {
-    const near = P.filter((p) => Math.abs(p.rating - target) <= w);
-    if (near.length) return pick(near);
+    const near = P.filter((p) => Math.abs(p.rating - target(p)) <= w);
+    if (near.length) return { p: pick(near), N };
   }
 }
 
-function startPuzzle(p) {
+// Does a puzzle (state) still fit the current settings of its mode?
+function fitsSettings(c) {
+  if (trainMode === 'opening') return pool().includes(c.p);
+  return tacticsNs().includes(c.N) && pool(c.N).includes(c.p);
+}
+
+function startPuzzle(p, N = null) {
   const opening = trainMode === 'opening';
+  if (!opening) N = N ?? settings.plies;
   let ch, sans;
   if (opening) { ch = new Chess(); sans = p.start; }
   else {
-    const hh = Math.min(settings.plies, p.hidden.length);
+    const hh = Math.min(N, p.hidden.length);
     ch = new Chess(p.fen);
     for (let i = 0; i < p.hidden.length - hh; i++) ch.move(p.hidden[i]);
     sans = p.hidden.slice(p.hidden.length - hh);
@@ -187,7 +257,7 @@ function startPuzzle(p) {
   pzAn.close();
   pzInput.cancel();
   cur = { p, h, ch, startFen, line, step: 0, failed: false, rated: false, done: false, delta: null,
-    view: null, t0: Date.now(), mode: trainMode, track: trackKey(), result: null };
+    view: null, t0: Date.now(), mode: trainMode, track: trackOf(p, N), N, result: null };
   curByMode[trainMode] = cur;
   $('move-in').value = '';
   setFeedback('');
@@ -228,6 +298,8 @@ function setTrainMode(m) {
   cur = curByMode[m];
   renderOpView();
   if (!cur) { if (PUZZLES.length) nextPuzzle(); return; }
+  // settings changed while on another tab: a puzzle not started yet that no longer fits is replaced
+  if (!cur.rated && !cur.done && !fitsSettings(cur)) { nextPuzzle(); return; }
   // bring back where this mode was
   cg.set({ orientation: cur.p.color });
   if (cur.done) showPly(cur.view ?? cur.line.length);
@@ -242,28 +314,48 @@ function renderOpView() {
   if (trainMode !== 'opening' || !PUZZLES.length) return;
   // how many puzzles each game length has, with all the other filters applied
   const per = new Array(OP_MAX + 1).fill(0);
-  for (const p of pool(settings.plies, settings.diff === 'custom', false, 0)) per[Math.min(OP_MAX, p.ply)]++;
+  for (const p of pool(undefined, settings.diff === 'custom', false, null)) per[Math.min(OP_MAX, p.ply)]++;
   opCounts = per;
-  $('op-plies').value = settings.opPlies;
-  showOpPlies(settings.opPlies);
+  const stops = opStops(), range = settings.opRange.on;
+  $('op-plies').max = stops.length - 1;
+  $('op-plies').value = Math.max(0, stops.indexOf(settings.opBin));
+  $('op-bin-pick').hidden = range; $('op-range-pick').hidden = !range;
+  $('op-pairs-row').hidden = range;
+  $('op-pairs').checked = settings.opPairs; $('op-range').checked = range;
+  const opts = (v) => Array.from({ length: OP_MAX - OP_MIN + 1 }, (_, i) => OP_MIN + i).map((n) => `<option value="${n}"${n === v ? ' selected' : ''}>${n}</option>`).join('');
+  $('op-lo').innerHTML = opts(settings.opRange.lo); $('op-hi').innerHTML = opts(settings.opRange.hi);
+  showOpBin(settings.opBin);
 }
 let opCounts = [];
-function showOpPlies(n) {
-  const left = opCounts[n] || 0;
-  $('op-plies-val').textContent = `${n} plies (${pliesText(n)})`;
-  $('op-count').textContent = `${left.toLocaleString()} puzzle${left === 1 ? '' : 's'} of this length with your filters`;
+// The length picker's label and count (b: the slider's stop while dragging, or the setting).
+function showOpBin(b) {
+  const range = settings.opRange.on;
+  const lens = range ? opLengths() : opBinLengths(b);
+  const n = lens.reduce((s, x) => s + (opCounts[x] || 0), 0);
+  $('op-plies-val').textContent = binLabel(b);
+  const what = lens.length === 1 ? 'of this length' : `from ${lens[0]} to ${lens[lens.length - 1]} plies`;
+  let txt = `${n.toLocaleString()} puzzle${n === 1 ? '' : 's'} ${what} with your filters`;
+  // a single bin: how many are still to play in this round
+  if (!range && (b === 'w' || !settings.opPairs) && b === settings.opBin && PUZZLES.length) {
+    const h = opTrack(settings.opView, b === 'w' ? 5 : b), since = roundStart(progress, h);
+    const done = since ? playedSince(h, since) : seen;
+    const left = pool().filter((p) => !done.has(p.id)).length;
+    const k = roundsOf(progress, h).length;
+    if (n) txt += ` · ${left.toLocaleString()} left in round ${k + 1}`;
+  }
+  $('op-count').textContent = txt;
 }
 
 function nextPuzzle() {
-  const p = choosePuzzle();
-  if (!p) {
+  const c = choosePuzzle();
+  if (!c) {
     cur = null;
     $('status').innerHTML = 'No puzzles match your settings. <a href="#" id="go-settings">Change settings</a>';
     $('go-settings').onclick = (e) => { e.preventDefault(); showTab('settings'); };
     $('moves').innerHTML = ''; $('info').innerHTML = '';
     return;
   }
-  startPuzzle(p);
+  startPuzzle(c.p, c.N);
 }
 
 // ------------------------------------------------------------- move input --
@@ -358,15 +450,62 @@ function finish(solved) {
   renderStatus();
   renderInfo();
   $('btn-next').focus({ preventScroll: true });
+  checkRound();
 }
+
+// ------------------------------------------------------------ rounds --
+// A bin (one length in Opening, the warm-up, or one number of hidden plies in Tactics) is played
+// through once every puzzle of it, with the current filters, has been played in this round. Then
+// a popup, and the bin starts over: each of its puzzles is rated once more (progress-model.js).
+function checkRound() {
+  const h = binTrack();
+  if (h == null || !cur || String(cur.track) !== String(h)) return;
+  const P = trainMode === 'opening' ? pool() : pool(cur.N);
+  if (!P.length) return;
+  const since = roundStart(progress, h);
+  const done = since ? playedSince(h, since) : seen;
+  if (!P.every((p) => done.has(p.id))) return;
+  const now = Date.now(), r = ratingFor(h);
+  const att = progress.attempts.filter((a) => String(a.h) === String(h) && a.t > since && a.d != null);
+  const rec = { u: newId(now), t: now, h, size: P.length, r: Math.round(r.r), prov: provisional(r) || undefined,
+    n: att.length, w: att.filter((a) => a.ok).length };
+  progress.rounds.push(rec);
+  saveProgress();
+  renderOpView();
+  showRoundPop(h);
+}
+const pctOf = (x) => (x.n ? `${Math.round((100 * x.w) / x.n)}%` : '—');
+function showRoundPop(h) {
+  const list = roundsOf(progress, h), k = list.length, x = list[k - 1];
+  const where = trainMode === 'opening' ? trackLabel(h).replace(/^Opening · /, 'Opening, ') : `Tactics, ${h} hidden plies`;
+  let title, text;
+  if (k === 1) {
+    title = 'Bin complete!';
+    text = `You've played all ${x.size.toLocaleString()} puzzles of ${where}. Your rating there: ${x.r}${x.prov ? '?' : ''}, `
+      + `solved first try: ${pctOf(x)}. The bin now starts over in a new random order, and each puzzle counts for your rating once more. `
+      + `Finish it again to see how your rating compares with this round.`;
+  } else {
+    const p = list[k - 2], d = x.r - p.r;
+    title = `Round ${k} complete!`;
+    text = `${where}: round ${k - 1} ended at ${p.r}${p.prov ? '?' : ''} (${pctOf(p)} first try), round ${k} at ${x.r}${x.prov ? '?' : ''} `
+      + `(${pctOf(x)} first try): ${d >= 0 ? '+' : '−'}${Math.abs(d)}. The bin starts over again in a new random order.`;
+  }
+  $('round-pop-title').textContent = title;
+  $('round-pop-text').textContent = text;
+  $('round-pop-card').className = 'pop-card good';
+  $('round-pop').hidden = false;
+  $('round-pop-go').textContent = `Start round ${k + 1}`;
+  $('round-pop-go').focus({ preventScroll: true });
+}
+function hideRoundPop() { $('round-pop').hidden = true; }
 
 // ------------------------------------------------------------------- rating --
 function rate(win) {
   if (cur.rated) return;
   cur.rated = true;
-  const first = !seen.has(cur.p.id);
-  seen.add(cur.p.id);
   const h = cur.track;
+  const first = isRated(progress, { id: cur.p.id, h, t: Date.now() }, seen, playedSince);
+  seen.add(cur.p.id);
   const before = ratingFor(h);
   let delta = 0;
   const now = Date.now(), prd = cur.p.rd || PUZZLE_RD;
@@ -476,6 +615,10 @@ const pliesText = (n) => (n % 2 ? `${Math.floor(n / 2)}½ moves each` : `${n / 2
 function renderSettings() {
   $('set-plies').value = settings.plies;
   $('set-plies-val').textContent = `${settings.plies} (${pliesText(settings.plies)})`;
+  const tr = settings.tRange.on;
+  $('t-bin-pick').hidden = tr; $('t-range-pick').hidden = !tr; $('set-trange').checked = tr;
+  const topts = (v) => Array.from({ length: 19 }, (_, i) => 2 + i).map((n) => `<option value="${n}"${n === v ? ' selected' : ''}>${n}</option>`).join('');
+  $('t-lo').innerHTML = topts(settings.tRange.lo); $('t-hi').innerHTML = topts(settings.tRange.hi);
   $('set-diff').value = settings.diff;
   $('custom-range').hidden = settings.diff !== 'custom';
   $('set-rmin').value = settings.rmin; $('set-rmax').value = settings.rmax;
@@ -494,7 +637,7 @@ function renderSettings() {
     .map(([v, l]) => `<button type="button" data-v="${v}" aria-pressed="${v === settings.side}">${l}</button>`).join('');
   renderBookSetting();
   // themes, with counts in the current ply pool
-  const base = PUZZLES.filter((p) => p.hlen >= settings.plies);
+  const base = PUZZLES.filter((p) => p.hlen >= tacticsNs()[0]);
   const th = new Map();
   for (const p of base) for (const t of p.themes) th.set(t, (th.get(t) || 0) + 1);
   const sel = new Set(settings.themes);
@@ -528,7 +671,7 @@ function changed(restartIfFresh) {
   applyKeypad();
   if (!cur && PUZZLES.length) { nextPuzzle(); return; }
   if (restartIfFresh && cur && !cur.rated && !cur.done) {
-    if (pool().includes(cur.p)) startPuzzle(cur.p);
+    if (fitsSettings(cur)) startPuzzle(cur.p, cur.N);
     else nextPuzzle();
   }
 }
@@ -536,6 +679,8 @@ function changed(restartIfFresh) {
 function bindSettings() {
   $('set-plies').oninput = (e) => { $('set-plies-val').textContent = `${e.target.value} (${pliesText(Number(e.target.value))})`; };
   $('set-plies').onchange = (e) => { settings.plies = Number(e.target.value); changed(true); };
+  $('set-trange').onchange = (e) => { settings.tRange = { ...settings.tRange, on: e.target.checked }; changed(true); };
+  for (const k of ['lo', 'hi']) $(`t-${k}`).onchange = (e) => { settings.tRange = { ...settings.tRange, [k]: Number(e.target.value) }; changed(true); };
   $('set-diff').onchange = (e) => { settings.diff = e.target.value; changed(false); };
   const num = (id, key) => { $(id).onchange = (e) => { const v = Number(e.target.value); if (Number.isFinite(v)) settings[key] = v; changed(false); }; };
   num('set-rmin', 'rmin'); num('set-rmax', 'rmax'); num('set-bmin', 'bmin'); num('set-bmax', 'bmax');
@@ -584,32 +729,97 @@ function applyKeypad() {
 }
 
 // ------------------------------------------------------------------- stats --
-// one colour per ply count (index = plies); red is kept for failures elsewhere
-const LINE_COLORS = ['#888', '#888', '#8a8a8a', '#7d8a2e', '#1aa3a3', '#a86ad8', '#3692e7', '#629924', '#d85000', '#d4a017', '#e05fa8',
-  '#5b6ee1', '#2f9e6f', '#b5651d', '#7a4fc9', '#c9a227', '#1d8fb5', '#9e2f6b', '#4e8f2a', '#c95f3a', '#555'];
+// Three sections: Tactics (one rating per number of hidden plies), Openings (per game length; the
+// warm-up shares one) and games vs Maia (per time control). Lines go from blue (short / fast) to
+// red (long / slow). Openings and Maia show one view at a time: on opening the Stats tab, the view
+// used most in the last 3 days (else the one used last).
+// neighbours alternate darker / lighter so that 11 and 12 plies can be told apart
+const ramp = (t, alt = 0) => `hsl(${Math.round(220 + 140 * Math.max(0, Math.min(1, t)))} 75% ${alt % 2 ? 60 : 43}%)`;
+const GREY = '#888';
+const stView = { op: null, pl: null };
+function mostUsedView(items, fallback) {
+  const since = Date.now() - 3 * 864e5, n = {};
+  let last = null;
+  for (const x of items) { if (x.t > since) n[x.view] = (n[x.view] || 0) + 1; if (!last || x.t > last.t) last = x; }
+  const top = Object.entries(n).sort((a, b) => b[1] - a[1])[0];
+  return top ? top[0] : last ? last.view : fallback;
+}
+function initStatsViews() {
+  stView.op = mostUsedView(progress.attempts.filter((a) => String(a.h).startsWith('o:')).map((a) => ({ t: a.t, view: String(a.h).split(':')[1] })), settings.opView);
+  stView.pl = mostUsedView(progress.maia?.games || [], settings.pl?.view || 'blind');
+  if (!OP_VIEWS[stView.op]) stView.op = 'board';
+  if (!['blind', 'board'].includes(stView.pl)) stView.pl = 'blind';
+}
+const rowHtml = (label, x, cur, cells) => `<tr class="${cur ? 'cur' : ''}"><td>${esc(label)}</td>${cells.map((c) => `<td>${c}</td>`).join('')}</tr>`;
+const ratingCells = (x) => [fmtRating(x), x.n, x.n ? Math.round(100 * x.w / x.n) + '%' : '—', x.best ?? '—'];
 function renderStats() {
-  const cur_h = settings.plies;
+  if (!stView.op) initStatsViews();
+  // Tactics
+  const curT = trainMode === 'tactics' && cur ? cur.track : settings.plies;
   let rows = '';
+  const tSeries = [];
   for (let h = 2; h <= 20; h++) {
     const r = progress.ratings[h];
-    if (!r && h !== cur_h) continue;
+    if (!r && h !== curT) continue;
     const x = r || ratingFor(h);
-    rows += `<tr class="${h === cur_h ? 'cur' : ''}"><td>${h} plies</td><td>${fmtRating(x)}</td><td>${x.n}</td><td>${x.n ? Math.round(100 * x.w / x.n) + '%' : '—'}</td><td>${x.best ?? '—'}</td></tr>`;
+    rows += rowHtml(`${h} plies`, x, h === curT, ratingCells(x));
+    if (r?.hist?.length) tSeries.push({ key: h, label: `${h}`, color: ramp((h - 2) / 18, h), pts: r.hist, bold: h === curT });
   }
-  const views = Object.keys(OP_VIEWS);
-  const opKeys = Object.keys(progress.ratings).filter((k) => k.startsWith('o:'))
-    .sort((a, b) => { const [, va, na] = a.split(':'), [, vb, nb] = b.split(':'); return views.indexOf(va) - views.indexOf(vb) || (Number(na) || 99) - (Number(nb) || 99); });
-  for (const k of opKeys) {
-    const x = progress.ratings[k];
-    rows += `<tr class="${k === trackKey() && trainMode === 'opening' ? 'cur' : ''}"><td>${trackLabel(k)}</td><td>${fmtRating(x)}</td><td>${x.n}</td><td>${x.n ? Math.round(100 * x.w / x.n) + '%' : '—'}</td><td>${x.best ?? '—'}</td></tr>`;
+  $('rt-t').innerHTML = rows;
+  drawChart('chart-t', 'legend-t', tSeries, 'Your tactics ratings will appear here.');
+  // Openings, one view
+  const V = stView.op;
+  $('st-op-view').innerHTML = Object.entries(OP_VIEWS).map(([v, l]) => `<button type="button" data-v="${v}" aria-pressed="${v === V}">${l[0].toUpperCase() + l.slice(1)}</button>`).join('');
+  const curO = trainMode === 'opening' && cur ? cur.track : trackKeyFor('opening');
+  const order = (k) => { const n = String(k).split(':')[2]; return n === 'w' ? 0 : Number(n) || 99; };
+  const oKeys = Object.keys(progress.ratings).filter((k) => k.startsWith(`o:${V}`));
+  if (String(curO).startsWith(`o:${V}:`) && !oKeys.includes(curO)) oKeys.push(curO);
+  oKeys.sort((a, b) => order(a) - order(b));
+  rows = '';
+  const oSeries = [];
+  for (const k of oKeys) {
+    const x = ratingFor(k), n = String(k).split(':')[2];
+    const label = n === 'w' ? 'Warm-up (5–8)' : n ? `${n} plies` : 'mixed lengths';
+    rows += rowHtml(label, x, k === curO, ratingCells(x));
+    const col = n === 'w' ? ramp(0) : Number(n) >= 9 ? ramp((Number(n) - 8) / 12, Number(n)) : GREY;
+    if (progress.ratings[k]?.hist?.length) oSeries.push({ key: k, label: n === 'w' ? 'warm-up' : n || 'mixed', tag: n === 'w' ? '5–8' : undefined, color: col, pts: progress.ratings[k].hist, bold: k === curO });
   }
-  $('rtable').innerHTML = rows;
-  drawChart();
+  $('rt-o').innerHTML = rows || '<tr><td colspan="5" class="muted">No opening puzzles in this view yet.</td></tr>';
+  drawChart('chart-o', 'legend-o', oSeries, 'Your opening ratings will appear here.');
+  // Maia, one view
+  const P = stView.pl;
+  $('st-pl-view').innerHTML = [['blind', 'Blindfold'], ['board', 'Board']].map(([v, l]) => `<button type="button" data-v="${v}" aria-pressed="${v === P}">${l}</button>`).join('');
+  const games = (progress.maia?.games || []).filter((g) => g.view === P);
+  const byTc = new Map();
+  for (const g of [...games].sort((a, b) => a.t - b.t)) {
+    const tc = g.tc || 'untimed';
+    const x = byTc.get(tc) || { n: 0, score: 0, best: null, pts: [], last: null };
+    x.last = g;
+    if (g.rated) { x.n++; x.score += g.score; x.pts.push([g.t, g.after]); if (x.n >= 5) x.best = Math.max(x.best ?? 0, g.after); }
+    byTc.set(tc, x);
+  }
+  const curM = settings.pl?.tc || 'untimed';
+  rows = '';
+  const mSeries = [];
+  for (const [tc, cat] of TIME_CONTROLS) {
+    const x = byTc.get(tc);
+    if (!x && !(tc === curM && P === settings.pl?.view)) continue;
+    const r = progress.maia?.[maiaKey(P, tc)];
+    const rating = r ? fmtRating({ r: r.r, rd: r.rd }) : '1500?';
+    rows += rowHtml(`${tcName(tc)}${tc === 'untimed' ? '' : ` · ${cat}`}`, null, tc === curM && P === settings.pl?.view,
+      [rating, x?.n ?? 0, x?.n ? Math.round(100 * x.score / x.n) + '%' : '—', x?.best ?? '—']);
+    const sp = tcSpeed(tc);
+    if (x?.pts.length) mSeries.push({ key: tc, label: tcName(tc), color: sp == null ? GREY : ramp(sp, Math.round(sp * 10)), pts: x.pts, bold: tc === curM });
+  }
+  $('rt-m').innerHTML = rows || '<tr><td colspan="5" class="muted">No games against Maia in this view yet.</td></tr>';
+  drawChart('chart-m', 'legend-m', mSeries, 'Your ratings against Maia will appear here.');
   renderThemeStats();
   const recent = progress.attempts.slice(-15).reverse();
   $('recent').innerHTML = recent.length ? recent.map((a) => `<li><span class="${a.ok ? 'ok' : 'ko'}">${a.ok ? '✓' : '✗'} #${esc(a.id)}</span><span class="muted">${esc(trackLabel(a.h))} · ${a.pr}</span><span>${a.d == null ? 'unrated' : (a.d >= 0 ? '+' : '−') + Math.abs(a.d)}</span></li>`).join('')
     : '<li class="muted">No puzzles played yet.</li>';
 }
+// trackKey() for a mode other than the current one
+function trackKeyFor(mode) { const m = trainMode; trainMode = mode; const k = trackKey(); trainMode = m; return k; }
 
 // Themes that describe length, source or outcome rather than a tactic.
 const GENERIC_THEMES = new Set(['short', 'long', 'veryLong', 'oneMove', 'master', 'masterVsMaster', 'superGM',
@@ -635,48 +845,43 @@ function renderThemeStats() {
     : `<tr><td colspan="5" class="muted">Play a few more puzzles${onlyCur ? ` at ${h} plies` : ''} to see your strong and weak themes.</td></tr>`;
 }
 
-let chartRO;
-function drawChart() {
-  const svg = $('chart');
-  // Tactics: one colour per number of hidden plies. Opening: the same colour per game length,
-  // dashed by board view (old mixed-length tracks keep their own colours).
-  const OP_COLORS = { 'o:board': '#c2185b', 'o:empty': '#00897b', 'o:none': '#8d6e63' };
-  const OP_DASH = { board: '7 4', empty: '2 4', none: '10 3 2 3' };
-  const colorOf = (k) => { const [, , n] = String(k).split(':'); return OP_COLORS[k] || LINE_COLORS[Number(n ?? k)] || '#888'; };
-  const dashOf = (k) => { const [o, v, n] = String(k).split(':'); return o === 'o' && n ? OP_DASH[v] || '' : ''; };
-  const series = Object.entries(progress.ratings).filter(([, r]) => r.hist && r.hist.length).map(([h, r]) => ({ h, pts: r.hist }));
-  const draw = () => {
-    const W = svg.clientWidth, H = svg.clientHeight;
-    if (!W || !H) return;
-    if (!series.length) {
-      svg.innerHTML = `<text x="${W / 2}" y="${H / 2}" text-anchor="middle" fill="currentColor" opacity=".6" font-size="14">Your rating history will appear here.</text>`;
-      $('chart-legend').innerHTML = ''; return;
-    }
-    const all = series.flatMap((s) => s.pts);
-    const t0 = Math.min(...all.map((p) => p[0])), t1 = Math.max(...all.map((p) => p[0]));
-    let r0 = Math.min(...all.map((p) => p[1])), r1 = Math.max(...all.map((p) => p[1]));
-    r0 = Math.floor((r0 - 50) / 100) * 100; r1 = Math.ceil((r1 + 50) / 100) * 100;
-    const L = 44, R = 10, T = 10, B = 24;
-    const X = (t) => L + (t1 === t0 ? (W - L - R) / 2 : (t - t0) / (t1 - t0) * (W - L - R));
-    const Y = (r) => T + (r1 - r) / (r1 - r0) * (H - T - B);
-    const step = (r1 - r0) > 800 ? 200 : 100;
-    let g = '';
-    for (let r = r0; r <= r1; r += step) g += `<line x1="${L}" x2="${W - R}" y1="${Y(r)}" y2="${Y(r)}" stroke="currentColor" opacity=".12"/><text x="${L - 6}" y="${Y(r) + 4}" text-anchor="end" font-size="11" fill="currentColor" opacity=".6">${r}</text>`;
-    const fmtD = (t) => new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-    g += `<text x="${L}" y="${H - 6}" font-size="11" fill="currentColor" opacity=".6">${fmtD(t0)}</text>`;
-    if (t1 > t0 && W > 360) g += `<text x="${W - R}" y="${H - 6}" text-anchor="end" font-size="11" fill="currentColor" opacity=".6">${fmtD(t1)}</text>`;
-    for (const s of series) {
-      const col = colorOf(s.h);
-      const d = s.pts.map((p, i) => `${i ? 'L' : 'M'}${X(p[0]).toFixed(1)} ${Y(p[1]).toFixed(1)}`).join('');
-      g += `<path d="${d}" fill="none" stroke="${col}" stroke-width="${String(s.h) === String(trackKey()) ? 3 : 1.8}" stroke-linejoin="round"${dashOf(s.h) ? ` stroke-dasharray="${dashOf(s.h)}"` : ''}/>`;
-      const last = s.pts[s.pts.length - 1];
-      g += `<circle cx="${X(last[0])}" cy="${Y(last[1])}" r="3.5" fill="${col}"/>`;
-    }
-    svg.innerHTML = g;
-    $('chart-legend').innerHTML = series.map((s) => `<span><i style="${dashOf(s.h) ? `border-top:3px dashed ${colorOf(s.h)};height:0` : `background:${colorOf(s.h)}`}"></i>${esc(trackLabel(s.h))}</span>`).join('');
-  };
-  if (!chartRO) { chartRO = new ResizeObserver(() => drawChart()); chartRO.observe(svg); }
-  draw();
+const chartRO = new Map();
+// One rating-history chart: series [{ key, label, color, pts: [[t, rating, rd]…], bold }].
+function drawChart(svgId, legendId, series, empty) {
+  const svg = $(svgId);
+  const W = svg.clientWidth, H = svg.clientHeight;
+  if (!chartRO.has(svgId)) { const ro = new ResizeObserver(() => drawChart(svgId, legendId, svg.__series || [], svg.__empty)); ro.observe(svg); chartRO.set(svgId, ro); }
+  svg.__series = series; svg.__empty = empty;
+  if (!W || !H) return;
+  if (!series.length) {
+    svg.innerHTML = `<text x="${W / 2}" y="${H / 2}" text-anchor="middle" fill="currentColor" opacity=".6" font-size="14">${esc(empty)}</text>`;
+    $(legendId).innerHTML = ''; return;
+  }
+  const all = series.flatMap((s) => s.pts);
+  const t0 = Math.min(...all.map((p) => p[0])), t1 = Math.max(...all.map((p) => p[0]));
+  let r0 = Math.min(...all.map((p) => p[1])), r1 = Math.max(...all.map((p) => p[1]));
+  r0 = Math.floor((r0 - 50) / 100) * 100; r1 = Math.ceil((r1 + 50) / 100) * 100;
+  const L = 44, R = 52, T = 10, B = 24;   // room on the right for the line labels
+  const X = (t) => L + (t1 === t0 ? (W - L - R) / 2 : (t - t0) / (t1 - t0) * (W - L - R));
+  const Y = (r) => T + (r1 - r) / (r1 - r0) * (H - T - B);
+  const step = (r1 - r0) > 800 ? 200 : 100;
+  let g = '';
+  for (let r = r0; r <= r1; r += step) g += `<line x1="${L}" x2="${W - R}" y1="${Y(r)}" y2="${Y(r)}" stroke="currentColor" opacity=".12"/><text x="${L - 6}" y="${Y(r) + 4}" text-anchor="end" font-size="11" fill="currentColor" opacity=".6">${r}</text>`;
+  const fmtD = (t) => new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  g += `<text x="${L}" y="${H - 6}" font-size="11" fill="currentColor" opacity=".6">${fmtD(t0)}</text>`;
+  if (t1 > t0 && W > 360) g += `<text x="${W - R}" y="${H - 6}" text-anchor="end" font-size="11" fill="currentColor" opacity=".6">${fmtD(t1)}</text>`;
+  for (const s of [...series].sort((a, b) => a.bold - b.bold)) {   // the current one on top
+    const d = s.pts.map((p, i) => `${i ? 'L' : 'M'}${X(p[0]).toFixed(1)} ${Y(p[1]).toFixed(1)}`).join('');
+    g += `<path d="${d}" fill="none" stroke="${s.color}" stroke-width="${s.bold ? 3.2 : 1.8}" stroke-linejoin="round"/>`;
+    const last = s.pts[s.pts.length - 1];
+    g += `<circle cx="${X(last[0])}" cy="${Y(last[1])}" r="${s.bold ? 4.5 : 3.5}" fill="${s.color}"/>`;
+  }
+  // each line's label next to its last point, nudged apart so they don't overlap
+  const labels = series.map((s) => { const p = s.pts[s.pts.length - 1]; return { s, x: X(p[0]), y: Y(p[1]) + 4 }; }).sort((a, b) => a.y - b.y);
+  for (let i = 1; i < labels.length; i++) if (labels[i].y - labels[i - 1].y < 12 && Math.abs(labels[i].x - labels[i - 1].x) < 40) labels[i].y = labels[i - 1].y + 12;
+  for (const l of labels) g += `<text x="${(l.x + 7).toFixed(1)}" y="${l.y.toFixed(1)}" font-size="11" font-weight="${l.s.bold ? 700 : 500}" fill="${l.s.color}">${esc(l.s.tag ?? l.s.label)}</text>`;
+  svg.innerHTML = g;
+  $(legendId).innerHTML = series.map((s) => `<span${s.bold ? ' class="cur"' : ''}><i style="background:${s.color}"></i>${esc(s.label)}</span>`).join('');
 }
 
 // ------------------------------------------------- backup & other devices --
@@ -866,7 +1071,7 @@ function showTab(name) {
   if (name === 'endgames') endgameUI.show(); else endgameUI.hide();
   if (name === 'games') { gamesUI?.show(); playUI.show(); } else { gamesUI?.hide(); playUI.hide(); }
   if (name !== 'endgames' && name !== 'games') cg.redrawAll();
-  if (name === 'stats') renderStats();
+  if (name === 'stats') { initStatsViews(); renderStats(); }
   if (name === 'settings') { renderSettings(); renderBackup(); }
   if (name === 'stats') renderBackupNotice();
 }
@@ -896,6 +1101,8 @@ function bind() {
     else if (e.key === 'Enter' && e.target.tagName !== 'BUTTON' && e.target.id !== 'move-in') { e.preventDefault(); nextPuzzle(); }
   });
   $('th-cur').onchange = renderThemeStats;
+  $('st-op-view').onclick = (e) => { const b = e.target.closest('button[data-v]'); if (b) { stView.op = b.dataset.v; renderStats(); } };
+  $('st-pl-view').onclick = (e) => { const b = e.target.closest('button[data-v]'); if (b) { stView.pl = b.dataset.v; renderStats(); } };
   $('th-body').onclick = (e) => {
     const b = e.target.closest('button.practice'); if (!b) return;
     settings.themes = [b.dataset.t]; saveSettings();
@@ -907,12 +1114,18 @@ function bind() {
   endgameUI = initEndgames({ settings, save: saveSettings, get progress() { return progress; }, saveProgress, boardLook: lookFor });
   if (FEATURES.miniatures) gamesUI = initGames({ settings, save: saveSettings, get progress() { return progress; }, saveProgress, boardLook: lookFor, deviceId: meta.device.id });
   playUI = initPlay({ settings, save: saveSettings, get progress() { return progress; }, saveProgress, boardLook: lookFor });
-  $('op-plies').oninput = (e) => showOpPlies(Number(e.target.value));
-  $('op-plies').onchange = (e) => { settings.opPlies = Number(e.target.value); changed(true); };
+  $('op-plies').oninput = (e) => showOpBin(opStops()[Number(e.target.value)]);
+  $('op-plies').onchange = (e) => { settings.opBin = opStops()[Number(e.target.value)]; changed(true); };
+  $('op-pairs').onchange = (e) => { settings.opPairs = e.target.checked; fixOpBin(); changed(true); };
+  $('op-range').onchange = (e) => { settings.opRange = { ...settings.opRange, on: e.target.checked }; changed(true); };
+  for (const k of ['lo', 'hi']) $(`op-${k}`).onchange = (e) => { settings.opRange = { ...settings.opRange, [k]: Number(e.target.value) }; changed(true); };
+  $('round-pop-go').onclick = () => { hideRoundPop(); nextPuzzle(); };
+  $('round-pop-x').onclick = hideRoundPop;
+  $('round-pop').onclick = (e) => { if (e.target.id === 'round-pop') hideRoundPop(); };
   $('op-view-seg').onclick = (e) => {
     const b = e.target.closest('button'); if (!b) return;
     settings.opView = b.dataset.v; saveSettings(); renderOpView();
-    if (cur && cur.mode === 'opening' && !cur.rated && !cur.done) startPuzzle(cur.p);   // fresh puzzle: switch view now
+    if (cur && cur.mode === 'opening' && !cur.rated && !cur.done) startPuzzle(cur.p, cur.N);   // fresh puzzle: switch view now
     else { syncBoards(); renderRating(); }
   };
 }
@@ -1006,6 +1219,9 @@ async function init() {
 function upgradeStoredProgress() {
   let changed = load(KEY_P, null)?.v !== progress.v && progress.attempts.length + progress.endgames.length > 0;
   for (const a of progress.attempts) if (a.prd == null) { a.prd = puzzleRd(a.id) || PUZZLE_RD; changed = true; }
+  // December 2026: opening results of 4–8 plies now count for one warm-up rating (normaliseProgress
+  // renamed their track); recalculate the ratings once.
+  if (Object.keys(progress.ratings).some((k) => /^o:[a-z]+:[1-8]$/.test(k))) { progress = deriveRatings(progress, { puzzleRd }); changed = true; }
   if (changed) save(KEY_P, progress);
   renderBackupNotice();
   keepStorage().then((ok) => { storageKept = ok; });

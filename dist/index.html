@@ -60,14 +60,22 @@
         <div id="gm-an-mem" class="an an-under" hidden></div>
       </div>
       <div id="pl-boardbox">
-        <div class="eg-top"><span id="pl-top">Maia</span></div>
+        <div class="eg-top"><span id="pl-top">Maia</span><span id="pl-clock-them" class="clock" hidden></span></div>
         <div class="board-wrap"><div id="pl-board" class="cg-wrap"></div></div>
-        <div class="eg-bottom"><span id="pl-bottom">You</span></div>
+        <div class="eg-bottom"><span id="pl-bottom">You</span><span id="pl-clock-me" class="clock" hidden></span></div>
         <div class="under-slot" id="pl-play-under"></div>
         <div id="pl-an" class="an an-under" hidden></div>
       </div>
     </div>
     <div class="board-wrap" id="pz-board"><div id="board" class="cg-wrap"></div></div>
+    <div id="round-pop" class="board-pop page-pop" role="alertdialog" aria-labelledby="round-pop-title" aria-describedby="round-pop-text" hidden>
+      <div class="pop-card" id="round-pop-card">
+        <button type="button" class="pop-x" id="round-pop-x" aria-label="Close">×</button>
+        <div class="pop-title" id="round-pop-title"></div>
+        <p class="pop-text" id="round-pop-text"></p>
+        <div class="pop-actions"><button type="button" class="primary" id="round-pop-go">Start the next round</button></div>
+      </div>
+    </div>
     <div class="board-none" id="pz-none" hidden><p>No board: picture the game from move 1.</p></div>
     <div id="review" class="review" hidden>
       <button id="rv-first" aria-label="First position">⏮</button>
@@ -89,7 +97,12 @@
           <button type="button" data-v="none">No board</button>
         </span>
         <div class="op-len"><span>Game length</span>
-          <span class="plies-pick"><input id="op-plies" type="range" min="4" max="20" step="1" aria-label="Plies from move 1 to the puzzle"><output id="op-plies-val"></output></span>
+          <span class="plies-pick" id="op-bin-pick"><input id="op-plies" type="range" min="0" max="12" step="1" aria-label="Game length (plies from move 1 to the puzzle)"><output id="op-plies-val"></output></span>
+          <span class="pair" id="op-range-pick" hidden><select id="op-lo" aria-label="Shortest game"></select> – <select id="op-hi" aria-label="Longest game"></select> plies</span>
+        </div>
+        <div class="op-opts">
+          <label class="check small" id="op-pairs-row"><input type="checkbox" id="op-pairs"> Combine White and Black</label>
+          <label class="check small"><input type="checkbox" id="op-range"> Custom range</label>
         </div>
         <span class="muted small" id="op-count"></span>
       </div>
@@ -272,11 +285,12 @@
         <h2>Play Maia</h2>
         <p class="muted small">Maia-3 is a neural network trained on millions of Lichess games to play like a human of a given rating, mistakes included. It runs on your device. Your rating starts at 1500 and Maia plays at your current rating, so games stay close; after every win, draw or loss your rating, and with it Maia, adjusts.</p>
         <div class="row">You play <span class="seg" id="pl-color"><button type="button" data-v="white">White</button><button type="button" data-v="black">Black</button><button type="button" data-v="random">Random</button></span></div>
+        <div class="tc-grid" id="pl-tc" role="group" aria-label="Time control"></div>
         <div class="row">View <span class="seg" id="pl-view"><button type="button" data-v="blind">Blindfold</button><button type="button" data-v="board">Board</button></span></div>
         <div class="row">Game <span class="seg" id="pl-mode"><button type="button" data-v="rated">Rated</button><button type="button" data-v="casual">Casual</button></span></div>
         <label class="row check" id="pl-arrow-row"><input type="checkbox" id="pl-arrow"> Arrow for Maia's last move (blindfold)</label>
         <label class="row">Maia's rating <select id="pl-elo"></select></label>
-        <p class="muted small">Untimed. Blindfold and board games have separate ratings. In a rated blindfold game, peeking means a win or draw doesn't count but a loss still does; casual games never change your rating. Maia resigns hopeless positions and accepts a draw offer when the position is level.</p>
+        <p class="muted small">Every time control has its own rating, and blindfold and board games have separate ones; Maia plays at the rating for the time control you pick. On the clock, Maia takes about as long as a human might (a rule of thumb for now). Clocks start after both first moves. In a rated blindfold game, peeking means a win or draw doesn't count but a loss still does; casual games never change your rating. Maia resigns hopeless positions and accepts a draw offer when the position is level.</p>
         <div id="pl-dl" class="small"></div>
       </div>
       <div class="box" id="pl-hist" hidden>
@@ -323,18 +337,37 @@
         <span id="bk-remind-text"></span>
         <span class="remind-acts"><button type="button" id="bk-remind-save" class="primary">Save backup</button><button type="button" id="bk-remind-later">Not now</button></span>
       </div>
-      <div class="box">
-        <h2>Rating by hidden plies</h2>
-        <p class="muted small">Glicko-2, like Lichess puzzles, kept separately for each number of hidden plies. "?" means the rating is still provisional.</p>
+      <div class="box" id="st-tactics">
+        <h2>Tactics</h2>
+        <p class="muted small">Glicko-2, like Lichess puzzles: one rating per number of hidden plies, from blue (few) to red (many). "?" means the rating is still provisional.</p>
         <table class="rtable">
-          <thead><tr><th>Training</th><th>Rating</th><th>Puzzles</th><th>Solved</th><th>Best</th></tr></thead>
-          <tbody id="rtable"></tbody>
+          <thead><tr><th>Hidden plies</th><th>Rating</th><th>Puzzles</th><th>Solved</th><th>Best</th></tr></thead>
+          <tbody id="rt-t"></tbody>
         </table>
+        <div class="fig"><svg id="chart-t" class="chart" role="img" aria-label="Tactics rating history per number of hidden plies"></svg></div>
+        <div id="legend-t" class="legend"></div>
       </div>
-      <div class="box">
-        <h2>Progress over time</h2>
-        <div class="fig" id="chart-fig"><svg id="chart" role="img" aria-label="Rating history per number of hidden plies"></svg></div>
-        <div id="chart-legend" class="legend"></div>
+      <div class="box" id="st-opening">
+        <h2>Openings</h2>
+        <div class="seg st-view" id="st-op-view" role="group" aria-label="Board view"></div>
+        <p class="muted small">One rating per game length, from blue (short) to red (long); the warm-up (5–8 plies) has one rating for all four lengths. Each board view has its own ratings.</p>
+        <table class="rtable">
+          <thead><tr><th>Game length</th><th>Rating</th><th>Puzzles</th><th>Solved</th><th>Best</th></tr></thead>
+          <tbody id="rt-o"></tbody>
+        </table>
+        <div class="fig"><svg id="chart-o" class="chart" role="img" aria-label="Opening rating history per game length"></svg></div>
+        <div id="legend-o" class="legend"></div>
+      </div>
+      <div class="box" id="st-maia">
+        <h2>Games vs Maia</h2>
+        <div class="seg st-view" id="st-pl-view" role="group" aria-label="Board view"></div>
+        <p class="muted small">One rating per time control, from blue (fast) to red (slow); untimed in grey. Blindfold and board games have separate ratings.</p>
+        <table class="rtable">
+          <thead><tr><th>Time control</th><th>Rating</th><th>Rated games</th><th>Score</th><th>Best</th></tr></thead>
+          <tbody id="rt-m"></tbody>
+        </table>
+        <div class="fig"><svg id="chart-m" class="chart" role="img" aria-label="Rating history against Maia per time control"></svg></div>
+        <div id="legend-m" class="legend"></div>
       </div>
       <div class="box">
         <h2>Themes</h2>
@@ -360,8 +393,10 @@
       <div class="box">
         <h2>Training</h2>
         <div class="row">Hidden plies
-          <span class="plies-pick"><input id="set-plies" type="range" min="2" max="20" step="1" aria-label="Hidden plies"><output id="set-plies-val">6</output></span>
+          <span class="plies-pick" id="t-bin-pick"><input id="set-plies" type="range" min="2" max="20" step="1" aria-label="Hidden plies"><output id="set-plies-val">6</output></span>
+          <span class="pair" id="t-range-pick" hidden><select id="t-lo" aria-label="Fewest hidden plies"></select> – <select id="t-hi" aria-label="Most hidden plies"></select></span>
         </div>
+        <label class="row check"><input id="set-trange" type="checkbox"> Custom range: a random number of hidden plies each time (each counts for its own rating)</label>
         <label class="row">Difficulty
           <select id="set-diff">
             <option value="-600">Easiest</option><option value="-300">Easier</option>

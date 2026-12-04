@@ -57,7 +57,7 @@ class Maia {
     const sum = items.reduce((s, [, p]) => s + p, 0);
     let x = Math.random() * sum, uci = items[0][0];
     for (const [u, p] of items) { x -= p; if (x <= 0) { uci = u; break; } }
-    return { uci, wdl: r.wdl, prob: r.moves.get(uci) };
+    return { uci, wdl: r.wdl, prob: r.moves.get(uci), top: Math.max(...r.moves.values()) };
   }
 }
 export const maia = new Maia();

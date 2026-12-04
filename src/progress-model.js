@@ -5,6 +5,9 @@
 //   attempts[]    puzzle results (Tactics and Opening)   → those ratings are recalculated from them
 //   endgames[]    endgame conversion results
 //   maia.games[]  games against Maia                     → Maia ratings are recalculated from them
+//                 (one rating per view and time control: "blind", "board" = untimed, "blind:3+2" …)
+//   rounds[]      a bin (one rating track) played through: when, its size, the rating then. After
+//                 that its puzzles start over and are rated once more (see deriveRatings)
 //   games{}       miniature practice per game: best score, mastered, last time, runs per device,
 //                 tag/untag = when it was added to / removed from "Memorised" (latest wins)
 //   del[]         ids of results removed afterwards (e.g. a retried endgame), so they stay removed
@@ -46,6 +49,15 @@ function fnv(s) {
 // same old result on two devices gets the same id and is counted once.
 const withId = (x, kind, fields) => (typeof x.u === 'string' ? x : { ...x, u: `L${x.t.toString(36)}${kind}${fnv(JSON.stringify(fields))}` });
 
+// Opening ratings: one per board view and game length from 9 plies on; the short games (5–8
+// plies, and the 4-ply ones of 2026) share one warm-up rating, "o:board:w".
+export const OP_WARMUP_MAX = 8;
+export const opTrack = (view, ply) => `o:${view}:${ply <= OP_WARMUP_MAX ? 'w' : ply}`;
+const OLD_SHORT = /^o:([a-z]+):([1-8])$/;
+const fixTrack = (h) => { const m = OLD_SHORT.exec(String(h)); return m ? `o:${m[1]}:w` : h; };
+/** Maia rating key: untimed games keep the view alone ("blind"), timed ones add the clock ("blind:3+2"). */
+export const maiaKey = (view, tc) => (tc && tc !== 'untimed' ? `${view}:${tc}` : view);
+
 // ------------------------------------------------------------- normalise ---
 /** Any stored or imported progress (format 1 or 2, possibly damaged) → a clean format-2 object. */
 export function normaliseProgress(p) {
@@ -53,7 +65,9 @@ export function normaliseProgress(p) {
   const out = {
     v: FORMAT,
     ratings: isObj(p.ratings) ? p.ratings : {},
-    attempts: arr(p.attempts).filter((a) => hasTime(a) && a.id != null).map((a) => withId(a, 'a', [a.id, a.h, !!a.ok])),
+    attempts: arr(p.attempts).filter((a) => hasTime(a) && a.id != null).map((a) => withId(a, 'a', [a.id, a.h, !!a.ok]))
+      .map((a) => (OLD_SHORT.test(String(a.h)) ? { ...a, h: fixTrack(a.h) } : a)),
+    rounds: arr(p.rounds).filter((x) => hasTime(x) && x.h != null).map((x) => withId(x, 'r', [x.h, x.t])),
     endgames: arr(p.endgames).filter(hasTime).map((e) => withId(e, 'e', [e.key, e.mode, !!e.ok])),
     games: {},
     del: arr(p.del).filter((u) => typeof u === 'string'),
@@ -118,7 +132,7 @@ export function mergeProgress(a, b, opts = {}) {
   const gone = new Set(del);
   const keep = (x) => x.t > clearedAt && !gone.has(x.u);
   const out = { v: FORMAT, ratings: {}, attempts: unionLog(a.attempts, b.attempts, keep),
-    endgames: unionLog(a.endgames, b.endgames, keep), games: {}, del, clearedAt };
+    endgames: unionLog(a.endgames, b.endgames, keep), rounds: unionLog(a.rounds, b.rounds, keep), games: {}, del, clearedAt };
   for (const id of new Set([...Object.keys(a.games), ...Object.keys(b.games)])) {
     const g = mergeGame(a.games[id], b.games[id]);
     if (!clearedAt || Math.max(g.last || 0, g.tag || 0, g.untag || 0) > clearedAt) out.games[id] = g;
@@ -128,16 +142,39 @@ export function mergeProgress(a, b, opts = {}) {
 }
 
 // ------------------------------------------------------- derived ratings ---
+/** Times a track's bin was played through, oldest first. */
+export const roundsOf = (p, h) => (p.rounds || []).filter((x) => String(x.h) === String(h)).sort(byTime);
+/** Start of the track's current round (0 = never finished). */
+export const roundStart = (p, h, before = Infinity) => {
+  let t = 0;
+  for (const x of p.rounds || []) if (String(x.h) === String(h) && x.t < before && x.t > t) t = x.t;
+  return t;
+};
+/**
+ * Is a result rated? The first attempt at a puzzle ever is (as on Lichess). Once a track's bin has
+ * been played through, each of its puzzles is rated once more per new round on that track.
+ * seen: ids attempted so far; played(h, since): ids attempted on track h since time `since`.
+ */
+export function isRated(p, a, seen, played) {
+  if (!seen.has(a.id)) return true;
+  const since = roundStart(p, a.h, a.t);
+  return since > 0 && !played(a.h, since).has(a.id);
+}
+
 /**
  * Recalculate every rating by replaying the results in time order (Glicko-2 with no time
- * decay, exactly as when they were played). Only the first attempt at a puzzle is rated.
+ * decay, exactly as when they were played). Rated: see isRated.
  * opts.puzzleRd(id) gives a puzzle's RD for old results that didn't store it.
  */
 export function deriveRatings(p, { puzzleRd } = {}) {
-  const tracks = {}, seen = new Set();
+  const tracks = {}, seen = new Set(), byTrack = new Map();   // track → [[t, id]] so far
+  const played = (h, since) => new Set((byTrack.get(String(h)) || []).filter(([t]) => t > since).map(([, id]) => id));
   for (const a of [...p.attempts].sort(byTime)) {
-    if (seen.has(a.id)) { a.d = null; continue; }
+    const rated = isRated(p, a, seen, played);
     seen.add(a.id);
+    if (!byTrack.has(String(a.h))) byTrack.set(String(a.h), []);
+    byTrack.get(String(a.h)).push([a.t, a.id]);
+    if (!rated) { a.d = null; continue; }
     const t = tracks[a.h] ||= { ...NEW_RATING, hist: [] };
     const rd = a.prd || puzzleRd?.(a.id) || PUZZLE_RD;
     const after = glicko2(t, { r: a.pr, rd }, a.ok ? 1 : 0);
@@ -150,11 +187,12 @@ export function deriveRatings(p, { puzzleRd } = {}) {
   if (p.maia) {
     const st = { blind: { ...MAIA_START }, board: { ...MAIA_START } };
     for (const g of [...p.maia.games].sort(byTime)) {
-      const before = st[g.view] ||= { ...MAIA_START };
+      const k = maiaKey(g.view, g.tc);
+      const before = st[k] ||= { ...MAIA_START };
       if (!g.rated) { g.before = g.after = Math.round(before.r); continue; }
       const after = glicko2(before, { r: g.elo, rd: MAIA_RD }, g.score);
       g.before = Math.round(before.r); g.after = Math.round(after.r);
-      st[g.view] = after;
+      st[k] = after;
     }
     Object.assign(p.maia, st);
   }

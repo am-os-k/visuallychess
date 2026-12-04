@@ -1,6 +1,8 @@
 // Play Maia: full games from move 1 against Maia-3, blindfold or with the board, rated.
 // Maia plays at your current rating (Glicko-2, start 1500), so after each result both your
-// rating and Maia's strength move. Untimed. Moves are played on the (empty) board or typed.
+// rating and Maia's strength move. One rating per view and time control (progress-model.js
+// maiaKey); untimed or on a Lichess-style clock (src/timecontrol.js: how long Maia takes).
+// Moves are played on the (empty) board or typed.
 import { makeBoard } from './board.js';
 import { Chess } from 'chess.js';
 import { createAnalysis } from './analysis.js';
@@ -8,7 +10,8 @@ import { glicko2 } from './glicko2.js';
 import { interpret, resolveMove, isPromotion } from './notation.js';
 import { blindInput } from './blindinput.js';
 import { maia, clampElo, MAIA_MB, MAIA_MIN, MAIA_MAX, uciOf } from './maia.js';
-import { newId, MAIA_START as START, MAIA_RD } from './progress-model.js';
+import { newId, MAIA_START as START, MAIA_RD, maiaKey } from './progress-model.js';
+import { TIME_CONTROLS, parseTc, tcName, maiaThinkMs } from './timecontrol.js';
 import { FEATURES } from './features.js';
 
 const $ = (id) => document.getElementById(id);
@@ -24,6 +27,7 @@ export function initPlay(ctx) {
   const S = ctx.settings;
   S.pl ||= { color: 'random', view: 'blind', elo: 'auto' };
   S.pl.mode ||= 'rated';                                // 'rated' or 'casual' (never changes the rating)
+  S.pl.tc ||= 'untimed';                                // a time control from TIME_CONTROLS
   S.gmSection ||= 'mini';
   // With miniatures parked (src/features.js) the Games tab is Play Maia only; the stored choice is kept.
   const section = () => (FEATURES.miniatures ? S.gmSection : 'maia');
@@ -37,8 +41,14 @@ export function initPlay(ctx) {
     p.maia.games ||= [];
     return p.maia;
   };
-  const track = (v) => store()[v || (g && !g.done ? g.view : S.pl.view)];
-  const maiaElo = () => (S.pl.elo === 'auto' ? clampElo(track(S.pl.view).r) : Number(S.pl.elo));
+  // the rating for a view and time control (default: the game on, else the chosen ones)
+  const track = (v, tc) => {
+    const live = g && !g.done;
+    const k = maiaKey(v || (live ? g.view : S.pl.view), tc || (live ? g.tc : S.pl.tc));
+    const st = store();
+    return st[k] ||= { ...START };
+  };
+  const maiaElo = () => (S.pl.elo === 'auto' ? clampElo(track(S.pl.view, S.pl.tc).r) : Number(S.pl.elo));
 
   // ------------------------------------------------------------- board ---
   function ensureBoard() {
@@ -88,8 +98,11 @@ export function initPlay(ctx) {
       $('pl-new').disabled = false;
     }
     const color = S.pl.color === 'random' ? (Math.random() < 0.5 ? 'white' : 'black') : S.pl.color;
-    g = { ch: new Chess(), color, view: S.pl.view, elo: maiaElo(), casual: S.pl.mode === 'casual', peeks: 0, peeking: false, done: false,
-      thinking: false, san: [], uci: [], low: 0, wdl: null };
+    const c = parseTc(S.pl.tc);
+    g = { ch: new Chess(), color, view: S.pl.view, tc: S.pl.tc, elo: maiaElo(), casual: S.pl.mode === 'casual', peeks: 0, peeking: false, done: false,
+      thinking: false, san: [], uci: [], low: 0, wdl: null,
+      clock: c ? { me: c.ms, them: c.ms, inc: c.inc, turnStart: null } : null };
+    startTick();
     ensureBoard();
     an.close(); anK = null;
     bi.cancel();
@@ -120,8 +133,10 @@ export function initPlay(ctx) {
     let r;
     try {
       const t0 = performance.now();
-      r = await maia.pick({ fen: g.ch.fen(), history: g.uci, elo: g.elo, oppElo: clampElo(track(g.view).r) });
-      const wait = 350 - (performance.now() - t0);     // don't answer instantly
+      r = await maia.pick({ fen: g.ch.fen(), history: g.uci, elo: g.elo, oppElo: clampElo(track(g.view, g.tc).r) });
+      if (my !== g || g.done) return;
+      // on the clock Maia takes a human-like time (timecontrol.js); untimed: just not instantly
+      const wait = maiaThinkMs({ tc: g.tc, ply: g.san.length, leftMs: left('them'), top: r.top ?? 0.5, computedMs: performance.now() - t0 });
       if (wait > 0) await new Promise((res) => setTimeout(res, wait));
     } catch (e) {
       if (my === g) { g.thinking = false; $('pl-note').textContent = `Maia couldn't move: ${e.message}`; render(); }
@@ -135,8 +150,64 @@ export function initPlay(ctx) {
     if (g.low >= RESIGN_STREAK && g.san.length >= RESIGN_MIN_PLY) { finish(1, 'Maia resigned'); return; }
     const m = g.ch.move({ from: r.uci.slice(0, 2), to: r.uci.slice(2, 4), promotion: r.uci[4] || undefined });
     g.san.push(m.san); g.uci.push(uciOf(m));
+    punch('them');
     sync([m.from, m.to]); renderMoves(); render();
     checkEnd();
+  }
+
+  // ------------------------------------------------------------ clocks ---
+  // Lichess-style: the clocks start once both sides have made their first move; after each move
+  // the mover's time is used up and the increment added. Running out loses, unless the other side
+  // has too little material to mate (then it's a draw).
+  let tick = null;
+  const turnSide = () => ((g.ch.turn() === 'w' ? 'white' : 'black') === g.color ? 'me' : 'them');
+  function left(side) {
+    const c = g?.clock;
+    if (!c) return Infinity;
+    const running = c.turnStart != null && !g.done && turnSide() === side;
+    return c[side] - (running ? performance.now() - c.turnStart : 0);
+  }
+  function punch(side) {          // `side` just moved
+    const c = g.clock;
+    if (!c) return;
+    const now = performance.now();
+    if (c.turnStart != null) c[side] = c[side] - (now - c.turnStart) + c.inc;
+    c.turnStart = g.san.length >= 2 ? now : null;
+  }
+  function startTick() { clearInterval(tick); tick = g.clock ? setInterval(onTick, 100) : null; renderClocks(); }
+  function onTick() {
+    if (!g || g.done || !g.clock) { clearInterval(tick); tick = null; renderClocks(); return; }
+    renderClocks();
+    const side = turnSide();
+    if (g.clock.turnStart != null && left(side) <= 0) flag(side);
+  }
+  // can this side still mate? (king alone, or king and one bishop or knight, can't)
+  function canMate(color) {
+    const pcs = g.ch.board().flat().filter((x) => x && x.color === color[0] && x.type !== 'k');
+    return !(pcs.length === 0 || (pcs.length === 1 && (pcs[0].type === 'b' || pcs[0].type === 'n')));
+  }
+  function flag(side) {
+    g.clock[side] = 0; g.clock.turnStart = null;
+    const other = side === 'me' ? (g.color === 'white' ? 'black' : 'white') : g.color;
+    if (!canMate(other)) finish(0.5, side === 'me' ? 'Time out; Maia can\'t mate' : 'Maia ran out of time; you can\'t mate');
+    else finish(side === 'me' ? 0 : 1, side === 'me' ? 'Out of time' : 'Maia ran out of time');
+  }
+  const fmtClock = (ms) => {
+    ms = Math.max(0, ms);
+    const s = Math.floor(ms / 1000), m = Math.floor(s / 60);
+    return ms < 10000 ? `${m}:${String(s % 60).padStart(2, '0')}.${Math.floor((ms % 1000) / 100)}` : `${m}:${String(s % 60).padStart(2, '0')}`;
+  };
+  function renderClocks() {
+    const on = !!(g && g.clock);
+    for (const side of ['me', 'them']) {
+      const el = $(`pl-clock-${side}`);
+      el.hidden = !on;
+      if (!on) continue;
+      const v = left(side);
+      el.textContent = fmtClock(v);
+      el.classList.toggle('running', !g.done && g.clock.turnStart != null && turnSide() === side);
+      el.classList.toggle('low', v < 10000 && !g.done);
+    }
   }
 
   function play(mv) {
@@ -145,6 +216,8 @@ export function initPlay(ctx) {
     let m;
     try { m = g.ch.move(mv); } catch { sync(lastMove()); return false; }
     g.san.push(m.san); g.uci.push(uciOf(m));
+    punch('me');
+    if (g.clock && g.clock.me <= 0) { flag('me'); return true; }
     g.peeking = false;                                   // "Show pieces" lasts until your next move
     $('pl-note').textContent = '';
     sync([m.from, m.to]); renderMoves(); render();
@@ -180,21 +253,23 @@ export function initPlay(ctx) {
   }
 
   function finish(score, reason) {
+    if (g.clock && g.clock.turnStart != null) { const side = turnSide(); g.clock[side] = left(side); g.clock.turnStart = null; }
     g.done = true; g.thinking = false; g.peeking = false;
+    clearInterval(tick); tick = null; renderClocks();
     bi?.cancel();
     const mine = Math.ceil(g.san.length / 2) - (g.color === 'black' && g.san.length % 2 ? 1 : 0);
     // Peeking in a blindfold game: a win or draw no longer counts, but a loss still does,
     // so peeking never protects your rating.
     const peeked = g.view === 'blind' && g.peeks > 0;
     const rated = !g.casual && mine >= 2 && (!peeked || score === 0);
-    const st = store();
-    const before = { ...st[g.view] };
+    const st = store(), key = maiaKey(g.view, g.tc);
+    const before = { ...track(g.view, g.tc) };
     let after = before;
-    if (rated) { after = glicko2(before, { r: g.elo, rd: MAIA_RD }, score); st[g.view] = after; }
+    if (rated) { after = glicko2(before, { r: g.elo, rd: MAIA_RD }, score); st[key] = after; }
     g.score = score; g.reason = reason;
     g.pgn = pgn();
     const now = Date.now();
-    st.games.push({ u: newId(now), t: now, color: g.color, view: g.view, elo: g.elo, score, reason, plies: g.san.length,
+    st.games.push({ u: newId(now), t: now, color: g.color, view: g.view, ...(g.tc !== 'untimed' ? { tc: g.tc } : {}), elo: g.elo, score, reason, plies: g.san.length,
       peeks: g.peeks, rated, ...(g.casual ? { casual: true } : {}), before: Math.round(before.r), after: Math.round(after.r), pgn: g.pgn });
     // every result stays (ratings are recalculated from them when merging); only the moves of
     // games older than the last 300 are dropped to save space
@@ -216,11 +291,12 @@ export function initPlay(ctx) {
   function pgn() {
     const res = g.score === 0.5 ? '1/2-1/2' : (g.score === 1) === (g.color === 'white') ? '1-0' : '0-1';
     const d = new Date();
-    const me = `You (${fmtR(track(g.view))})`, them = `Maia-3 ${g.elo}`;
+    const me = `You (${fmtR(track(g.view, g.tc))})`, them = `Maia-3 ${g.elo}`;
+    const c = parseTc(g.tc);
     const head = [['Event', `visuallychess: ${g.view === 'blind' ? 'blindfold ' : ''}game vs Maia`],
       ['Date', `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')}`],
       ['White', g.color === 'white' ? me : them], ['Black', g.color === 'white' ? them : me],
-      ['Result', res], ['Termination', g.reason]].map(([k, v]) => `[${k} "${v}"]`).join('\n');
+      ['Result', res], ['TimeControl', c ? `${c.ms / 1000}+${c.inc / 1000}` : '-'], ['Termination', g.reason]].map(([k, v]) => `[${k} "${v}"]`).join('\n');
     let body = '';
     g.san.forEach((s, i) => { body += (i % 2 === 0 ? `${i / 2 + 1}. ` : '') + s + ' '; });
     return `${head}\n\n${body}${res}\n`;
@@ -243,10 +319,14 @@ export function initPlay(ctx) {
   function render() {
     const playing = !!(g && !g.done);
     const view = playing ? g.view : S.pl.view;
-    $('pl-track').textContent = view === 'blind' ? 'blindfold' : 'with board';
-    $('pl-rating').textContent = fmtR(track(view));
+    const tc = playing ? g.tc : S.pl.tc;
+    $('pl-track').textContent = `${view === 'blind' ? 'blindfold' : 'with board'} · ${tcName(tc).toLowerCase()}`;
+    $('pl-rating').textContent = fmtR(track(view, tc));
     $('pl-top').textContent = `Maia-3 · ${playing || (g && g.done) ? g.elo : maiaElo()}`;
-    $('pl-bottom').textContent = `You · ${fmtR(track(view))}`;
+    $('pl-bottom').textContent = `You · ${fmtR(track(view, tc))}`;
+    $('pl-tc').innerHTML = TIME_CONTROLS.map(([k, cat]) => `<button type="button" data-v="${k}" aria-pressed="${k === S.pl.tc}"${playing ? ' disabled' : ''}>`
+      + (k === 'untimed' ? `<b class="tc-untimed">Untimed</b>` : `<b>${k}</b><small>${cat}</small>`) + '</button>').join('');
+    renderClocks();
     let info;
     if (!g) {
       info = maia.downloaded
@@ -254,9 +334,9 @@ export function initPlay(ctx) {
         : `<p class="muted">Maia needs a one-time download of about ${MAIA_MB} MB from this site; after that it works offline. Nothing is sent anywhere.</p>`;
     } else if (playing) {
       const side = g.color === 'white' ? 'White' : 'Black';
-      info = `<div class="status">${g.casual ? 'Casual · ' : ''}${g.view === 'blind' ? 'Blindfold · ' : ''}${side} vs Maia ${g.elo}</div>`
+      info = `<div class="status">${g.casual ? 'Casual · ' : ''}${g.view === 'blind' ? 'Blindfold · ' : ''}${g.tc !== 'untimed' ? `${g.tc} · ` : ''}${side} vs Maia ${g.elo}</div>`
         + `<p class="small">${g.thinking ? 'Maia is thinking…' : 'Your move.'}${g.view === 'blind' ? (g.peeking ? ` Pieces shown until your next move.${g.casual ? '' : ' A win or draw won\'t count now; a loss still will.'}` : ' Play on the empty board or type your moves.') : ''}</p>`;
-    } else info = `<div class="status">${g.casual ? 'Casual · ' : ''}${g.view === 'blind' ? 'Blindfold · ' : ''}${g.color === 'white' ? 'White' : 'Black'} vs Maia ${g.elo}</div>`;
+    } else info = `<div class="status">${g.casual ? 'Casual · ' : ''}${g.view === 'blind' ? 'Blindfold · ' : ''}${g.tc !== 'untimed' ? `${g.tc} · ` : ''}${g.color === 'white' ? 'White' : 'Black'} vs Maia ${g.elo}</div>`;
     $('pl-info').innerHTML = info;
     $('pl-move-form').hidden = !playing;
     $('pl-peek').hidden = !(playing && g.view === 'blind');
@@ -276,7 +356,7 @@ export function initPlay(ctx) {
         + Array.from({ length: (MAIA_MAX - MAIA_MIN) / 100 + 1 }, (_, i) => MAIA_MIN + i * 100).map((r) => `<option value="${r}">${r}</option>`).join('');
     }
     sel.value = String(S.pl.elo);
-    sel.options[0].textContent = `your rating (now ${clampElo(track(S.pl.view).r)})`;
+    sel.options[0].textContent = `your rating (now ${clampElo(track(S.pl.view, S.pl.tc).r)})`;
   }
   function renderHist() {
     const games = store().games.slice(-15).reverse();
@@ -284,7 +364,7 @@ export function initPlay(ctx) {
     $('pl-list').innerHTML = games.map((x) => {
       const res = x.score === 1 ? '<b class="ok">Won</b>' : x.score === 0 ? '<b class="ko">Lost</b>' : '<b class="dr">Draw</b>';
       const d = x.after - x.before;
-      return `<div class="pl-row"><span>${res} vs Maia ${x.elo} <small class="muted">· ${x.view === 'blind' ? (x.peeks ? 'blindfold, peeked' : 'blindfold') : 'board'} · ${Math.ceil(x.plies / 2)} moves · ${esc(x.reason.toLowerCase())}</small></span>`
+      return `<div class="pl-row"><span>${res} vs Maia ${x.elo} <small class="muted">· ${esc(tcName(x.tc))} · ${x.view === 'blind' ? (x.peeks ? 'blindfold, peeked' : 'blindfold') : 'board'} · ${Math.ceil(x.plies / 2)} moves · ${esc(x.reason.toLowerCase())}</small></span>`
         + `<span class="muted">${x.rated ? `${x.after} (${d >= 0 ? '+' : ''}${d})` : x.casual ? 'casual' : 'unrated'}</span></div>`;
     }).join('');
   }
@@ -323,6 +403,7 @@ export function initPlay(ctx) {
   $('pl-arrow').onchange = (e) => { S.oppArrow = e.target.checked; ctx.save(); sync(g && lastMove()); };
   $('pl-view').onclick = (e) => { const b = e.target.closest('button[data-v]'); if (b) { S.pl.view = b.dataset.v; ctx.save(); render(); } };
   $('pl-mode').onclick = (e) => { const b = e.target.closest('button[data-v]'); if (b) { S.pl.mode = b.dataset.v; ctx.save(); render(); } };
+  $('pl-tc').onclick = (e) => { const b = e.target.closest('button[data-v]'); if (b && !(g && !g.done)) { S.pl.tc = b.dataset.v; ctx.save(); render(); } };
   $('pl-elo').onchange = (e) => { S.pl.elo = e.target.value === 'auto' ? 'auto' : Number(e.target.value); ctx.save(); render(); };
   document.addEventListener('keydown', (e) => {
     if (!visible || section() !== 'maia' || !g || g.done) return;
