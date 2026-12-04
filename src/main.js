@@ -322,15 +322,25 @@ function renderOpView() {
   $('op-bin-pick').hidden = range; $('op-range-pick').hidden = !range;
   $('op-pairs-row').hidden = range;
   $('op-pairs').checked = settings.opPairs; $('op-range').checked = range;
-  const opts = (v) => Array.from({ length: OP_MAX - OP_MIN + 1 }, (_, i) => OP_MIN + i).map((n) => `<option value="${n}"${n === v ? ' selected' : ''}>${n}</option>`).join('');
-  $('op-lo').innerHTML = opts(settings.opRange.lo); $('op-hi').innerHTML = opts(settings.opRange.hi);
+  setDual('op', settings.opRange);
   showOpBin(settings.opBin);
+}
+// Custom range: one slider with two dots (pre = 'op' or 't'). The dots may pass each other; the
+// range is always from the lower to the higher one.
+function setDual(pre, r) { $(`${pre}-lo`).value = r.lo; $(`${pre}-hi`).value = r.hi; paintDual(pre); }
+function readDual(pre) { const a = Number($(`${pre}-lo`).value), b = Number($(`${pre}-hi`).value); return { lo: Math.min(a, b), hi: Math.max(a, b) }; }
+function paintDual(pre) {
+  const el = $(`${pre}-lo`), min = Number(el.min), max = Number(el.max), { lo, hi } = readDual(pre);
+  const at = (v) => `calc(${((v - min) / (max - min)) * 100}% + ${(0.5 - (v - min) / (max - min)) * 18}px)`;   // centre of a dot (18 px)
+  const f = $(`${pre}-fill`);
+  f.style.left = at(lo); f.style.width = `calc(${at(hi)} - ${at(lo)})`;
+  $(`${pre}-range-val`).textContent = pre === 'op' ? `${lo}–${hi} plies` : lo === hi ? `${lo} (${pliesText(lo)})` : `${lo}–${hi}`;
 }
 let opCounts = [];
 // The length picker's label and count (b: the slider's stop while dragging, or the setting).
-function showOpBin(b) {
+function showOpBin(b, preview = null) {
   const range = settings.opRange.on;
-  const lens = range ? opLengths() : opBinLengths(b);
+  const lens = range ? rangeOf(preview || settings.opRange, OP_MIN, OP_MAX) : opBinLengths(b);
   const n = lens.reduce((s, x) => s + (opCounts[x] || 0), 0);
   $('op-plies-val').textContent = binLabel(b);
   const what = lens.length === 1 ? 'of this length' : `from ${lens[0]} to ${lens[lens.length - 1]} plies`;
@@ -617,8 +627,7 @@ function renderSettings() {
   $('set-plies-val').textContent = `${settings.plies} (${pliesText(settings.plies)})`;
   const tr = settings.tRange.on;
   $('t-bin-pick').hidden = tr; $('t-range-pick').hidden = !tr; $('set-trange').checked = tr;
-  const topts = (v) => Array.from({ length: 19 }, (_, i) => 2 + i).map((n) => `<option value="${n}"${n === v ? ' selected' : ''}>${n}</option>`).join('');
-  $('t-lo').innerHTML = topts(settings.tRange.lo); $('t-hi').innerHTML = topts(settings.tRange.hi);
+  setDual('t', settings.tRange);
   $('set-diff').value = settings.diff;
   $('custom-range').hidden = settings.diff !== 'custom';
   $('set-rmin').value = settings.rmin; $('set-rmax').value = settings.rmax;
@@ -680,7 +689,10 @@ function bindSettings() {
   $('set-plies').oninput = (e) => { $('set-plies-val').textContent = `${e.target.value} (${pliesText(Number(e.target.value))})`; };
   $('set-plies').onchange = (e) => { settings.plies = Number(e.target.value); changed(true); };
   $('set-trange').onchange = (e) => { settings.tRange = { ...settings.tRange, on: e.target.checked }; changed(true); };
-  for (const k of ['lo', 'hi']) $(`t-${k}`).onchange = (e) => { settings.tRange = { ...settings.tRange, [k]: Number(e.target.value) }; changed(true); };
+  for (const k of ['lo', 'hi']) {
+    $(`t-${k}`).oninput = () => paintDual('t');
+    $(`t-${k}`).onchange = () => { settings.tRange = { ...settings.tRange, ...readDual('t') }; changed(true); };
+  }
   $('set-diff').onchange = (e) => { settings.diff = e.target.value; changed(false); };
   const num = (id, key) => { $(id).onchange = (e) => { const v = Number(e.target.value); if (Number.isFinite(v)) settings[key] = v; changed(false); }; };
   num('set-rmin', 'rmin'); num('set-rmax', 'rmax'); num('set-bmin', 'bmin'); num('set-bmax', 'bmax');
@@ -1118,7 +1130,10 @@ function bind() {
   $('op-plies').onchange = (e) => { settings.opBin = opStops()[Number(e.target.value)]; changed(true); };
   $('op-pairs').onchange = (e) => { settings.opPairs = e.target.checked; fixOpBin(); changed(true); };
   $('op-range').onchange = (e) => { settings.opRange = { ...settings.opRange, on: e.target.checked }; changed(true); };
-  for (const k of ['lo', 'hi']) $(`op-${k}`).onchange = (e) => { settings.opRange = { ...settings.opRange, [k]: Number(e.target.value) }; changed(true); };
+  for (const k of ['lo', 'hi']) {
+    $(`op-${k}`).oninput = () => { paintDual('op'); showOpBin(settings.opBin, readDual('op')); };
+    $(`op-${k}`).onchange = () => { settings.opRange = { ...settings.opRange, ...readDual('op') }; changed(true); };
+  }
   $('round-pop-go').onclick = () => { hideRoundPop(); nextPuzzle(); };
   $('round-pop-x').onclick = hideRoundPop;
   $('round-pop').onclick = (e) => { if (e.target.id === 'round-pop') hideRoundPop(); };
