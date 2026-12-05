@@ -7,8 +7,8 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <title>visuallychess</title>
-<link rel="icon" href="icon-192.png">
-<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="knight-192.png">
+<link rel="apple-touch-icon" href="knight-180.png">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#262421">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -17,10 +17,11 @@
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="knight" viewBox="100 124 312 272"><g transform="translate(66 76) scale(8)"><g fill="none" fill-rule="evenodd" stroke="#000" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M22 10c10.5 1 16.5 8 16 29H15c0-9 10-6.5 8-21" fill="#fff"/><path d="M24 18c.38 2.91-5.55 7.37-8 9-3 2-2.82 4.34-5 4-2 0-5.003 0-5-5 0-2 6-12 6-12s1.89-1.9 2-3.5c-.73-.994-.5-2-.5-3 1-1 3 2.5 3 2.5h2s.78-1.992 2.5-3c1 0 1 3 1 3" fill="#fff"/></g></g><g transform="translate(0 30) rotate(-6 250 180)"><rect x="112" y="158" width="236" height="44" rx="10" fill="#3692e7"/><path d="M340 168 l58 -26 l-6 30 z" fill="#2a7bc9"/><path d="M340 190 l52 34 l-26 8 z" fill="#2a7bc9"/><circle cx="344" cy="180" r="15" fill="#2a7bc9"/></g></symbol></svg>
 <header class="top">
-  <button type="button" class="brand" data-go="home" aria-label="visuallychess: home"><svg class="logo" viewBox="100 124 312 272" width="32" height="28" aria-hidden="true"><g transform="translate(66 76) scale(8)"><g fill="none" fill-rule="evenodd" stroke="#000" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M22 10c10.5 1 16.5 8 16 29H15c0-9 10-6.5 8-21" fill="#fff"/><path d="M24 18c.38 2.91-5.55 7.37-8 9-3 2-2.82 4.34-5 4-2 0-5.003 0-5-5 0-2 6-12 6-12s1.89-1.9 2-3.5c-.73-.994-.5-2-.5-3 1-1 3 2.5 3 2.5h2s.78-1.992 2.5-3c1 0 1 3 1 3" fill="#fff"/></g></g><g transform="translate(0 30) rotate(-6 250 180)"><rect x="112" y="158" width="236" height="44" rx="10" fill="#3692e7"/><path d="M340 168 l58 -26 l-6 30 z" fill="#2a7bc9"/><path d="M340 190 l52 34 l-26 8 z" fill="#2a7bc9"/><circle cx="344" cy="180" r="15" fill="#2a7bc9"/></g></svg><span class="brand-text">visuallychess</span></button>
+  <button type="button" class="brand" data-go="home" aria-label="visuallychess: home"><svg class="logo" viewBox="0 0 312 272" width="32" height="28" aria-hidden="true"><use href="#knight"/></svg><span class="brand-text">visuallychess</span></button>
   <nav class="tabs" role="tablist">
-    <button role="tab" data-tab="home" class="icon" aria-label="Home" title="Home"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 11.5 12 4.5l8.5 7"/><path d="M6.2 9.6V19.5h11.6V9.6"/></svg></button>
+    <button role="tab" data-tab="home" class="icon" aria-label="Home" title="Home"><svg class="tab-knight" viewBox="0 0 312 272" width="28" height="24" aria-hidden="true"><use href="#knight"/></svg><svg class="tab-house" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 11.5 12 4.5l8.5 7"/><path d="M6.2 9.6V19.5h11.6V9.6"/></svg></button>
     <button role="tab" data-tab="train">Tactics</button>
     <button role="tab" data-tab="opening">Opening</button>
     <button role="tab" data-tab="endgames">Endgame</button>
@@ -273,7 +274,7 @@
           <ol id="moves" class="moves" aria-live="polite"></ol>
           <form id="move-form" class="move-form" autocomplete="off">
             <input id="move-in" type="text" spellcheck="false" autocapitalize="off" autocorrect="off"
-                   placeholder="Your move, e.g. Nxe5" aria-label="Your move in algebraic notation">
+                   placeholder="White to move, e.g. Nxe5" aria-label="Your move in algebraic notation">
             <button type="submit" class="primary">Play</button>
           </form>
           <div id="keypad" class="keypad" hidden></div>
@@ -554,6 +555,7 @@
 
     <!-- SETTINGS: general; each training section has its own settings behind its ⚙ icon -->
     <div class="pane" id="pane-settings" hidden>
+      <button type="button" class="update-box" id="update-box" hidden>New update ready: tap to load it</button>
       <p class="muted small settings-lead">General settings. Each training section has its own settings behind the <svg class="inline-ico" viewBox="0 0 24 24" width="16" height="16" aria-label="settings icon" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h9.5M18.5 7H20M4 17h1.5M10.5 17H20"/><circle cx="16" cy="7" r="2.5"/><circle cx="8" cy="17" r="2.5"/></svg> icon next to it.</p>
       <div class="box">
         <h2>Board &amp; input</h2>

@@ -449,7 +449,7 @@ export function initEndgames(ctx) {
     syncBoard(last ? [last.from, last.to] : g.pos.lastMove);
     renderMoves();
     renderPlayInfo();
-    $('eg-note').textContent = `Move taken back: ${g.ch.turn() === 'w' ? 'White' : 'Black'} to play. Try another move.`;
+    $('eg-note').textContent = `Move taken back: ${g.ch.turn() === 'w' ? 'White' : 'Black'} to move. Try another move.`;
     startClock();
     return true;
   }
@@ -526,14 +526,16 @@ export function initEndgames(ctx) {
   }
   function renderMoves() {
     const el = $('eg-moves');
-    if (!g || (!g.san.length && !g.blind)) { el.hidden = true; el.innerHTML = ''; return; }
+    // the input says which side you play; no list (no lone "49. …") until a move is made
+    if (g) $('eg-move').placeholder = `${g.color === 'white' ? 'White' : 'Black'} to move, e.g. Kd4`;
+    if (!g || !g.san.length) { el.hidden = true; el.innerHTML = ''; return; }
     el.hidden = false;
     let n = g.startFull, i = 0, html = '';
     const look = an?.active;
     const cell = (k) => (k < g.san.length ? `<span class="m ${g.san[k].cls}${look ? ' click' : ''}${look && anK === k + 1 ? ' cur' : ''}" data-p="${k + 1}">${esc(g.san[k].san)}</span>` : '<span></span>');
     if (g.startTurn === 'b') { html += `<li><span class="n">${n}.</span><span class="m pre">…</span>${cell(0)}</li>`; i = 1; n++; }
     for (; i < g.san.length; i += 2, n++) html += `<li><span class="n">${n}.</span>${cell(i)}${cell(i + 1)}</li>`;
-    el.innerHTML = html || '<li><span class="n"></span><span class="m pre">Your move</span><span></span></li>';
+    el.innerHTML = html;
     const curEl = look && el.querySelector('.cur');
     if (curEl) { if (curEl.offsetTop < el.scrollTop || curEl.offsetTop > el.scrollTop + el.clientHeight - 30) el.scrollTop = curEl.offsetTop - el.clientHeight / 2; }
     else if (!look) el.scrollTop = el.scrollHeight;

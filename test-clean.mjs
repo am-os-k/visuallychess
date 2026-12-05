@@ -42,7 +42,7 @@ check(await page.evaluate(() => window.__bt.tab) === 'opening' && await page.eva
 await page.click('[data-tab=train]'); await wait(400);
 const pz = await page.evaluate(() => ({ status: document.getElementById('status').textContent, info: document.getElementById('info').hidden,
   ph: document.getElementById('move-in').placeholder, color: window.__bt.cur.p.color }));
-check(!pz.status && pz.info && pz.ph.startsWith(pz.color === 'white' ? 'White to play' : 'Black to play'), 'tactics: no instruction, no info, side in the move box', JSON.stringify(pz));
+check(!pz.status && pz.info && pz.ph.startsWith(pz.color === 'white' ? 'White to move' : 'Black to move'), 'tactics: no instruction, no info, side in the move box', JSON.stringify(pz));
 await page.click('.tune[data-tune=train]'); await wait(200);
 check(await shown('#ss-tactics') && !(await shown('#ss-opening')) && !(await shown('#move-form')) && !(await shown('#set-close')), 'tactics settings: shown instead of the move box; no close-ratings filter');
 await page.click('#set-info'); await wait(100);

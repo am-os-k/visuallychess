@@ -627,7 +627,7 @@ function renderStatus() {
   if (!cur) return;
   $('status').textContent = '';
   const name = cur.p.color === 'white' ? 'White' : 'Black';
-  $('move-in').placeholder = cur.done ? 'Enter: next puzzle' : `${name} to play, e.g. Nxe5`;
+  $('move-in').placeholder = cur.done ? 'Enter: next puzzle' : `${name} to move, e.g. Nxe5`;
 }
 
 function renderMoves() {
@@ -1239,6 +1239,7 @@ function bind() {
   document.querySelector('.tabs').onclick = (e) => { const b = e.target.closest('button'); if (b) showTab(b.dataset.tab); };
   // links between pages (home cards, about, the name in the header)
   document.addEventListener('click', (e) => { const g = e.target.closest('[data-go]'); if (g) { e.preventDefault(); showTab(g.dataset.go); } });
+  $('update-box').onclick = () => location.reload();   // the new version is already installed (sw.js)
   for (const b of document.querySelectorAll('.tune')) b.onclick = () => setTune(b.dataset.tune, tuning !== b.dataset.tune);
   for (const b of document.querySelectorAll('[data-tune-done]')) b.onclick = () => setTune(b.dataset.tuneDone, false);
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && tuning) { e.preventDefault(); setTune(tuning, false); } });
@@ -1363,9 +1364,35 @@ function registerOffline() {
   // Installable/offline only where service workers are allowed (not inside previews).
   try {
     if ('serviceWorker' in navigator && window.isSecureContext && window.top === window.self) {
-      navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
+      const sw = navigator.serviceWorker;
+      // A new version installs itself in the background and takes over (sw.js); this page still
+      // runs the old code, so say so: a dot on the settings gear and a "load it" box in Settings.
+      // On the very first visit there is no old version (no controller yet): nothing to announce.
+      const hadController = !!sw.controller;
+      sw.addEventListener('controllerchange', () => { if (hadController) updateReady(); });
+      sw.register('sw.js', { updateViaCache: 'none' }).then((reg) => {
+        // phones keep the app open for days: look for a new version when it comes back to the
+        // front (at most every 10 minutes) and once an hour while it is in use
+        let last = Date.now();
+        const check = (force) => {
+          if (!force && Date.now() - last < 10 * 60e3) return;
+          last = Date.now();
+          reg.update().catch(() => {});
+        };
+        document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') check(false); });
+        setInterval(() => { if (document.visibilityState === 'visible') check(true); }, 60 * 60e3);
+      }).catch(() => {});
     }
   } catch { /* not available here */ }
+}
+
+function updateReady() {
+  document.querySelector('.tabs [data-tab="settings"]')?.classList.add('has-update');
+  const box = $('update-box');
+  if (!box) return;
+  const tap = window.matchMedia?.('(pointer: coarse)').matches ? 'tap' : 'click';
+  box.textContent = `New update ready: ${tap} to load it`;
+  box.hidden = false;
 }
 
 async function init() {

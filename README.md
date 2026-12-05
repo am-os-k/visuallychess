@@ -57,6 +57,15 @@ for game imports). `node test-lean.mjs` checks the parked state; the other tests
   Tactics never start from the initial position (`p.ply > h` in `pool`: those games are opening training);
   blindfold endgames: Stockfish always 1.2 s per move (no speed choice); the knight lost its eye, nostril
   and mouth (header, `public/icon.svg`, the PNG icons rendered from it with headless Chrome).
+- Round 4: on phones the knight replaces the house icon (one `<symbol id="knight">` in `index.html` for both
+  uses); the icons are now `knight-180/192/512.png` (`make_icons.mjs`), new names so no cache keeps the old
+  ones (home-screen and Dock icons are copied once by iOS/Safari: re-add or change them there). The move
+  inputs of every section say which side you play ("Black to move, e.g. Kd4"); endgame and game move
+  lists stay hidden until the first move (no lone "49. …"). Updates: `sw.js` still installs a new version
+  in the background and takes over; `registerOffline` notices the takeover (`controllerchange`, not on
+  a first visit), puts a blue dot on the settings gear and a "New update ready: tap to load it" box on
+  top of Settings that reloads. The app also checks for an update when it comes back to the front (at
+  most every 10 minutes) and hourly while open.
 
 ## Build
 
@@ -65,7 +74,7 @@ for game imports). `node test-lean.mjs` checks the parked state; the other tests
 
 Tests: `node test-merge.mjs` (progress model, plain Node). Browser tests (headless Chrome, test-only):
 `node test.mjs`, `test2.mjs`, `test10.mjs`, `test12.mjs` (privacy), `test-backup.mjs` (backup files),
-`test-lean.mjs` (parked features), `test-clean.mjs` (home/about, last page, per-section settings, info, arrows), `test-round2.mjs` (filters per mode, sticky strips, general input settings, illegal-move count, trimmed Stats), `test-hidden.mjs` (arrows on boards of hidden tabs, see `src/board.js`), `test-peek.mjs` (rated/casual Maia games and peeking), `test-mouse.mjs` (drag and click moves without feedback, see `src/blindinput.js`), `test-book.mjs` (Opening settings → Skip unusual openings: Off / 0.5 / 1 / 2 %), `test-bins.mjs` (opening warm-up / pairs / ranges, tactics range, "bin played through" rounds, Stats sections, Maia time controls and clocks while `maiaClock` is on); plain Node: `test-rounds.mjs` (rounds, warm-up tracks, ratings per time control, Maia's thinking time)
+`test-lean.mjs` (parked features), `test-clean.mjs` (home/about, last page, per-section settings, info, arrows), `test-round2.mjs` (filters per mode, sticky strips, general input settings, illegal-move count, trimmed Stats), `test-round4.mjs` (phone knight tab, side-to-move inputs, update dot and box with a real service-worker update), `test-hidden.mjs` (arrows on boards of hidden tabs, see `src/board.js`), `test-peek.mjs` (rated/casual Maia games and peeking), `test-mouse.mjs` (drag and click moves without feedback, see `src/blindinput.js`), `test-book.mjs` (Opening settings → Skip unusual openings: Off / 0.5 / 1 / 2 %), `test-bins.mjs` (opening warm-up / pairs / ranges, tactics range, "bin played through" rounds, Stats sections, Maia time controls and clocks while `maiaClock` is on); plain Node: `test-rounds.mjs` (rounds, warm-up tracks, ratings per time control, Maia's thinking time)
 with `cd dist && python3 -m http.server 8765` running. The tests of the parked game import (`test3.mjs`, `test4.mjs`)
 need a Lichess account with games: `LICHESS_USER=<username> node test3.mjs` (no username is stored in the code).
 

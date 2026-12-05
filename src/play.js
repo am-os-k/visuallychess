@@ -313,13 +313,15 @@ export function initPlay(ctx) {
   // ------------------------------------------------------------ render ---
   function renderMoves() {
     const el = $('pl-moves');
-    if (!g) { el.hidden = true; return; }
+    // the input says which side you play; no list until the first move
+    if (g) $('pl-move').placeholder = `${g.color === 'white' ? 'White to move, e.g. Nf3' : 'Black to move, e.g. Nf6'}`;
+    if (!g || !g.san.length) { el.hidden = true; el.innerHTML = ''; return; }
     el.hidden = false;
     let html = '';
     const look = an?.active;
     const cell = (k) => (k < g.san.length ? `<span class="m${look ? ' click' : ''}${look && anK === k + 1 ? ' cur' : ''}" data-p="${k + 1}">${esc(g.san[k])}</span>` : '<span></span>');
     for (let i = 0; i < g.san.length; i += 2) html += `<li><span class="n">${i / 2 + 1}.</span>${cell(i)}${cell(i + 1)}</li>`;
-    el.innerHTML = html || '<li><span class="n"></span><span class="m pre">White to move</span><span></span></li>';
+    el.innerHTML = html;
     const curEl = look && el.querySelector('.cur');
     if (curEl) { if (curEl.offsetTop < el.scrollTop || curEl.offsetTop > el.scrollTop + el.clientHeight - 30) el.scrollTop = curEl.offsetTop - el.clientHeight / 2; }
     else if (!look) el.scrollTop = el.scrollHeight;

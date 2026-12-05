@@ -446,3 +446,14 @@ details.fold .op-pick{border-bottom:0;margin-top:0}
 /* short messages and labels can't be selected by accident (Safari's Writing Tools pop up on any
    selection); longer texts (home, about, puzzle info, move lists) still can */
 .status,.feedback,.eg-note,.filter-note,.pane-head,.row,.check,.ss-done,.tabs,.brand,.seg,.home-more span{-webkit-user-select:none;user-select:none}
+
+/* December 2026, round 4 */
+/* phones: the blindfolded knight takes the house icon's place and opens Home */
+.tabs svg.tab-knight{display:none;width:28px;height:24px;flex:none}
+@media (max-width:480px){.tabs svg.tab-knight{display:block}.tabs svg.tab-house{display:none}.tabs button[data-tab=home]{min-width:38px}}
+/* a new version is ready: blue dot on the settings gear, a blue box on top of Settings */
+.tabs button.icon{position:relative}
+.tabs button[data-tab=settings].has-update::after{content:"";position:absolute;top:7px;right:5px;width:8px;height:8px;border-radius:50%;background:#3692e7;box-shadow:0 0 0 2px var(--box)}
+.update-box{display:block;width:100%;text-align:left;background:#3692e7;color:#fff;border:0;border-radius:6px;padding:12px 14px;font:inherit;font-weight:600;cursor:pointer;min-height:44px}
+.update-box:hover{background:#2a7bc9}
+.update-box[hidden]{display:none}

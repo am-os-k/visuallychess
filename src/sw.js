@@ -3,8 +3,8 @@
 //  - data (puzzle file named by its content hash, engine wasm): kept across deploys, so a
 //    code update never re-downloads the multi-megabyte puzzle file.
 const SHELL_CACHE = 'bt-shell-__BUILD__', DATA_CACHE = 'bt-data';
-const SHELL = ['./', 'index.html', 'app.js', 'app.css', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png',
-  'icon-180.png', 'openings.json', 'endgames.json', 'stockfish-19-lite-single.js', 'maia-worker.js'].concat(/*EXTRA_SHELL*/[]);   // + files of features that are switched on (build.mjs)
+const SHELL = ['./', 'index.html', 'app.js', 'app.css', 'manifest.webmanifest', 'knight-192.png', 'knight-512.png',
+  'knight-180.png', 'openings.json', 'endgames.json', 'stockfish-19-lite-single.js', 'maia-worker.js'].concat(/*EXTRA_SHELL*/[]);   // + files of features that are switched on (build.mjs)
 const DATA = ['__PUZZLES__', 'stockfish-19-lite-single.wasm'];
 // Maia-3 (22 MB) is only downloaded when you first use it, then kept like the data files.
 const ON_DEMAND = ['maia3-5m-q8.onnx', '__ORT_WASM__'];
