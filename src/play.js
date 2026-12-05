@@ -241,8 +241,9 @@ export function initPlay(ctx) {
     const note = (t) => { $('pl-note').textContent = t; $('pl-move').select(); };
     if (!g || g.done || !text.trim()) return;
     if (g.thinking) { note('Wait for Maia to move.'); return; }
-    const { syntax, cands } = interpret(g.ch, text);
+    const { syntax, cands, needPiece } = interpret(g.ch, text);
     if (!syntax) { note('Write moves like Nf3, exd5, e8=Q or O-O.'); return; }
+    if (needPiece) { note(`Which piece? Add it: ${needPiece}=Q, =N, =R or =B.`); return; }
     if (!cands.length) { note(`${text.trim()} isn't legal here.`); return; }
     if (cands.length > 1) { note(`${text.trim()} could be ${cands.map((m) => m.san).join(' or ')}.`); return; }
     $('pl-move').value = '';

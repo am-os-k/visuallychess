@@ -45,13 +45,13 @@ const pz = await page.evaluate(() => ({ status: document.getElementById('status'
 check(!pz.status && pz.info && pz.ph.startsWith(pz.color === 'white' ? 'White to play' : 'Black to play'), 'tactics: no instruction, no info, side in the move box', JSON.stringify(pz));
 await page.click('.tune[data-tune=train]'); await wait(200);
 check(await shown('#ss-tactics') && !(await shown('#ss-opening')) && !(await shown('#move-form')) && !(await shown('#set-close')), 'tactics settings: shown instead of the move box; no close-ratings filter');
-await page.click('#set-tinfo'); await wait(100);
+await page.click('#set-info'); await wait(100);
 await page.click('.tune[data-tune=train]'); await wait(200);
 const inf = await page.evaluate(() => ({ hidden: document.getElementById('info').hidden, text: document.getElementById('info').textContent }));
 check(!inf.hidden && /Players/.test(inf.text) && /appear once you finish/.test(inf.text), 'game info switched on: shown while solving', inf.text.slice(0, 80));
 await page.click('#btn-solution'); await wait(300);
 check(/rating \d+/.test(await page.$eval('#info', (e) => e.textContent)), 'after the puzzle: puzzle info');
-await page.evaluate(() => { document.getElementById('set-tinfo').click(); }); await wait(100);
+await page.evaluate(() => { document.getElementById('set-info').click(); }); await wait(100);
 await page.click('#btn-next'); await wait(300);
 check(await page.$eval('#info', (e) => e.hidden), 'switched off again: no info on the next puzzle');
 // opening settings are separate

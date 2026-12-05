@@ -35,6 +35,7 @@ await page.click('[data-tab=opening]'); await wait(500);
 check(!(await shown('#op-view')), 'Opening tab: view and length hidden until the settings icon');
 await page.click('.tune[data-tune=train]'); await wait(300);
 check(await shown('#op-view') && await shown('#op-view-seg') && !(await shown('#move-form')), 'Opening settings: view and length shown instead of the move box');
+await page.$eval('#fold-open', (e) => { e.open = true; }); await wait(200);   // the opening filter is folded
 check(!(await shown('[data-act=mode][data-v=games]')), 'Opening settings: no "My games" in Openings');
 check(await shown('[data-act=mode][data-v=explorer]'), 'Opening settings: Families / Moves still there');
 check(!(await page.$eval('#fam-list', (e) => e.textContent)).includes("someone's openings"), 'Opening settings: no "From your games" row');

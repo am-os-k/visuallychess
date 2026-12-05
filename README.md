@@ -43,6 +43,20 @@ for game imports). `node test-lean.mjs` checks the parked state; the other tests
 - While solving there are no instructions (the move box names the side to play) and no game info unless it is
   switched on; after a puzzle its info is always shown.
 - Arrows drawn with the right mouse button go away with the next left click anywhere (`src/board.js`).
+- Round 2 (same week): while a section's settings are open its top strip reads "Settings · N puzzles" (or
+  positions) and stays at the top. Tactics and Opening both filter by themes, openings and blunderer rating,
+  each mode with its own choice (`FK` in main.js: `themes` / `tOpenFilter` / `bmin`–`bmax` for Tactics,
+  `oThemes` / `openFilter` / `oBmin`–`oBmax` for Opening); themes and openings are folded. The filter note sits
+  at the top of the settings, and below the moves only with game info on. Opening training has no side
+  filter (the length decides it). General settings: right-click arrows and automatic queen promotion, both off
+  by default (off: a promotion typed without its piece is asked for, `notationPrefs` in notation.js). Esc
+  closes settings. Endgames: Stockfish by default, no tablebase (the app contacts no other site), illegal
+  moves counted. Stats: no recent puzzles, no ply filter for themes. The top bar is sticky; on phones it
+  slides away while scrolling down. The logo is the blindfolded knight of the app icon.
+- Round 3: "Puzzle themes" shows the chosen themes with Clear right above the chips (like the openings);
+  Tactics never start from the initial position (`p.ply > h` in `pool`: those games are opening training);
+  blindfold endgames: Stockfish always 1.2 s per move (no speed choice); the knight lost its eye, nostril
+  and mouth (header, `public/icon.svg`, the PNG icons rendered from it with headless Chrome).
 
 ## Build
 
@@ -51,7 +65,7 @@ for game imports). `node test-lean.mjs` checks the parked state; the other tests
 
 Tests: `node test-merge.mjs` (progress model, plain Node). Browser tests (headless Chrome, test-only):
 `node test.mjs`, `test2.mjs`, `test10.mjs`, `test12.mjs` (privacy), `test-backup.mjs` (backup files),
-`test-lean.mjs` (parked features), `test-clean.mjs` (home/about, last page, per-section settings, info, arrows), `test-hidden.mjs` (arrows on boards of hidden tabs, see `src/board.js`), `test-peek.mjs` (rated/casual Maia games and peeking), `test-mouse.mjs` (drag and click moves without feedback, see `src/blindinput.js`), `test-book.mjs` (Opening settings → Skip unusual openings: Off / 0.5 / 1 / 2 %), `test-bins.mjs` (opening warm-up / pairs / ranges, tactics range, "bin played through" rounds, Stats sections, Maia time controls and clocks while `maiaClock` is on); plain Node: `test-rounds.mjs` (rounds, warm-up tracks, ratings per time control, Maia's thinking time)
+`test-lean.mjs` (parked features), `test-clean.mjs` (home/about, last page, per-section settings, info, arrows), `test-round2.mjs` (filters per mode, sticky strips, general input settings, illegal-move count, trimmed Stats), `test-hidden.mjs` (arrows on boards of hidden tabs, see `src/board.js`), `test-peek.mjs` (rated/casual Maia games and peeking), `test-mouse.mjs` (drag and click moves without feedback, see `src/blindinput.js`), `test-book.mjs` (Opening settings → Skip unusual openings: Off / 0.5 / 1 / 2 %), `test-bins.mjs` (opening warm-up / pairs / ranges, tactics range, "bin played through" rounds, Stats sections, Maia time controls and clocks while `maiaClock` is on); plain Node: `test-rounds.mjs` (rounds, warm-up tracks, ratings per time control, Maia's thinking time)
 with `cd dist && python3 -m http.server 8765` running. The tests of the parked game import (`test3.mjs`, `test4.mjs`)
 need a Lichess account with games: `LICHESS_USER=<username> node test3.mjs` (no username is stored in the code).
 
@@ -146,6 +160,6 @@ static site without registering an app). Settings travel in the backup too, with
 
 ## What leaves the device
 
-Only when the user asks for it: the optional Lichess tablebase (positions), and, while `gameImport` is
-switched on, Lichess / Chess.com game imports (username). Settings → Privacy → Offline mode blocks both. The Content-Security-Policy in index.html enforces
-that list in the browser. Backup files are made on the device and go only where the user sends them.
+Nothing, since the Lichess tablebase defence was dropped (December 2026). Only while `gameImport` is switched on:
+Lichess / Chess.com game imports (username); Settings → Privacy → Offline mode (shown with that feature) blocks
+them. The Content-Security-Policy in index.html enforces that list in the browser. Backup files are made on the device and go only where the user sends them.

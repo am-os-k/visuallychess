@@ -32,7 +32,7 @@ const wl = new Set();
 for (let i = 0; i < 8; i++) { await giveUp(); const x = await st(); wl.add(x.ply); if (x.track !== 'o:board:w') check(false, 'warm-up track', x.track); }
 check([...wl].every((n) => n >= 5 && n <= 8) && wl.size >= 2, 'warm-up picks different lengths', [...wl].join(','));
 check(await page.evaluate(() => window.__bt.progress.attempts.slice(-8).every((a) => a.h === 'o:board:w')), 'warm-up results go to the warm-up rating');
-check(await page.$eval('#r-plies', (e) => e.textContent) === 'warm-up (5–8 plies) · starting position', 'rating label for the warm-up');
+check(await page.$eval('#r-plies', (e) => e.textContent) === 'warm-up (5–8 plies)', 'rating label for the warm-up');
 await page.evaluate(() => {
   const short = window.__bt.pool().filter((p) => p.ply <= 6).map((p) => p.id);
   const prog = JSON.parse(localStorage.getItem('bt.v1.progress'));
@@ -148,8 +148,8 @@ if (!FEATURES.maiaClock) {
   await page.click('[data-tab=games]'); await wait(300);
   check(!(await page.$eval('#pl-tc', (e) => !!e.offsetHeight)), 'no time-control tiles');
   await page.click('[data-tab=stats]'); await wait(400);
-  const m = await page.evaluate(() => ({ head: document.getElementById('rt-m-h').textContent, rows: [...document.querySelectorAll('#rt-m tr')].map((r) => r.cells[0].textContent), sw: document.getElementById('st-pl-view').offsetHeight }));
-  check(m.head === 'Games' && m.rows.length === 1 && m.rows[0] === 'Blindfold, untimed' && !m.sw, 'Stats: one Maia rating, no view switch', JSON.stringify(m));
+  const m = await page.evaluate(() => ({ head: document.getElementById('rt-m-h').hidden, rows: [...document.querySelectorAll('#rt-m tr')].map((r) => r.cells.length), sw: document.getElementById('st-pl-view').offsetHeight }));
+  check(m.head && m.rows.length === 1 && m.rows[0] === 4 && !m.sw, 'Stats: one Maia rating (no label column), no view switch', JSON.stringify(m));
   check(errors.length === 0, 'no page errors', errors.join(' | '));
   await b.close();
   console.log(failures ? `${failures} failure(s)` : 'all bin / round / stats tests passed');

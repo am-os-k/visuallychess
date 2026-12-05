@@ -55,7 +55,10 @@ export function blindInput(cg, el, { active, color, promotes, onMove }) {
   }
 
   function attempt(from, to) {
-    if (promotes(from, to)) { openPicker(from, to); return; }
+    if (promotes(from, to)) {
+      if (!inputPrefs.autoQueen) { openPicker(from, to); return; }
+      cancel(); onMove({ from, to, promotion: 'q' }); return;   // Settings: promote to a queen automatically
+    }
     cancel();
     onMove({ from, to });
   }

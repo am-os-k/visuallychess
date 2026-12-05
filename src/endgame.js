@@ -29,7 +29,9 @@ const majorsMinors = (fen) => (fen.split(' ')[0].match(/[qrbnQRBN]/g) || []).len
 
 const TYPE_NAMES = { pawnEndgame: 'Pawn ending', rookEndgame: 'Rook ending', bishopEndgame: 'Bishop ending',
   knightEndgame: 'Knight ending', queenEndgame: 'Queen ending', queenRookEndgame: 'Queen and rook ending' };
-const BLIND_MIN_MS = 500;      // Stockfish needs a moment to judge the position in blindfold games
+// Blindfold games: Stockfish always thinks 1.2 s per move, as long as after a puzzle or game (Settings
+// → Stockfish). No speed choice since December 2026; S.eg.speed is kept for the parked speed mode.
+const BLIND_MS = 1200;
 const WIN_AT = 0.8;            // pawns: at or above = still winning, at or below -WIN_AT = losing
 const BEST_MS = 1500;          // search time for "Show best move"
 const ARROW = 'paleBlue';      // the opponent's last move on the blind board (a quiet Lichess-style arrow)
@@ -78,6 +80,10 @@ export function initEndgames(ctx) {
   }
   S.eg.info ??= false;               // position info (evaluation, source) while playing
   S.eg.opp ||= 'stockfish';          // or 'maia': human-like defence at a rating
+  // December 2026: Stockfish is the default opponent (once for everyone), and the Lichess tablebase
+  // defence is gone (Stockfish is strong enough; the app now contacts no other site).
+  if (!S.eg.oppV) { S.eg.opp = 'stockfish'; S.eg.oppV = 1; }
+  S.eg.tb = false;
   // Maia's rating: 'mine' = your rating against Maia in Games (untimed blindfold since December
   // 2026, when the clock and the board view were parked), or a fixed rating. Older choices ('auto',
   // 'high', 'low': your highest or lowest over several time controls) are now 'mine'.
@@ -189,7 +195,7 @@ export function initEndgames(ctx) {
       status: (pos.eval != null && verdict(null, pos.eval)) || 'win',
       startTurn: ch.turn(), startFull: Number(pos.fen.split(' ')[5]) || 1,
       opp: S.eg.opp, maiaElo: maiaEloNow(),
-      undo: [], takebacks: 0, hints: 0, record: null, won: false, endReason: null };
+      undo: [], takebacks: 0, hints: 0, bad: 0, record: null, won: false, endReason: null };
     hidePop();
     cg.set({ orientation: pos.color });
     cg.setAutoShapes([]);
@@ -220,11 +226,19 @@ export function initEndgames(ctx) {
   }
 
   function onUserMove(from, to) { playUser({ from, to, promotion: 'q' }); }
-  // Blindfold, moved on the board: an impossible move (or one while the opponent thinks) does nothing.
+  // An illegal or impossible move (typed, or on the board: no piece of yours there, or it can't go
+  // there) is counted and named in the result; nothing is played.
+  function illegal(text) {
+    g.bad++;
+    $('eg-note').textContent = `${text} (illegal moves: ${g.bad})`;
+    $('eg-move').select?.();
+  }
+  // Blindfold, moved on the board (a move while the opponent thinks is ignored).
   function boardMove(mv) {
     if (!g || g.done || g.thinking || (g.ch.turn() === 'w' ? 'white' : 'black') !== g.color) return;
     const m = resolveMove(g.ch, mv);
     if (m) playUser({ from: m.from, to: m.to, promotion: m.promotion });
+    else illegal(`${mv.from}–${mv.to} isn't possible.`);
   }
   function playUser(mv) {
     if (!g || g.done) return false;
@@ -252,9 +266,10 @@ export function initEndgames(ctx) {
     if (g && !text.trim() && !$('eg-pop').hidden) { $('eg-pop-actions').querySelector('button')?.click(); return; }
     if (!g || g.done || !text.trim()) return;
     if (g.thinking || (g.ch.turn() === 'w' ? 'white' : 'black') !== g.color) { note('Wait for Stockfish to move.'); return; }
-    const { syntax, cands } = interpret(g.ch, text);
+    const { syntax, cands, needPiece } = interpret(g.ch, text);
     if (!syntax) { note('Write moves like Kd4, Rxe5, e8=Q or O-O.'); return; }
-    if (!cands.length) { note(`${text.trim()} isn't legal here.`); return; }
+    if (needPiece) { note(`Which piece? Add it: ${needPiece}=Q, =N, =R or =B.`); return; }
+    if (!cands.length) { illegal(`${text.trim()} isn't legal here.`); return; }
     if (cands.length > 1) { note(`${text.trim()} could be ${cands.map((m) => m.san).join(' or ')}.`); return; }
     $('eg-move').value = '';
     playUser({ from: cands[0].from, to: cands[0].to, promotion: cands[0].promotion });
@@ -265,7 +280,7 @@ export function initEndgames(ctx) {
     const my = g;
     const fen = g.ch.fen();
     let uci = null, tbCat = null, ev = null;
-    const ms = g.blind ? Math.max(S.eg.speed, BLIND_MIN_MS) : S.eg.speed;
+    const ms = g.blind ? BLIND_MS : S.eg.speed;
     if (g.opp === 'maia') {
       // Maia picks the move like a player of that rating would; in blindfold games Stockfish
       // still searches the same position to judge your last move.
@@ -333,7 +348,8 @@ export function initEndgames(ctx) {
     let detail;           // the popup's text; the side panel puts the reason in front
     if (g.blind) {
       const peeks = g.peeks ? `${g.peeks} peek${g.peeks === 1 ? '' : 's'}` : 'no peeking';
-      detail = ok ? `Converted blindfold in ${mv}, ${peeks}.` : `${mv[0].toUpperCase()}${mv.slice(1)}, ${peeks}.`;
+      const bad = g.bad ? `${g.bad} illegal move${g.bad === 1 ? '' : 's'}` : 'no illegal moves';
+      detail = ok ? `Converted blindfold in ${mv}, ${peeks}, ${bad}.` : `${mv[0].toUpperCase()}${mv.slice(1)}, ${peeks}, ${bad}.`;
       if (ok && g.slips.length) detail += ` The win slipped at ${g.slips[0].label}, but you got it back.`;
       else if (!ok && g.slips.length) detail += ` The win slipped at ${g.slips[0].label}.`;
     } else {
@@ -349,7 +365,7 @@ export function initEndgames(ctx) {
     ctx.progress.endgames ||= [];
     const now = Date.now();
     g.record = { u: newId(now), key: g.pos.key, mode: g.blind ? 'blind' : 'speed', ok, reason, t: now, used: Math.round(g.used),
-      moves: g.moves, optimal: g.optimal, ...(g.blind ? { peeks: g.peeks, slips: g.slips.length } : {}),
+      moves: g.moves, optimal: g.optimal, ...(g.blind ? { peeks: g.peeks, slips: g.slips.length, bad: g.bad } : {}),
       ...(g.takebacks ? { takebacks: g.takebacks } : {}), ...(g.hints ? { hints: g.hints } : {}) };
     ctx.progress.endgames.push(g.record);
     ctx.saveProgress();
@@ -573,6 +589,7 @@ export function initEndgames(ctx) {
     const done = (ctx.progress.endgames || []).filter((a) => a.mode === 'blind');
     const won = done.filter((a) => a.ok).length;
     $('eb-msg').textContent = `${n.toLocaleString()} position${n === 1 ? '' : 's'} match.` + (done.length ? ` Blindfold so far: ${won} of ${done.length} converted.` : '');
+    $('ss-count-endgames').textContent = `· ${n.toLocaleString()} position${n === 1 ? '' : 's'}`;
   }
   // The line at the top of the panel: what you're training.
   function renderHead() {
@@ -629,9 +646,9 @@ export function initEndgames(ctx) {
     }
     // Position info and hints are a setting (off by default); once the game is over they're shown.
     if (!S.eg.info && !g.done) html = '';
-    const ms = g.blind ? Math.max(S.eg.speed, BLIND_MIN_MS) : S.eg.speed;
+    const ms = g.blind ? BLIND_MS : S.eg.speed;
     const opp = g.opp === 'maia' ? `Maia ${g.maiaElo} (human-like defence)${g.blind ? '; Stockfish judges your moves' : ''}`
-      : `${S.eg.tb && tbAvailable() ? 'tablebase (perfect) with ≤ 7 pieces, otherwise ' : ''}Stockfish, ${secs(ms)} per move`;
+      : `Stockfish, ${secs(ms)} per move`;
     if (S.eg.info || g.done) html += `<p class="muted small">Opponent: ${opp}.${g.optimal ? ` Fastest mate from here: ${g.optimal} moves.` : ''}</p>`;
     box.innerHTML = html;
     $('eg-actions').hidden = false;
@@ -777,21 +794,11 @@ export function initEndgames(ctx) {
   }
 
   // ------------------------------------------------------------- options --
-  // Stockfish's thinking time per move, as offered in the Defence box: blindfold games need at least
-  // BLIND_MIN_MS (Stockfish also judges your moves there), so only times it really uses are offered.
-  const SPEEDS = [[100, 'instant (0.1 s)'], [300, 'fast (0.3 s)'], [500, 'fast (0.5 s)'], [1000, 'strong (1 s)']];
-  const speedNow = () => (egMode() === 'blind' ? Math.max(S.eg.speed, BLIND_MIN_MS) : S.eg.speed);
   const secs = (ms) => `${(ms / 1000).toLocaleString('en', { maximumFractionDigits: 1 })} s`;
   function renderOptions() {
     for (const el of document.querySelectorAll('input[name=eg-clock]')) el.checked = el.value === S.eg.clock;
     $('eg-secs').value = S.eg.secs; $('eg-inc').value = S.eg.inc; $('eg-drill-secs').value = S.eg.drillSecs;
-    const blind = egMode() === 'blind';
-    $('eg-speed').innerHTML = SPEEDS.filter(([ms]) => (blind ? ms >= BLIND_MIN_MS : ms !== 500))
-      .map(([ms, l]) => `<option value="${ms}">${l}</option>`).join('');
-    $('eg-speed').value = String(speedNow()); $('eg-tb').checked = S.eg.tb;
-    // Maia or Stockfish: only the setting of the opponent you play is shown
-    const maiaOn = S.eg.opp === 'maia';
-    $('eg-speed-row').hidden = maiaOn; $('eg-tb-row').hidden = maiaOn;
+    // Maia's rating only when you play Maia
     $('eg-opp').value = S.eg.opp;
     const sel = $('eg-maia-elo');
     if (!sel.options.length) {
@@ -872,8 +879,6 @@ export function initEndgames(ctx) {
     for (const el of document.querySelectorAll('input[name=eg-clock]')) el.onchange = () => { S.eg.clock = el.value; ctx.save(); };
     const num = (id, key) => { $(id).onchange = (e) => { const v = Number(e.target.value); if (v >= 0) { S.eg[key] = v; ctx.save(); } }; };
     num('eg-secs', 'secs'); num('eg-inc', 'inc'); num('eg-drill-secs', 'drillSecs');
-    $('eg-speed').onchange = (e) => { S.eg.speed = Number(e.target.value); ctx.save(); if (g) renderPlayInfo(); };
-    $('eg-tb').onchange = (e) => { S.eg.tb = e.target.checked; ctx.save(); if (g) renderPlayInfo(); };
     // Before your first move the opponent can still be changed for the position on the board.
     const oppChanged = () => { if (untouched()) { g.opp = S.eg.opp; g.maiaElo = maiaEloNow(); renderPlayInfo(); } renderOppName(); };
     $('eg-opp').onchange = (e) => { S.eg.opp = e.target.value; ctx.save(); renderOptions(); oppChanged(); };

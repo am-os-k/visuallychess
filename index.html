@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- The browser enforces this list: the app can only talk to itself and the hosts under connect-src, and only when you use those features. build.mjs removes the hosts of parked features (src/features.js). -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://lichess.org https://tablebase.lichess.ovh https://api.chess.com; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://lichess.org https://api.chess.com; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <title>visuallychess</title>
 <link rel="icon" href="icon-192.png">
@@ -18,7 +18,7 @@
 </head>
 <body>
 <header class="top">
-  <button type="button" class="brand" data-go="home" aria-label="visuallychess: home"><span class="logo" aria-hidden="true">♞</span><span class="brand-text">visuallychess</span></button>
+  <button type="button" class="brand" data-go="home" aria-label="visuallychess: home"><svg class="logo" viewBox="100 124 312 272" width="32" height="28" aria-hidden="true"><g transform="translate(66 76) scale(8)"><g fill="none" fill-rule="evenodd" stroke="#000" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M22 10c10.5 1 16.5 8 16 29H15c0-9 10-6.5 8-21" fill="#fff"/><path d="M24 18c.38 2.91-5.55 7.37-8 9-3 2-2.82 4.34-5 4-2 0-5.003 0-5-5 0-2 6-12 6-12s1.89-1.9 2-3.5c-.73-.994-.5-2-.5-3 1-1 3 2.5 3 2.5h2s.78-1.992 2.5-3c1 0 1 3 1 3" fill="#fff"/></g></g><g transform="translate(0 30) rotate(-6 250 180)"><rect x="112" y="158" width="236" height="44" rx="10" fill="#3692e7"/><path d="M340 168 l58 -26 l-6 30 z" fill="#2a7bc9"/><path d="M340 190 l52 34 l-26 8 z" fill="#2a7bc9"/><circle cx="344" cy="180" r="15" fill="#2a7bc9"/></g></svg><span class="brand-text">visuallychess</span></button>
   <nav class="tabs" role="tablist">
     <button role="tab" data-tab="home" class="icon" aria-label="Home" title="Home"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 11.5 12 4.5l8.5 7"/><path d="M6.2 9.6V19.5h11.6V9.6"/></svg></button>
     <button role="tab" data-tab="train">Tactics</button>
@@ -127,7 +127,7 @@
         <p>visuallychess trains one skill: seeing the position in your head. It started with blind tactics: the board stays a few moves before a puzzle, and you play those moves in your mind before you solve it. The puzzles come from the <a href="https://database.lichess.org/#puzzles" target="_blank" rel="noopener noreferrer">Lichess puzzle database</a> and are picked strictly: well liked by Lichess players, and without a single mistake or blunder (by Lichess's own analysis) in the moves you visualise, so no strange move distracts you along the way.</p>
         <p>From there it grew: opening puzzles where you picture the whole game from move 1, blindfold endgames against <a href="https://stockfishchess.org" target="_blank" rel="noopener noreferrer">Stockfish</a> or <a href="https://www.maiachess.com" target="_blank" rel="noopener noreferrer">Maia</a>, and whole blindfold games against Maia, an engine that plays like a human of your level. Each has its own rating, so you can follow your progress.</p>
         <p>The idea came from an episode of the <a href="https://www.perpetualchesspod.com/new-blog/2026/3/3/ep-474-nm-han-schut-on-gm-jan-timmans-legacy-chess-improvement-amp-using-llms-to-create-helpful-chess-tools" target="_blank" rel="noopener noreferrer">Perpetual Chess Podcast with Han Schut</a> and from the <a href="https://listudy.org/en/features/blind-tactics" target="_blank" rel="noopener noreferrer">blind tactics on Listudy</a>.</p>
-        <p>The app was built with <a href="https://claude.ai" target="_blank" rel="noopener noreferrer">Claude</a> and open-source material from <a href="https://lichess.org" target="_blank" rel="noopener noreferrer">Lichess</a>: its puzzles, game analysis, opening names, <a href="https://github.com/lichess-org/chessground" target="_blank" rel="noopener noreferrer">board</a> and tablebase. The code is on <a href="https://github.com/am-os-k/visuallychess" target="_blank" rel="noopener noreferrer">GitHub</a>, and the site is hosted by <a href="https://www.statichost.eu" target="_blank" rel="noopener noreferrer">statichost.eu</a>. There are no accounts and no tracking: your progress stays on your device.</p>
+        <p>The app was built with <a href="https://claude.ai" target="_blank" rel="noopener noreferrer">Claude</a> and open-source material from <a href="https://lichess.org" target="_blank" rel="noopener noreferrer">Lichess</a>: its puzzles, game analysis, opening names and <a href="https://github.com/lichess-org/chessground" target="_blank" rel="noopener noreferrer">board</a>. The code is on <a href="https://github.com/am-os-k/visuallychess" target="_blank" rel="noopener noreferrer">GitHub</a>, and the site is hosted by <a href="https://www.statichost.eu" target="_blank" rel="noopener noreferrer">statichost.eu</a>. There are no accounts and no tracking: your progress stays on your device.</p>
         <button type="button" class="link go" data-go="home">← Home</button>
       </div>
     </div>
@@ -135,16 +135,16 @@
     <!-- TACTICS and OPENING (one panel, two modes) -->
     <div class="pane" id="pane-train" hidden>
       <div class="rating-strip pane-head">
-        <div><span class="muted">Your rating</span> · <span id="r-plies">6 plies</span></div>
+        <div class="ph-play"><span id="r-plies">6 plies</span></div>
+        <div class="ph-set"><b>Settings</b> <span class="muted" id="ss-count-train"></span></div>
         <div class="ph-end">
-          <div class="r-val"><span id="r-val">1500?</span><span id="r-delta" class="delta"></span></div>
+          <div class="r-val ph-play"><span id="r-val">1500?</span><span id="r-delta" class="delta"></span></div>
           <button type="button" class="tune" data-tune="train" aria-expanded="false" aria-controls="ss-train" aria-label="Tactics settings" title="Settings"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h9.5M18.5 7H20M4 17h1.5M10.5 17H20"/><circle cx="16" cy="7" r="2.5"/><circle cx="8" cy="17" r="2.5"/></svg></button>
         </div>
       </div>
 
       <div class="box sect-set" id="ss-train" hidden>
         <div id="ss-tactics">
-          <h2>Tactics settings</h2>
           <div class="row">Hidden plies
             <span class="plies-pick" id="t-bin-pick"><input id="set-plies" type="range" min="2" max="20" step="1" aria-label="Hidden plies"><output id="set-plies-val">6</output></span>
             <span class="plies-pick" id="t-range-pick" hidden><span class="dual" id="t-dual"><span class="dual-fill" id="t-fill"></span><input id="t-lo" type="range" min="2" max="20" step="1" aria-label="Fewest hidden plies"><input id="t-hi" type="range" min="2" max="20" step="1" aria-label="Most hidden plies"></span><output id="t-range-val"></output></span>
@@ -153,7 +153,7 @@
           <div class="row">Middlegame share
             <span class="plies-pick"><input id="set-mg" type="range" min="0" max="100" step="5" aria-label="Share of middlegame puzzles"><output id="set-mg-val">60% middlegame</output></span>
           </div>
-          <p class="muted small mg-note">The rest are endgames. Puzzles from the opening phase count as middlegame. When one side has no new puzzles left, the other side fills in.</p>
+          <p class="muted small mg-note">The rest are endgames. Puzzles from the opening phase count as middlegame. When one side has no new puzzles left, the other side fills in. <span id="pool-count"></span></p>
           <label class="row">Difficulty
             <select id="set-diff">
               <option value="-600">Easiest</option><option value="-300">Easier</option>
@@ -164,21 +164,11 @@
           <div class="row" id="custom-range" hidden>Puzzle rating
             <span class="pair"><input id="set-rmin" type="number" step="50" inputmode="numeric" aria-label="Lowest puzzle rating"> – <input id="set-rmax" type="number" step="50" inputmode="numeric" aria-label="Highest puzzle rating"></span>
           </div>
-          <div class="row">Blunderer rating
-            <span class="pair"><input id="set-bmin" type="number" step="50" inputmode="numeric" aria-label="Lowest rating of the player who blundered"> – <input id="set-bmax" type="number" step="50" inputmode="numeric" aria-label="Highest rating of the player who blundered"></span>
-          </div>
           <div class="row">Solve as
             <span class="seg" id="set-side"></span>
           </div>
-          <div class="row col">Themes <span class="muted small" id="theme-note">all themes</span>
-            <div class="chips" id="set-themes"></div>
-          </div>
-          <label class="row check"><input id="set-tinfo" type="checkbox"> Show game info while solving (time control, players, opening)</label>
-          <p class="pool" id="pool-count"></p>
         </div>
-
         <div id="ss-opening" hidden>
-          <h2>Opening settings</h2>
           <div class="row">Show
             <span class="seg" id="op-view-seg">
               <button type="button" data-v="board">Starting position</button>
@@ -208,8 +198,18 @@
               <option value="600">Hardest</option>
             </select>
           </label>
+        </div>
+        <div class="row">Blunderer rating
+          <span class="pair"><input id="set-bmin" type="number" step="50" inputmode="numeric" aria-label="Lowest rating of the player who blundered"> – <input id="set-bmax" type="number" step="50" inputmode="numeric" aria-label="Highest rating of the player who blundered"></span>
+        </div>
+        <details class="fold" id="fold-themes">
+          <summary>Puzzle themes <span class="muted small" id="theme-note">all themes</span></summary>
+          <div class="open-active" id="theme-active"></div>
+          <div class="chips" id="set-themes"></div>
+        </details>
+        <details class="fold" id="fold-open">
+          <summary>Openings <span class="muted small" id="open-note">any opening</span></summary>
           <div class="op-pick" id="open-box">
-            <h3>Openings</h3>
             <div class="open-active" id="open-active"></div>
             <div class="seg modes" role="group" aria-label="How to pick openings">
               <button type="button" data-act="mode" data-v="families">Families</button>
@@ -262,13 +262,12 @@
               <div id="rep-result"></div>
             </div>
           </div>
-          <label class="row check"><input id="set-oinfo" type="checkbox"> Show game info while solving (time control, players, opening)</label>
-        </div>
+        </details>
+        <label class="row check"><input id="set-info" type="checkbox"> Show game info while solving (time control, players, opening, filters)</label>
         <button type="button" class="primary wide ss-done" data-tune-done="train">Done</button>
       </div>
 
       <div class="play-only">
-        <div id="filter-note" class="filter-note" hidden></div>
         <div class="box">
           <div id="status" class="status">Loading puzzles…</div>
           <ol id="moves" class="moves" aria-live="polite"></ol>
@@ -284,6 +283,7 @@
             <button id="btn-next" class="primary" hidden>Next puzzle ⏎</button>
           </div>
         </div>
+        <div id="filter-note" class="filter-note" hidden></div>
         <div class="box info" id="info" hidden></div>
       </div>
     </div>
@@ -291,12 +291,12 @@
     <!-- ENDGAMES -->
     <div class="pane" id="pane-endgames" hidden>
       <div class="rating-strip pane-head">
-        <div class="ph-text"><span class="muted">Endgame</span> · <span id="eg-head"></span></div>
+        <div class="ph-text ph-play"><span class="muted">Endgame</span> · <span id="eg-head"></span></div>
+        <div class="ph-set"><b>Settings</b> <span class="muted" id="ss-count-endgames"></span></div>
         <button type="button" class="tune" data-tune="endgames" aria-expanded="false" aria-controls="ss-endgames" aria-label="Endgame settings" title="Settings"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h9.5M18.5 7H20M4 17h1.5M10.5 17H20"/><circle cx="16" cy="7" r="2.5"/><circle cx="8" cy="17" r="2.5"/></svg></button>
       </div>
 
       <div class="box sect-set" id="ss-endgames" hidden>
-        <h2>Endgame settings</h2>
         <p class="muted small">Study a winning position. When you make your first move the pieces disappear; only the last move stays marked. Convert it blindfold, without a clock. You're told when the win slips to a draw or a loss.</p>
         <div class="seg modes" id="eg-mode" role="group" aria-label="Endgame training" data-feature="speedEndgames">
           <button type="button" data-v="speed">Speed</button>
@@ -389,14 +389,9 @@
         </label>
         <label class="row" id="eg-maia-row" hidden>Maia's rating <select id="eg-maia-elo"></select></label>
         <p class="muted small" id="eg-maia-note" hidden></p>
-        <label class="row" id="eg-speed-row">Stockfish speed
-          <select id="eg-speed"></select>
-        </label>
-        <label class="row check" id="eg-tb-row"><input id="eg-tb" type="checkbox"> Perfect defence from the Lichess tablebase with 7 pieces or fewer</label>
         <label class="row check"><input type="checkbox" id="eb-arrow"> Arrow for the opponent's last move</label>
         <label class="row check"><input type="checkbox" id="eb-info"> Show position info while playing (evaluation, where it comes from)</label>
         <p class="muted small eg-speed-only" data-feature="speedEndgames">Promotions are always to a queen. Premoves work while Stockfish thinks; its thinking time doesn't count against you.</p>
-        <p class="muted small eg-blind-only">Promotions are to a queen unless you type another piece (e8=N) or pick one on the board.</p>
         <button type="button" class="primary wide ss-done" data-tune-done="endgames">Done</button>
       </div>
 
@@ -433,12 +428,12 @@
         <button type="button" data-v="maia">Play Maia</button>
       </div>
       <div class="rating-strip pane-head" id="pl-head">
-        <div class="ph-text"><span class="muted">Blindfold vs Maia</span> · <span id="pl-track"></span></div>
+        <div class="ph-text ph-play"><span class="muted">Blindfold vs Maia</span> · <span id="pl-track"></span></div>
+        <div class="ph-set"><b>Settings</b></div>
         <button type="button" class="tune" data-tune="games" aria-expanded="false" aria-controls="ss-games" aria-label="Game settings" title="Settings"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h9.5M18.5 7H20M4 17h1.5M10.5 17H20"/><circle cx="16" cy="7" r="2.5"/><circle cx="8" cy="17" r="2.5"/></svg></button>
       </div>
 
       <div class="box sect-set" id="ss-games" hidden>
-        <h2>Game settings</h2>
         <div class="row">You play <span class="seg" id="pl-color"><button type="button" data-v="white">White</button><button type="button" data-v="black">Black</button><button type="button" data-v="random">Random</button></span></div>
         <div class="row">Game <span class="seg" id="pl-mode"><button type="button" data-v="rated">Rated</button><button type="button" data-v="casual">Casual</button></span></div>
         <div class="tc-grid" id="pl-tc" role="group" aria-label="Time control" data-feature="maiaClock"></div>
@@ -550,20 +545,10 @@
       </div>
       <div class="box">
         <h2>Themes</h2>
-        <p class="muted small">Performance = average puzzle rating + 400 × (solved − failed) / played, from rated first attempts at tactics. Weakest first; themes need 3+ puzzles.</p>
-        <label class="row check"><input id="th-cur" type="checkbox" checked><span>Only <span id="th-plies">6</span>-ply puzzles</span></label>
         <table class="rtable" id="th-table">
           <thead><tr><th>Theme</th><th>Played</th><th>Solved</th><th>Perf.</th><th></th></tr></thead>
           <tbody id="th-body"></tbody>
         </table>
-      </div>
-      <div class="box">
-        <h2>Recent puzzles</h2>
-        <ol id="recent" class="recent"></ol>
-      </div>
-      <div class="box">
-        <h2>Your data</h2>
-        <p class="muted small">Your progress is saved in this browser only. <a href="#backup" id="to-backup">Back it up or move it to another device</a> in Settings.</p>
       </div>
     </div>
 
@@ -582,7 +567,10 @@
         <label class="row check"><input id="set-keypad" type="checkbox"> On-screen keypad (for phones)</label>
         <label class="row check"><input id="set-drag" type="checkbox"> Move pieces by dragging</label>
         <label class="row check"><input id="set-click" type="checkbox"> Move pieces by clicking two squares</label>
-        <p class="muted small">Typing moves always works. Boards never show where a piece can go: on hidden boards only the square you start from lights up, piece or no piece. With both switched off, you can still move pieces on the board after a puzzle or game. Draw arrows with the right mouse button; any left click clears them.</p>
+        <p class="muted small">Typing moves always works. Boards never show where a piece can go: on hidden boards only the square you start from lights up, piece or no piece. With both switched off, you can still move pieces on the board after a puzzle or game.</p>
+        <label class="row check"><input id="set-arrows" type="checkbox"> Draw arrows and circles with the right mouse button (any left click clears them)</label>
+        <label class="row check"><input id="set-autoq" type="checkbox"> Promote to a queen automatically</label>
+        <p class="muted small">Off, you pick the piece: on the board from the little picker, typed as e8=Q, e8=N, e8=R or e8=B.</p>
       </div>
       <div class="box">
         <h2>Stockfish</h2>
@@ -632,16 +620,15 @@
       <div class="box" id="privacy-box">
         <h2>Privacy</h2>
         <p class="small">No account, no cookies, no analytics, no ads, no Google. Your progress and settings stay in this browser; back them up as a file under Backup &amp; other devices, above. Backup files go only where you send them. Puzzles, endgame positions, opening names, Stockfish and Maia (fetched from this site the first time you play it) are part of the app, so training works offline.</p>
-        <p class="small">The app contacts another site only when you use one of these features:</p>
+        <p class="small">The app doesn't contact any other site.</p>
         <ul class="small privacy-list">
           <li data-feature="gameImport"><b>Loading your games</b> (My games, endgame scan): lichess.org or api.chess.com receive the username you enter.</li>
-          <li><b>Tablebase defence</b> in the endgame trainer (off unless you turn it on in the Endgame settings): positions are sent to tablebase.lichess.ovh.</li>
           <li><b>Links</b> (to Lichess puzzles and games, and on the About page) open in a new tab, without telling the other site where you came from.</li>
         </ul>
         <p class="small muted">The website's host sees ordinary request data (such as your IP address) when the app loads. Installed to your home screen, it then runs from your device.</p>
-        <label class="row check"><input id="set-offline" type="checkbox"> Offline mode: never contact other sites</label>
+        <label class="row check" data-feature="gameImport"><input id="set-offline" type="checkbox"> Offline mode: never contact other sites</label>
       </div>
-      <p class="muted small credits">Puzzles: Lichess puzzle database (CC0). Board: chessground (GPL-3.0). Moves: chess.js. Engine: Stockfish 19 lite (GPL-3.0, stockfish.js). Opening names: lichess-org/chess-openings (CC0). <span data-feature="miniatures">Miniature games: historical game scores. </span>Tablebase: Lichess. Human-like opponent: Maia-3 (CSSLab, University of Toronto; AGPL-3.0) via maia3-js (MIT) and ONNX Runtime Web (MIT). This app is free software under the <a href="LICENSE.txt">GPL-3.0</a>.</p>
+      <p class="muted small credits">Puzzles: Lichess puzzle database (CC0). Board: chessground (GPL-3.0). Moves: chess.js. Engine: Stockfish 19 lite (GPL-3.0, stockfish.js). Opening names: lichess-org/chess-openings (CC0). <span data-feature="miniatures">Miniature games: historical game scores. </span>Human-like opponent: Maia-3 (CSSLab, University of Toronto; AGPL-3.0) via maia3-js (MIT) and ONNX Runtime Web (MIT). This app is free software under the <a href="LICENSE.txt">GPL-3.0</a>.</p>
     </div>
   </section>
 </main>

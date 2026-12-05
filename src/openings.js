@@ -84,7 +84,9 @@ export function initOpenings(ctx) {
   $('fam-search').oninput = renderFamilies;
   $('ex-san').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); typeMove(); } });
 
-  function setFilter(f) { S.openFilter = f; if (S.rep) delete S.rep._sets; ctx.save(); ctx.changed(); render(); }
+  // the mode's own opening filter: settings.openFilter (Opening) or settings.tOpenFilter (Tactics)
+  const fKey = () => ctx.filterKey?.() || 'openFilter';
+  function setFilter(f) { S[fKey()] = f; if (S.rep) delete S.rep._sets; ctx.save(); ctx.changed(); render(); }
 
   function onClick(e) {
     const b = e.target.closest('[data-act]');
@@ -118,7 +120,7 @@ export function initOpenings(ctx) {
     const base = ctx.basePool();
     const fam = new Map();
     for (const p of base) { const f = family(p.opening); if (f) fam.set(f, (fam.get(f) || 0) + 1); }
-    const f = S.openFilter;
+    const f = S[fKey()];
     let html = '';
     if (S.savedLines.length) {
       html += `<div class="ol-head">Your saved lines</div>`;
@@ -176,7 +178,7 @@ export function initOpenings(ctx) {
       movable: { color: c.turn() === 'w' ? 'white' : 'black', dests: dests(c) } });
     if (apply) {
       if (ex.moves.length) setFilter({ kind: 'line', moves: [...ex.moves] });
-      else if (S.openFilter?.kind === 'line') setFilter(null);
+      else if (S[fKey()]?.kind === 'line') setFilter(null);
       else render();
     }
   }
@@ -201,7 +203,7 @@ export function initOpenings(ctx) {
     const total = rows.reduce((s, [, k]) => s + k, 0) || 1;
     $('ex-next').innerHTML = rows.length ? rows.map(([m, k]) => `<button type="button" class="nx" data-act="ex-next" data-v="${esc(m)}"><span class="mv">${esc(m)}</span><span class="bar"><i style="width:${Math.round(100 * k / rows[0][1])}%"></i></span><span class="cnt">${k}</span><span class="pct muted">${Math.round(100 * k / total)}%</span></button>`).join('')
       : `<p class="muted small">${n ? 'No puzzle games continue past this point.' : ''}</p>`;
-    const used = S.openFilter?.kind === 'line' && S.openFilter.moves.join(' ') === ex.moves.join(' ');
+    const used = S[fKey()]?.kind === 'line' && S[fKey()].moves.join(' ') === ex.moves.join(' ');
     $('ex-name').placeholder = named ? named.name : 'Name this line';
     $('ex-status').textContent = n ? (used ? 'Training now uses this line.' : '') : '';
   }
@@ -247,7 +249,7 @@ export function initOpenings(ctx) {
       };
     }
   }
-  function refreshAfterRepChange() { if (S.openFilter?.kind === 'rep') ctx.changed(); render(); }
+  function refreshAfterRepChange() { if (S[fKey()]?.kind === 'rep') ctx.changed(); render(); }
   function groupEntries(r) {
     const out = { white: new Map(), black: new Map() };
     for (const e of r.entries) {
@@ -316,7 +318,7 @@ export function initOpenings(ctx) {
   function render() {
     for (const b of root.querySelectorAll('[data-act=mode]')) b.setAttribute('aria-pressed', String(b.dataset.v === mode));
     for (const m of ['families', 'explorer', 'games']) $('om-' + m).hidden = m !== mode;
-    const f = S.openFilter;
+    const f = S[fKey()];
     $('open-active').innerHTML = f ? `<span>Training on: <b>${esc(describeFilter(f, S.rep))}</b></span><button type="button" data-act="clear">Clear</button>` : '<span class="muted">Training on: any opening</span>';
     if (mode === 'families') renderFamilies();
     if (mode === 'explorer') {

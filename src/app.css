@@ -422,3 +422,27 @@ button.link.go{font-size:15px;font-weight:600;padding:4px 0;align-self:flex-star
 .eg-box:not(:has(> :not([hidden]):not(:empty))),#pl-box:not(:has(> :not([hidden]):not(:empty))){display:none}
 /* before a game starts there is no move box: no room kept for messages */
 .play-ctrls:has(.move-form[hidden]) .feedback:empty,.play-ctrls:has(.move-form[hidden]) .eg-note:empty{min-height:0;margin:0}
+
+/* December 2026, round 2 */
+/* the top bar stays put; on phones it slides away while you scroll down (main.js) */
+.top{position:sticky;top:0;z-index:40;transition:transform .2s ease}
+.top.away{transform:translateY(-100%)}
+svg.logo{display:block;width:32px;height:28px;flex:none}
+@media (max-width:600px){svg.logo{width:29px;height:25px}}
+/* a section's top strip: rating while playing; "Settings · N puzzles" (sticky) while the settings are open */
+.pane:not(.tuning) .ph-set,.pane.tuning .ph-play{display:none}
+.pane.tuning > .pane-head{position:sticky;top:var(--hdr,0px);z-index:30;transition:top .2s ease;box-shadow:0 6px 12px -8px rgba(0,0,0,.5)}
+.ph-set{font-size:16px}.ph-set b{color:var(--strong);font-weight:600}.ph-set .muted{font-size:14px}
+.sect-set > #ss-filters{margin:0 0 6px;background:var(--box2)}
+/* folded filters with what's chosen in the summary line */
+details.fold{border-bottom:1px solid var(--line)}
+details.fold > summary{cursor:pointer;padding:12px 0;list-style:none;display:flex;justify-content:space-between;align-items:baseline;gap:10px;user-select:none}
+details.fold > summary::-webkit-details-marker{display:none}
+details.fold > summary::after{content:"▸";color:var(--muted);margin-left:2px}
+details.fold[open] > summary::after{content:"▾"}
+details.fold > summary .muted{margin-left:auto;text-align:right}
+details.fold[open]{padding-bottom:10px}
+details.fold .op-pick{border-bottom:0;margin-top:0}
+/* short messages and labels can't be selected by accident (Safari's Writing Tools pop up on any
+   selection); longer texts (home, about, puzzle info, move lists) still can */
+.status,.feedback,.eg-note,.filter-note,.pane-head,.row,.check,.ss-done,.tabs,.brand,.seg,.home-more span{-webkit-user-select:none;user-select:none}

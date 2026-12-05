@@ -15,7 +15,7 @@ import { FEATURES, parkFeatures } from './features.js';
 import { maia } from './maia.js';
 import { TIME_CONTROLS, tcName, tcSpeed } from './timecontrol.js';
 import { net } from './net.js';
-import { interpret, sameMove, normalise, resolveMove, isPromotion } from './notation.js';
+import { interpret, sameMove, normalise, resolveMove, isPromotion, notationPrefs } from './notation.js';
 import { normaliseProgress, mergeProgress, deriveRatings, newId, makeBackup, readBackup, compare, counts,
   unionSavedLines, NEW_RATING, provisional, PUZZLE_RD, opTrack, roundStart, roundsOf, isRated, maiaKey } from './progress-model.js';
 import { loadMeta, saveMeta, backupFileName, canShareFile, shareFirst, downloadFile, shareFile, keepStorage,
@@ -44,6 +44,11 @@ const DEFAULTS = { plies: 6, diff: '0', rmin: 1000, rmax: 2000, bmin: 1500, bmax
   tInfo: false,       // Tactics settings: game info (time control, players, opening) while solving
   oInfo: false,       // Opening settings: the same for opening puzzles
   opDiff: '0',        // Opening settings: difficulty, separate from Tactics since December 2026
+  // Both training modes filter by themes, openings and blunderer rating, each with its own choice:
+  // Tactics uses themes / tOpenFilter / bmin–bmax, Opening uses oThemes / openFilter / oBmin–oBmax.
+  tOpenFilter: null, oThemes: [], oBmin: 1500, oBmax: 3200,
+  drawArrows: false,  // Settings: draw arrows with the right mouse button (off: it helps you see)
+  autoQueen: false,   // Settings: promote to a queen without asking
   bookMin: 100 };     // Opening training: leave out games whose rarest move in the first 6 plies was
                       // chosen in fewer than this share of Lichess games from that position
                       // (hundredths of a percent: 0 = off, 50, 100 = 1 %, 200; pipeline `book`)
@@ -63,6 +68,10 @@ for (const k of ['opRange', 'tRange']) settings[k] = { ...DEFAULTS[k], ...(setti
 if (!settings.opSplit) {
   if (settings.diff !== 'custom') settings.opDiff = settings.diff;
   settings.opSplit = 1;
+}
+if (!settings.opSplit2) {   // the opening mode's own blunderer range, taken over once
+  settings.oBmin = settings.bmin; settings.oBmax = settings.bmax;
+  settings.opSplit2 = 1;
 }
 settings.close = false;
 if (typeof settings.opening === 'string') {   // v0.2 stored a family name here
@@ -154,7 +163,10 @@ function boardSvg([light, dark]) {
 }
 for (const t of ['brown', 'blue', 'green', 'grey']) document.documentElement.style.setProperty(`--b-${t}`, boardSvg(SQUARES[t]));
 
-const applyInputPrefs = () => setInputPrefs({ drag: settings.dragMoves !== false, click: settings.clickMoves !== false });
+const applyInputPrefs = () => {
+  setInputPrefs({ drag: settings.dragMoves !== false, click: settings.clickMoves !== false, draw: !!settings.drawArrows, autoQueen: !!settings.autoQueen });
+  notationPrefs.autoQueen = !!settings.autoQueen;
+};
 applyInputPrefs();
 const boardEl = $('board');
 // Created movable (chessground binds its mouse/touch handlers only for a board that starts that
@@ -199,22 +211,31 @@ const bookOk = (p) => !settings.bookMin || p.bm == null || p.bm >= settings.book
 // difficulty, blunderer rating, side and themes; Opening by game length (which also decides the side),
 // unusual openings, the opening filter and difficulty.
 const diffOf = (mode = trainMode) => (mode === 'opening' ? settings.opDiff : settings.diff);
-function pool(h = tacticsNs()[0], useRange = null, ignoreOpening = false, lens = opLengths(), mode = trainMode) {
-  const opening = mode === 'opening';
+// The settings keys of the filters both modes have (themes, openings, blunderer rating, game info).
+const FK = {
+  tactics: { themes: 'themes', open: 'tOpenFilter', bmin: 'bmin', bmax: 'bmax', info: 'tInfo' },
+  opening: { themes: 'oThemes', open: 'openFilter', bmin: 'oBmin', bmax: 'oBmax', info: 'oInfo' },
+};
+const fk = (mode = trainMode) => FK[mode === 'opening' ? 'opening' : 'tactics'];
+function pool(h = tacticsNs()[0], useRange = null, ignoreOpening = false, lens = opLengths(), mode = trainMode, ignoreThemes = false) {
+  const opening = mode === 'opening', k = fk(mode);
   if (useRange == null) useRange = !opening && settings.diff === 'custom';
-  const sel = new Set(opening ? [] : settings.themes);
+  const sel = new Set(ignoreThemes ? [] : settings[k.themes]);
   const side = opening ? 'any' : settings.side;
+  const bmin = settings[k.bmin], bmax = settings[k.bmax], of = settings[k.open];
   const L = lens && new Set(lens);
-  return PUZZLES.filter((p) => (opening ? wholeGameClean(p) && bookOk(p) && p.ply >= OP_MIN && (!L || L.has(p.ply)) : p.hlen >= h)
-    && (opening || (p.blundererRating >= settings.bmin && p.blundererRating <= settings.bmax))
+  // Tactics never start from the initial position (a puzzle whose hidden moves reach back to move 1
+  // at this number of hidden plies): those games belong to opening training.
+  return PUZZLES.filter((p) => (opening ? wholeGameClean(p) && bookOk(p) && p.ply >= OP_MIN && (!L || L.has(p.ply)) : p.hlen >= h && p.ply > h)
+    && p.blundererRating >= bmin && p.blundererRating <= bmax
     && (side === 'any' || p.color === side)
-    && (ignoreOpening || !opening || openingMatches(p, settings.openFilter, settings.rep))
+    && (ignoreOpening || openingMatches(p, of, settings.rep))
     && (!sel.size || p.themes.some((t) => sel.has(t)))
     && (!useRange || (p.rating >= settings.rmin && p.rating <= settings.rmax)));
 }
-// Opening puzzles of any length with everything but the opening filter: what the counts in the
-// opening picker (Opening settings) are based on
-const basePool = () => pool(undefined, false, true, null, 'opening');
+// Everything but the opening filter (opening training: any length): what the counts in the
+// opening picker are based on
+const basePool = () => (trainMode === 'opening' ? pool(undefined, null, true, null) : pool(undefined, null, true));
 const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
 
 // Tactics with a range: a random number of hidden plies from the range first, then a puzzle.
@@ -387,7 +408,8 @@ function nextPuzzle() {
   const c = choosePuzzle();
   if (!c) {
     cur = null;
-    $('status').innerHTML = 'No puzzles match your settings. <a href="#" id="go-settings">Change settings</a>';
+    const tip = trainMode === 'opening' ? 'Try another game length (or a custom range of lengths), or fewer filters.' : 'Try other hidden plies or fewer filters.';
+    $('status').innerHTML = `No puzzles match your settings. ${tip} <a href="#" id="go-settings">Change settings</a>`;
     $('go-settings').onclick = (e) => { e.preventDefault(); setTune('train', true); };
     $('moves').innerHTML = ''; $('info').innerHTML = ''; $('info').hidden = true;
     return;
@@ -401,9 +423,14 @@ function submitMove(text) {
   if (!cur || cur.busy) return;
   if (cur.done) { if (!text.trim()) nextPuzzle(); return; }
   if (!text.trim()) return;
-  const { syntax, cands } = interpret(cur.ch, text);
+  const { syntax, cands, needPiece } = interpret(cur.ch, text);
   if (!syntax) {
     setFeedback('Use algebraic notation, e.g. Nxe5, exd5, O-O, e8=Q', '');
+    $('move-in').select();
+    return;
+  }
+  if (needPiece) {   // a promotion without the piece (and no automatic queen): ask, it's no miss
+    setFeedback(`Which piece? Add it: ${needPiece}=Q, =N, =R or =B.`, '');
     $('move-in').select();
     return;
   }
@@ -565,8 +592,8 @@ function setFeedback(text, cls = '') { const f = $('feedback'); f.textContent = 
 function renderRating() {
   const k = cur?.track ?? trackKey();
   const r = ratingFor(k);
-  // on the Opening tab the strip needn't say "Opening"
-  $('r-plies').textContent = trainMode === 'opening' ? trackLabel(k).replace(/^Opening · (.*) · (.*)$/, '$2 · $1') : trackLabel(k);
+  // on the Opening tab the strip needn't say "Opening" or the board view (both are plain to see)
+  $('r-plies').textContent = trainMode === 'opening' ? trackLabel(k).replace(/^Opening · .* · /, '') : trackLabel(k);
   $('r-val').textContent = fmtRating(r);
   const d = $('r-delta');
   if (cur && cur.delta != null) {
@@ -575,21 +602,23 @@ function renderRating() {
   } else if (cur && cur.rated) { d.textContent = 'replay, unrated'; d.className = 'delta'; }
 }
 
-// A short note above the puzzle while a filter of the current mode narrows the puzzles down.
+// What the current mode's filters are, with a Clear button, while solving (below the moves) and only
+// with game info switched on. In the settings each filter shows its own choice where you pick it.
 function renderFilterNote() {
-  const parts = [], opening = trainMode === 'opening';
-  if (!opening && settings.themes.length) parts.push(settings.themes.map(themeName).join(', '));
-  if (opening && settings.openFilter) parts.push(describeFilter(settings.openFilter, settings.rep));
+  const parts = [], opening = trainMode === 'opening', k = fk();
+  if (settings[k.themes].length) parts.push(settings[k.themes].map(themeName).join(', '));
+  if (settings[k.open]) parts.push(describeFilter(settings[k.open], settings.rep));
   if (!opening && settings.side !== 'any') parts.push(`solving as ${settings.side}`);
+  const clear = () => {
+    settings[k.themes] = []; settings[k.open] = null;
+    if (!opening) settings.side = 'any';
+    changed(true);
+  };
   const n = $('filter-note');
-  n.hidden = !parts.length;
-  if (parts.length) {
-    n.innerHTML = `<span>Filter: ${esc(parts.join(' · '))}</span><button type="button" id="clear-filter">Clear</button>`;
-    $('clear-filter').onclick = () => {
-      if (opening) settings.openFilter = null; else { settings.themes = []; settings.side = 'any'; }
-      changed(true);
-    };
-  }
+  n.hidden = !parts.length || !infoOn();
+  if (n.hidden) { n.innerHTML = ''; return; }
+  n.innerHTML = `<span>Filter: ${esc(parts.join(' · '))}</span><button type="button">Clear</button>`;
+  n.querySelector('button').onclick = clear;
 }
 
 // No instructions while you solve (the board, the moves and the move box say it all): only the move
@@ -621,7 +650,7 @@ function renderMoves() {
 
 // Game info while solving is a setting of each mode (off by default); once the puzzle is over,
 // the puzzle itself (rating, themes, links to Lichess) is always shown.
-const infoOn = () => !!(trainMode === 'opening' ? settings.oInfo : settings.tInfo);
+const infoOn = () => !!settings[fk().info];
 function renderInfo() {
   const p = cur.p, done = cur.done;
   $('info').hidden = !done && !infoOn();
@@ -656,7 +685,7 @@ const mgText = (v) => `${v}% middlegame`;
 const pliesText = (n) => (n % 2 ? `${Math.floor(n / 2)}½ moves each` : `${n / 2} move${n === 2 ? '' : 's'} each`);
 const sideSeg = (v) => [['any', 'Either'], ['white', 'White'], ['black', 'Black']]
   .map(([k, l]) => `<button type="button" data-v="${k}" aria-pressed="${k === v}">${l}</button>`).join('');
-function renderSettings() { renderGeneral(); renderTacticsSettings(); renderOpeningSettings(); }
+function renderSettings() { renderGeneral(); renderTacticsSettings(); renderOpeningSettings(); renderModeFilters(); renderCount(); }
 // Settings tab: board, input, Stockfish lines, privacy (backup has its own render)
 function renderGeneral() {
   $('set-coords').checked = settings.coords;
@@ -666,6 +695,8 @@ function renderGeneral() {
   $('set-drag').checked = settings.dragMoves !== false;
   $('set-click').checked = settings.clickMoves !== false;
   $('set-offline').checked = !!settings.offline;
+  $('set-arrows').checked = !!settings.drawArrows;
+  $('set-autoq').checked = !!settings.autoQueen;
   $('set-board').innerHTML = Object.entries(SQUARES).map(([k, [l, d]]) =>
     `<button type="button" class="sw" data-v="${k}" aria-pressed="${k === settings.board}" aria-label="${k}"><span style="background:linear-gradient(135deg,${l} 50%,${d} 50%)"></span></button>`).join('');
 }
@@ -673,8 +704,33 @@ function renderGeneral() {
 function renderOpeningSettings() {
   renderBookSetting();
   $('op-diff').value = settings.opDiff;
-  $('set-oinfo').checked = !!settings.oInfo;
+}
+// The filters both modes have, each mode with its own choice: blunderer rating, themes (with
+// counts in the mode's pool), openings, game info.
+function renderModeFilters() {
+  const k = fk();
+  $('set-bmin').value = settings[k.bmin]; $('set-bmax').value = settings[k.bmax];
+  $('set-info').checked = !!settings[k.info];
+  const th = new Map();
+  for (const p of pool(undefined, null, false, undefined, trainMode, true)) for (const t of p.themes) th.set(t, (th.get(t) || 0) + 1);
+  const sel = new Set(settings[k.themes]);
+  for (const t of sel) if (!th.has(t)) th.set(t, 0);
+  $('set-themes').innerHTML = [...th].sort((a, b) => themeName(a[0]).localeCompare(themeName(b[0])))
+    .map(([t, n]) => `<button type="button" data-v="${esc(t)}" aria-pressed="${sel.has(t)}">${esc(themeName(t))}<small>${n}</small></button>`).join('');
+  $('theme-note').textContent = sel.size ? `${sel.size} selected` : 'all themes';
+  // the chosen themes, with Clear, right above the chips (like "Training on: …" for openings)
+  $('theme-active').innerHTML = sel.size
+    ? `<span>Training on: <b>${esc([...sel].map(themeName).join(', '))}</b></span><button type="button" data-act="clear-themes">Clear</button>`
+    : '<span class="muted">Training on: all puzzle themes</span>';
+  $('open-note').textContent = settings[k.open] ? describeFilter(settings[k.open], settings.rep) : 'any opening';
   openingsUI?.render();
+  renderFilterNote();
+}
+// "Settings · 1,234 puzzles" at the top while the settings are open: changes with every choice.
+function renderCount() {
+  if (!PUZZLES.length) return;
+  const n = pool().length;
+  $('ss-count-train').textContent = `· ${n.toLocaleString()} puzzle${n === 1 ? '' : 's'}`;
 }
 // Tactics settings (behind the icon in the Tactics section)
 function renderTacticsSettings() {
@@ -686,21 +742,10 @@ function renderTacticsSettings() {
   $('set-diff').value = settings.diff;
   $('custom-range').hidden = settings.diff !== 'custom';
   $('set-rmin').value = settings.rmin; $('set-rmax').value = settings.rmax;
-  $('set-bmin').value = settings.bmin; $('set-bmax').value = settings.bmax;
   $('set-mg').value = settings.mgShare; $('set-mg-val').textContent = mgText(settings.mgShare);
   $('set-side').innerHTML = sideSeg(settings.side);
-  $('set-tinfo').checked = !!settings.tInfo;
-  // themes, with counts in the current ply pool
-  const base = PUZZLES.filter((p) => p.hlen >= tacticsNs()[0]);
-  const th = new Map();
-  for (const p of base) for (const t of p.themes) th.set(t, (th.get(t) || 0) + 1);
-  const sel = new Set(settings.themes);
-  $('set-themes').innerHTML = [...th].sort((a, b) => themeName(a[0]).localeCompare(themeName(b[0])))
-    .map(([t, n]) => `<button type="button" data-v="${esc(t)}" aria-pressed="${sel.has(t)}">${esc(themeName(t))}<small>${n}</small></button>`).join('');
-  $('theme-note').textContent = sel.size ? `${sel.size} selected (puzzles with any of them)` : 'all themes';
   const P = pool(undefined, null, false, undefined, 'tactics'), n = P.length, neg = P.filter((p) => p.eg).length;
-  $('pool-count').textContent = `${n.toLocaleString()} puzzle${n === 1 ? '' : 's'} match: ${(n - neg).toLocaleString()} middlegame, ${neg.toLocaleString()} endgame`
-    + (settings.diff === 'custom' ? '' : ' (picked near your rating)');
+  $('pool-count').textContent = `Now: ${(n - neg).toLocaleString()} middlegame, ${neg.toLocaleString()} endgame.`;
 }
 
 function renderBookSetting() {
@@ -740,19 +785,22 @@ function bindSettings() {
   }
   $('set-diff').onchange = (e) => { settings.diff = e.target.value; changed(false); };
   const num = (id, key) => { $(id).onchange = (e) => { const v = Number(e.target.value); if (Number.isFinite(v)) settings[key] = v; changed(false); }; };
-  num('set-rmin', 'rmin'); num('set-rmax', 'rmax'); num('set-bmin', 'bmin'); num('set-bmax', 'bmax');
+  num('set-rmin', 'rmin'); num('set-rmax', 'rmax');
+  for (const [id, f] of [['set-bmin', 'bmin'], ['set-bmax', 'bmax']]) {
+    $(id).onchange = (e) => { const v = Number(e.target.value); if (Number.isFinite(v)) settings[fk()[f]] = v; changed(true); };
+  }
   $('set-mg').oninput = (e) => { $('set-mg-val').textContent = mgText(e.target.value); };
   $('set-mg').onchange = (e) => { settings.mgShare = Number(e.target.value); changed(false); };
   $('set-side').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; settings.side = b.dataset.v; changed(true); };
   $('op-diff').onchange = (e) => { settings.opDiff = e.target.value; changed(false); };
-  $('set-tinfo').onchange = (e) => { settings.tInfo = e.target.checked; saveSettings(); if (cur && trainMode === 'tactics') renderInfo(); };
-  $('set-oinfo').onchange = (e) => { settings.oInfo = e.target.checked; saveSettings(); if (cur && trainMode === 'opening') renderInfo(); };
+  $('set-info').onchange = (e) => { settings[fk().info] = e.target.checked; saveSettings(); renderFilterNote(); if (cur) renderInfo(); };
   $('set-book').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; settings.bookMin = Number(b.dataset.v); changed(true); };
+  $('theme-active').onclick = (e) => { if (e.target.closest('[data-act=clear-themes]')) { settings[fk().themes] = []; changed(true); } };
   $('set-themes').onclick = (e) => {
     const b = e.target.closest('button'); if (!b) return;
-    const t = b.dataset.v, s = new Set(settings.themes);
+    const t = b.dataset.v, k = fk().themes, s = new Set(settings[k]);
     s.has(t) ? s.delete(t) : s.add(t);
-    settings.themes = [...s]; changed(false);
+    settings[k] = [...s]; changed(true);
   };
   $('set-board').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; settings.board = b.dataset.v; changed(false); };
   $('set-coords').onchange = (e) => { settings.coords = e.target.checked; changed(false); };
@@ -762,6 +810,8 @@ function bindSettings() {
   $('set-keypad').onchange = (e) => { settings.keypad = e.target.checked; changed(false); };
   $('set-drag').onchange = (e) => { settings.dragMoves = e.target.checked; saveSettings(); applyInputPrefs(); };
   $('set-click').onchange = (e) => { settings.clickMoves = e.target.checked; saveSettings(); applyInputPrefs(); };
+  $('set-arrows').onchange = (e) => { settings.drawArrows = e.target.checked; saveSettings(); applyInputPrefs(); };
+  $('set-autoq').onchange = (e) => { settings.autoQueen = e.target.checked; saveSettings(); applyInputPrefs(); };
   $('set-offline').onchange = (e) => { settings.offline = net.offline = e.target.checked; saveSettings(); };
 }
 
@@ -856,7 +906,7 @@ function renderStats() {
   $('st-maia-note').textContent = FEATURES.maiaClock
     ? `One rating per time control, from blue (fast) to red (slow); untimed in grey.${FEATURES.maiaBoard ? ' Blindfold and board games have separate ratings.' : ''}`
     : 'Glicko-2, from rated blindfold games: Maia plays at your rating, so it moves with you. Casual games, and wins or draws after peeking, don\'t count.';
-  $('rt-m-h').textContent = FEATURES.maiaClock ? 'Time control' : 'Games';
+  $('rt-m-h').hidden = !FEATURES.maiaClock;
   const tcs = FEATURES.maiaClock ? TIME_CONTROLS : TIME_CONTROLS.filter(([k]) => k === 'untimed');
   const curV = FEATURES.maiaBoard ? settings.pl?.view : 'blind';
   const games = (progress.maia?.games || []).filter((g) => g.view === P && (FEATURES.maiaClock || !g.tc));
@@ -876,19 +926,16 @@ function renderStats() {
     if (!x && !(tc === curM && P === curV)) continue;
     const r = progress.maia?.[maiaKey(P, tc)];
     const rating = r ? fmtRating({ r: r.r, rd: r.rd }) : '1500?';
-    const label = FEATURES.maiaClock ? `${tcName(tc)}${tc === 'untimed' ? '' : ` · ${cat}`}` : `${P === 'board' ? 'With board' : 'Blindfold'}, untimed`;
-    rows += rowHtml(label, null, tc === curM && P === curV,
-      [rating, x?.n ?? 0, x?.n ? Math.round(100 * x.score / x.n) + '%' : '—', x?.best ?? '—']);
+    const cells = [rating, x?.n ?? 0, x?.n ? Math.round(100 * x.score / x.n) + '%' : '—', x?.best ?? '—'];
+    rows += FEATURES.maiaClock ? rowHtml(`${tcName(tc)}${tc === 'untimed' ? '' : ` · ${cat}`}`, null, tc === curM && P === curV, cells)
+      : `<tr>${cells.map((c) => `<td>${c}</td>`).join('')}</tr>`;
     const sp = tcSpeed(tc);
     const color = !FEATURES.maiaClock ? ramp(0) : sp == null ? GREY : ramp(sp, Math.round(sp * 10));
     if (x?.pts.length) mSeries.push({ key: tc, label: tcName(tc), color, pts: x.pts, bold: tc === curM, solo: !FEATURES.maiaClock });
   }
-  $('rt-m').innerHTML = rows || '<tr><td colspan="5" class="muted">No games against Maia in this view yet.</td></tr>';
+  $('rt-m').innerHTML = rows || `<tr><td colspan="${FEATURES.maiaClock ? 5 : 4}" class="muted">No games against Maia in this view yet.</td></tr>`;
   drawChart('chart-m', 'legend-m', mSeries, 'Your ratings against Maia will appear here.');
   renderThemeStats();
-  const recent = progress.attempts.slice(-15).reverse();
-  $('recent').innerHTML = recent.length ? recent.map((a) => `<li><span class="${a.ok ? 'ok' : 'ko'}">${a.ok ? '✓' : '✗'} #${esc(a.id)}</span><span class="muted">${esc(trackLabel(a.h))} · ${a.pr}</span><span>${a.d == null ? 'unrated' : (a.d >= 0 ? '+' : '−') + Math.abs(a.d)}</span></li>`).join('')
-    : '<li class="muted">No puzzles played yet.</li>';
 }
 // trackKey() for a mode other than the current one
 function trackKeyFor(mode) { const m = trainMode; trainMode = mode; const k = trackKey(); trainMode = m; return k; }
@@ -897,12 +944,10 @@ function trackKeyFor(mode) { const m = trainMode; trainMode = mode; const k = tr
 const GENERIC_THEMES = new Set(['short', 'long', 'veryLong', 'oneMove', 'master', 'masterVsMaster', 'superGM',
   'advantage', 'crushing', 'equality']);
 function renderThemeStats() {
-  const onlyCur = $('th-cur').checked, h = settings.plies;
-  $('th-plies').textContent = h;
   const byId = new Map(PUZZLES.map((p) => [p.id, p]));
   const agg = new Map();
   for (const a of progress.attempts) {
-    if (a.d == null || (onlyCur && a.h !== h)) continue;   // rated first attempts only
+    if (a.d == null) continue;   // rated first attempts only
     const themes = a.th || byId.get(a.id)?.themes || [];
     for (const t of themes) {
       if (GENERIC_THEMES.has(t)) continue;
@@ -914,7 +959,7 @@ function renderThemeStats() {
     .map(([t, x]) => ({ t, ...x, perf: Math.round(x.sum / x.n + 400 * (2 * x.w - x.n) / x.n) }))
     .sort((a, b) => a.perf - b.perf);
   $('th-body').innerHTML = rows.length ? rows.map((r) => `<tr><td>${esc(themeName(r.t))}</td><td>${r.n}</td><td>${Math.round(100 * r.w / r.n)}%</td><td>${r.perf}</td><td><button type="button" class="practice" data-t="${esc(r.t)}">Practice</button></td></tr>`).join('')
-    : `<tr><td colspan="5" class="muted">Play a few more puzzles${onlyCur ? ` at ${h} plies` : ''} to see your strong and weak themes.</td></tr>`;
+    : '<tr><td colspan="5" class="muted">Play a few more puzzles to see your strong and weak themes.</td></tr>';
 }
 
 const chartRO = new Map();
@@ -1102,7 +1147,6 @@ function bindData() {
   $('bk-share').onclick = () => saveBackup('share');
   $('bk-remind-save').onclick = () => saveBackup('auto');
   $('bk-remind-later').onclick = () => { meta.snoozeUntil = Date.now() + REMIND_EVERY; saveMeta(meta); renderBackupNotice(); };
-  $('to-backup').onclick = (e) => { e.preventDefault(); showTab('settings'); $('backup').scrollIntoView({ block: 'start' }); };
   $('bk-file').onchange = async (e) => {
     const f = e.target.files[0];
     e.target.value = '';   // so the same file can be chosen again
@@ -1178,6 +1222,7 @@ function setTune(sec, on) {
   if (!pane) return;
   if (on) tuning = sec; else if (tuning === sec) tuning = null;
   $(`ss-${sec}`).hidden = !on;
+  pane.classList.toggle('tuning', on);   // the top strip says "Settings" and stays at the top
   for (const el of pane.querySelectorAll(':scope > .play-only')) el.hidden = on;
   pane.querySelector('.tune').setAttribute('aria-expanded', String(on));
   $('layout').classList.toggle('tuning', !!tuning);
@@ -1196,6 +1241,21 @@ function bind() {
   document.addEventListener('click', (e) => { const g = e.target.closest('[data-go]'); if (g) { e.preventDefault(); showTab(g.dataset.go); } });
   for (const b of document.querySelectorAll('.tune')) b.onclick = () => setTune(b.dataset.tune, tuning !== b.dataset.tune);
   for (const b of document.querySelectorAll('[data-tune-done]')) b.onclick = () => setTune(b.dataset.tuneDone, false);
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && tuning) { e.preventDefault(); setTune(tuning, false); } });
+  // The top bar stays at the top; on phones it slides away while you scroll down and comes back as
+  // soon as you scroll up. --hdr is how much of the screen it covers, for the sticky settings strip.
+  const topBar = document.querySelector('.top'), phone = window.matchMedia('(max-width: 600px)');
+  let lastY = window.scrollY;
+  const setHdr = () => document.documentElement.style.setProperty('--hdr', `${topBar.classList.contains('away') ? 0 : topBar.offsetHeight}px`);
+  window.addEventListener('scroll', () => {
+    const y = window.scrollY, d = y - lastY;
+    lastY = y;
+    const away = topBar.classList.contains('away');
+    if (!phone.matches || y <= topBar.offsetHeight || d < -3) { if (away) { topBar.classList.remove('away'); setHdr(); } }
+    else if (d > 3 && !away) { topBar.classList.add('away'); setHdr(); }
+  }, { passive: true });
+  window.addEventListener('resize', setHdr);
+  setHdr();
   $('move-form').onsubmit = (e) => { e.preventDefault(); submitMove($('move-in').value); };
   $('btn-solution').onclick = showSolution;
   $('btn-next').onclick = nextPuzzle;
@@ -1217,7 +1277,6 @@ function bind() {
     else if (e.key === 'ArrowRight') { e.preventDefault(); pzAn.next(); }
     else if (e.key === 'Enter' && e.target.tagName !== 'BUTTON' && e.target.id !== 'move-in') { e.preventDefault(); nextPuzzle(); }
   });
-  $('th-cur').onchange = renderThemeStats;
   $('st-op-view').onclick = (e) => { const b = e.target.closest('button[data-v]'); if (b) { stView.op = b.dataset.v; renderStats(); } };
   $('st-pl-view').onclick = (e) => { const b = e.target.closest('button[data-v]'); if (b) { stView.pl = b.dataset.v; renderStats(); } };
   $('th-body').onclick = (e) => {
@@ -1227,7 +1286,7 @@ function bind() {
   };
   bindSettings();
   bindData();
-  openingsUI = initOpenings({ settings, save: saveSettings, changed: () => changed(true), basePool });
+  openingsUI = initOpenings({ settings, save: saveSettings, changed: () => changed(true), basePool, filterKey: () => fk().open });
   endgameUI = initEndgames({ settings, save: saveSettings, get progress() { return progress; }, saveProgress, boardLook: lookFor,
     openSettings: () => setTune('endgames', true), closeSettings: () => setTune('endgames', false) });
   if (FEATURES.miniatures) gamesUI = initGames({ settings, save: saveSettings, get progress() { return progress; }, saveProgress, boardLook: lookFor, deviceId: meta.device.id });

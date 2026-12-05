@@ -219,7 +219,7 @@ const sel = await page.evaluate(() => ({ body: getComputedStyle(document.body).u
   board: getComputedStyle(document.querySelector('.cg-wrap')).userSelect,
   button: getComputedStyle(document.querySelector('button')).userSelect,
   input: getComputedStyle(document.getElementById('move-in')).userSelect }));
-const st = await page.$('#r-plies'); const bb = await st.boundingBox();
+const st = await page.$('#info dd'); const bb = await st.boundingBox();   // (short labels and messages aren't selectable)
 await page.mouse.click(bb.x + 5, bb.y + bb.height / 2, { count: 3 }); await wait(50);
 const picked = await page.evaluate(() => window.getSelection().toString());
 await page.evaluate(() => window.getSelection().removeAllRanges());
@@ -248,7 +248,7 @@ m = await marks(E);
 check(m.from[0] === own && !m.selected && !m.dots, 'endgame: own piece clicked, only its square lights up', JSON.stringify(m));
 await click(E, bad);
 let g2 = await eg();
-check(g2.n === g.n && !g2.note && (await marks(E)).from.length === 0, 'endgame: illegal move does nothing', `${own}-${bad}`);
+check(g2.n === g.n && /illegal moves: 1/.test(g2.note) && (await marks(E)).from.length === 0, 'endgame: an illegal move plays nothing and is counted', `${own}-${bad} ${g2.note}`);
 const em = emptySquares(g.fen)[0];
 await click(E, em); await click(E, bad);
 check((await eg()).n === g.n, 'endgame: move from an empty square does nothing');

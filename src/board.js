@@ -13,7 +13,9 @@
 // mouse and touch moves through src/blindinput.js instead of chessground.
 import { Chessground } from 'chessground';
 
-export const inputPrefs = { drag: true, click: true };
+// draw: arrows and circles with the right mouse button (Settings, off by default: they help you see
+// what you should be picturing); autoQueen: promotions on the board without the picker.
+export const inputPrefs = { drag: true, click: true, draw: false, autoQueen: false };
 const boards = new Set();
 // Arrows and circles drawn with the right mouse button go away with the next left click anywhere on
 // the page (on the board, a button, the move box …), not only with a click on that board.
@@ -23,7 +25,7 @@ if (typeof document !== 'undefined') {
     for (const b of boards) b.clearDrawn();
   }, true);
 }
-/** Settings → Board & input: { drag, click } for every board, made or still to come. */
+/** Settings → Board & input: { drag, click, draw, autoQueen } for every board, made or still to come. */
 export function setInputPrefs(p) {
   Object.assign(inputPrefs, p);
   for (const b of boards) b.applyInputPrefs();
@@ -73,7 +75,8 @@ export function makeBoard(el, config) {
   cg.applyInputPrefs = () => {
     const none = !inputPrefs.drag && !inputPrefs.click;
     const drag = inputPrefs.drag || (review && none), click = inputPrefs.click || (review && none);
-    set({ draggable: { enabled: drag }, selectable: { enabled: click } });
+    set({ draggable: { enabled: drag }, selectable: { enabled: click }, drawable: { enabled: inputPrefs.draw } });
+    if (!inputPrefs.draw) cg.clearDrawn?.();
     el.classList.toggle('vc-drag', drag);
   };
   cg.setReview = (on) => { review = !!on; cg.applyInputPrefs(); };

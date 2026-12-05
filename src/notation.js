@@ -1,4 +1,7 @@
 // Typed move input shared by the trainers: SAN with forgiving case, LAN (e2e4), castling as 0-0.
+// Settings → "Promote to a queen automatically": on, e8 means e8=Q; off (the default), a promotion
+// typed without its piece is answered with needPiece (the square) so the trainer can ask for it.
+export const notationPrefs = { autoQueen: false };
 const SAN_RE = /^([KQRBN])?([a-h])?([1-8])?x?([a-h][1-8])(?:=?([QRBNqrbn]))?$/;
 const LAN_RE = /^([a-h][1-8])x?([a-h][1-8])=?([qrbn])?$/;
 
@@ -9,7 +12,7 @@ export function normalise(raw) {
   return s.replace(/^([a-h][1-8])-([a-h][1-8])/i, '$1$2');
 }
 
-// Returns { syntax: bool, cands: legal moves the text could mean }.
+// Returns { syntax: bool, cands: legal moves the text could mean, needPiece?: square }.
 export function interpret(ch, raw) {
   const s = normalise(raw);
   const legal = ch.moves({ verbose: true });
@@ -19,8 +22,8 @@ export function interpret(ch, raw) {
   }
   const lan = LAN_RE.exec(s.toLowerCase());
   if (lan) {
-    return { syntax: true, cands: preferQueen(legal.filter((m) => m.from === lan[1] && m.to === lan[2]
-      && (!lan[3] || m.promotion === lan[3])), !lan[3]) };
+    return withPiece(true, legal.filter((m) => m.from === lan[1] && m.to === lan[2]
+      && (!lan[3] || m.promotion === lan[3])), !lan[3]);
   }
   const tries = [s];
   if (/^[nrqkb]./.test(s)) tries.push(s[0].toUpperCase() + s.slice(1));
@@ -33,13 +36,14 @@ export function interpret(ch, raw) {
     const c = legal.filter((m) => m.piece === piece && m.to === r[4]
       && (!r[2] || m.from[0] === r[2]) && (!r[3] || m.from[1] === r[3])
       && (!r[5] || m.promotion === r[5].toLowerCase()));
-    if (c.length) return { syntax, cands: preferQueen(c, !r[5]) };
+    if (c.length) return withPiece(syntax, c, !r[5]);
   }
   return { syntax, cands: [] };
 }
-function preferQueen(c, noLetter) {
-  if (noLetter && c.some((m) => m.promotion)) return c.filter((m) => !m.promotion || m.promotion === 'q');
-  return c;
+function withPiece(syntax, c, noLetter) {
+  if (!noLetter || !c.some((m) => m.promotion)) return { syntax, cands: c };
+  if (notationPrefs.autoQueen) return { syntax, cands: c.filter((m) => !m.promotion || m.promotion === 'q') };
+  return { syntax, cands: [], needPiece: c.find((m) => m.promotion).to };
 }
 export const sameMove = (a, b) => a.from === b.from && a.to === b.to && (a.promotion || '') === (b.promotion || '');
 
