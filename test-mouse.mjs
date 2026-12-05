@@ -3,6 +3,7 @@
 // it; promotion picker for real pawn promotions; boards after a puzzle take moves with both off; Settings switches; page text selectable, boards and buttons not.
 //   (serve dist/ on :8765 first)
 import puppeteer from 'puppeteer-core';
+import { FEATURES } from './src/features.js';
 import { Chess } from 'chess.js';
 import { resolveMove } from './src/notation.js';
 
@@ -27,6 +28,7 @@ const check = (ok, what, extra = '') => { console.log(`${ok ? 'ok  ' : 'FAIL'} $
 
 const b = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome', headless: 'new', args: ['--no-sandbox'] });
 const page = await b.newPage();
+await page.evaluateOnNewDocument(() => { try { localStorage.setItem('bt.v1.tab', 'train'); } catch { /* */ } });
 await page.setViewport({ width: 1280, height: 900 });
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
@@ -79,7 +81,7 @@ await click(B, e1);
 check((await marks(B)).from.length === 0 && !(await pz()).failed, 'second click on it: deselected, no miss');
 await click(B, e1); await page.keyboard.press('Escape'); await wait(50);
 check((await marks(B)).from.length === 0, 'Esc takes the selection back');
-await click(B, e1); await page.click('#info'); await wait(50);
+await click(B, e1); await page.click('#r-val'); await wait(50);
 check((await marks(B)).from.length === 0 && !(await pz()).failed, 'click outside the board takes it back, no miss');
 
 // correct move with two clicks
@@ -217,7 +219,7 @@ const sel = await page.evaluate(() => ({ body: getComputedStyle(document.body).u
   board: getComputedStyle(document.querySelector('.cg-wrap')).userSelect,
   button: getComputedStyle(document.querySelector('button')).userSelect,
   input: getComputedStyle(document.getElementById('move-in')).userSelect }));
-const st = await page.$('#status'); const bb = await st.boundingBox();
+const st = await page.$('#r-plies'); const bb = await st.boundingBox();
 await page.mouse.click(bb.x + 5, bb.y + bb.height / 2, { count: 3 }); await wait(50);
 const picked = await page.evaluate(() => window.getSelection().toString());
 await page.evaluate(() => window.getSelection().removeAllRanges());
@@ -227,7 +229,7 @@ check(sel.body !== 'none' && sel.input !== 'none' && sel.board === 'none' && sel
 // ------------------------------------------------------------------------ blindfold endgame ---
 await page.click('[data-tab=endgames]'); await wait(300);
 await page.evaluate(() => document.querySelector('#eg-mode [data-v=blind]')?.click()); await wait(800);
-await page.click('#eb-start');
+await page.$eval('#eb-start', (e) => e.click());
 await page.waitForFunction(() => window.__bt.eg && !window.__bt.eg.thinking && window.__bt.eg.ch.turn() === window.__bt.eg.color[0], { timeout: 60000 });
 const E = '#eg-board';
 // moves listed quiet ones first: no promotion (that opens the picker) and not ending the game, so a
@@ -266,7 +268,7 @@ if (!(await page.evaluate(() => window.__bt.eg.done))) {
 // ------------------------------------------------------------------- blindfold game vs Maia ---
 await page.click('[data-tab=games]'); await wait(300);
 await page.evaluate(() => document.querySelector('#gm-section [data-v=maia]')?.click()); await wait(300);
-await page.click('#pl-color [data-v=white]'); await page.click('#pl-view [data-v=blind]'); await page.click('#pl-mode [data-v=casual]');
+await page.$eval('#pl-color [data-v=white]', (e) => e.click()); await page.$eval('#pl-view [data-v=blind]', (e) => e.click()); await page.$eval('#pl-mode [data-v=casual]', (e) => e.click());
 await page.click('#pl-new');
 await page.waitForFunction(() => window.__bt.pl && !window.__bt.pl.done && !window.__bt.pl.thinking, { timeout: 120000 });
 const M = '#pl-board';
@@ -283,16 +285,18 @@ check(await pl() === 2, 'Maia game: castling not possible yet, nothing happens')
 await click(M, 'e2'); await click(M, 'e4');
 check(await pl() === 3, 'Maia game: two clicks play the move');
 await page.waitForFunction(() => window.__bt.pl.san.length === 4 && !window.__bt.pl.thinking, { timeout: 60000 });
-await page.click('#pl-view [data-v=board]');   // takes effect from the next game
+await page.$eval('#pl-view [data-v=board]', (e) => e.click());   // takes effect from the next game
 await page.click('#pl-resign'); await wait(300);
 await page.click('#pl-new');
 await page.waitForFunction(() => window.__bt.pl && !window.__bt.pl.done && !window.__bt.pl.thinking, { timeout: 60000 });
-await click(M, 'e2'); m = await marks(M);
-check(m.selected === 1 && !m.dots && !m.from.length, 'Maia game with the board: piece selected, no move dots', JSON.stringify(m));
-await click(M, 'e4');
-check(await pl() === 1, 'Maia game with the board: two clicks play the move');
+if (FEATURES.maiaBoard) {   // games with the board are parked since December 2026
+  await click(M, 'e2'); m = await marks(M);
+  check(m.selected === 1 && !m.dots && !m.from.length, 'Maia game with the board: piece selected, no move dots', JSON.stringify(m));
+  await click(M, 'e4');
+  check(await pl() === 1, 'Maia game with the board: two clicks play the move');
+}
 await page.click('#pl-resign'); await wait(200);
-await page.click('#pl-view [data-v=blind]');
+await page.$eval('#pl-view [data-v=blind]', (e) => e.click());
 
 // --------------------------------------------------------------------------- phone (touch) ---
 await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });

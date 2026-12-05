@@ -28,13 +28,13 @@ check(await opCount() === exp.p12[2], 'Opening tab, 12 plies, 1%', `${await opCo
 const bm = () => page.evaluate(() => window.__bt.cur.p.bm);
 check((await bm()) >= 100, 'current opening puzzle has its rarest move at 1% or more', String(await bm()));
 for (const [v, k, idx] of [[0, 'all', 0], [50, 'b50', 1], [200, 'b200', 3], [100, 'b100', 2]]) {
-  await page.click('[data-tab=settings]'); await wait(300);
+  await page.click('.tune[data-tune=train]'); await wait(300);   // Opening settings
   await page.click(`#set-book button[data-v="${v}"]`); await wait(300);
   const note = await page.$eval('#book-note', (e) => e.textContent);
   const pressed = await page.$eval(`#set-book button[data-v="${v}"]`, (e) => e.getAttribute('aria-pressed'));
   check(pressed === 'true' && note.includes(exp[k].toLocaleString('en-US')), `Settings ${v / 100}%: note shows ${exp[k]}`, note);
   if (v === 200) await page.screenshot({ path: '/home/claude/shots/book-settings.png' });
-  await page.click('[data-tab=opening]'); await wait(400);
+  await page.click('[data-tune-done=train]'); await wait(400);
   check(await opCount() === exp.p12[idx], `Opening tab count follows (${v / 100}%)`, `${await opCount()} vs ${exp.p12[idx]}`);
   const cur = await bm();
   check(!v || cur == null || cur >= v, `current puzzle passes the bar (${v})`, String(cur));

@@ -3,6 +3,7 @@ import puppeteer from 'puppeteer-core';
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const b = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome', headless: 'new', args: ['--no-sandbox'] });
 const page = await b.newPage();
+await page.evaluateOnNewDocument(() => { try { localStorage.setItem('bt.v1.tab', 'train'); } catch { /* */ } });
 await page.setViewport({ width: 1280, height: 900 });
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
@@ -14,7 +15,7 @@ await page.evaluate(() => document.querySelector('#eg-mode [data-v=blind]')?.cli
 await page.select('#eg-opp', 'maia'); await wait(100);
 console.log('maia row shown:', await page.$eval('#eg-maia-row', (e) => !e.hidden), '|', await page.$eval('#eg-maia-elo', (e) => e.options[e.selectedIndex].textContent), '|', await page.$eval('#eg-maia-note', (e) => e.textContent));
 await page.select('#eg-maia-elo', '1200');
-await page.click('#eb-start'); await wait(400);
+await page.$eval('#eb-start', (e) => e.click()); await wait(400);
 console.log('info:', await page.$eval('#eg-info', (e) => e.innerText.split('\n').pop()));
 for (let i = 0; i < 3; i++) {
   const san = await page.evaluate(() => window.__bt.eg.ch.moves()[0]);

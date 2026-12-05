@@ -33,12 +33,16 @@ const BLIND_MIN_MS = 500;      // Stockfish needs a moment to judge the position
 const WIN_AT = 0.8;            // pawns: at or above = still winning, at or below -WIN_AT = losing
 const BEST_MS = 1500;          // search time for "Show best move"
 const ARROW = 'paleBlue';      // the opponent's last move on the blind board (a quiet Lichess-style arrow)
-// Difficulty presets for the puzzle endings (type of ending is chosen separately).
+// Difficulty presets for the puzzle endings: bands of Stockfish's advantage in pawns (December 2026).
+// The kind of ending and the number of pieces are separate filters.
 const LEVELS = {
-  easy: { lo: 5, hi: null, mates: true, pieces: 8 },      // mop-up: big advantage, few pieces
-  medium: { lo: 3, hi: 6, mates: false, pieces: 12 },
-  hard: { lo: 1.5, hi: 3, mates: false, pieces: 0 },      // small edge: real technique needed
+  easy: { lo: 8, hi: null, mates: true },      // mop-up: a huge advantage or a forced mate
+  medium: { lo: 4, hi: 8, mates: false },
+  hard: { lo: 2, hi: 4, mates: false },        // a smaller edge: real technique needed
 };
+const LEVEL_NAMES = { easy: 'Easy', medium: 'Medium', hard: 'Hard', custom: 'Custom' };
+const TYPE_FILTER_NAMES = { any: 'all endings', pawnEndgame: 'pawn endings', rookEndgame: 'rook endings', bishopEndgame: 'bishop endings',
+  knightEndgame: 'knight endings', queenEndgame: 'queen endings', queenRookEndgame: 'queen and rook endings', other: 'mixed endings' };
 
 const DRILLS = {
   // min: the engine must rate the position at least this well (pawns) for it to count as won
@@ -57,25 +61,33 @@ export function initEndgames(ctx) {
   // With speed endgames parked (src/features.js) every game is blindfold; the stored choice is kept.
   const egMode = () => (FEATURES.speedEndgames ? S.eg.mode : 'blind');
   const ownGames = featureOn('speedEndgames gameImport');   // "From your bullet games"
-  S.eg.blind ||= { ...LEVELS.easy, type: 'any', level: 'easy' };
+  S.eg.blind ||= { ...LEVELS.easy, pieces: 0, type: 'any', level: 'easy', v: 2 };
   if (!S.eg.blind.level) {
     // Older settings: the old default (+2 to +6, any pieces) becomes "easy"; anything changed stays as is.
     const f = S.eg.blind;
     if (f.lo === 2 && f.hi === 6 && f.mates && !f.pieces) Object.assign(f, LEVELS.easy, { level: 'easy' });
     else f.level = 'custom';
   }
-  S.eg.opp ||= 'stockfish';          // or 'maia': human-like defence at a rating
-  // Maia's rating: 'high' / 'low' = your highest / lowest rating against Maia (over the views and
-  // time controls you have played rated games in), or a fixed rating. Before December 2026: 'auto'
-  // (your blindfold untimed rating), now 'high'.
-  if (!S.eg.maiaElo || S.eg.maiaElo === 'auto') S.eg.maiaElo = 'high';
-  function myMaiaRatings() {
-    const m = ctx.progress.maia;
-    const keys = new Set((m?.games || []).filter((x) => x.rated).map((x) => maiaKey(x.view, x.tc)));
-    const rs = [...keys].map((k) => m[k]?.r).filter((r) => Number.isFinite(r));
-    return rs.length ? rs : [MAIA_START.r];
+  if (!S.eg.blind.v) {
+    // December 2026: Easy / Medium / Hard became advantage bands (+8 or mate, +4 to +8, +2 to +4)
+    // without a piece limit of their own; a custom choice stays as it was.
+    const f = S.eg.blind;
+    if (LEVELS[f.level]) Object.assign(f, LEVELS[f.level], { pieces: 0 });
+    f.v = 2;
+    ctx.save();
   }
-  const maiaEloFor = (v) => (v === 'high' ? clampElo(Math.max(...myMaiaRatings())) : v === 'low' ? clampElo(Math.min(...myMaiaRatings())) : Number(v));
+  S.eg.info ??= false;               // position info (evaluation, source) while playing
+  S.eg.opp ||= 'stockfish';          // or 'maia': human-like defence at a rating
+  // Maia's rating: 'mine' = your rating against Maia in Games (untimed blindfold since December
+  // 2026, when the clock and the board view were parked), or a fixed rating. Older choices ('auto',
+  // 'high', 'low': your highest or lowest over several time controls) are now 'mine'.
+  if (!S.eg.maiaElo || ['auto', 'high', 'low'].includes(S.eg.maiaElo)) S.eg.maiaElo = 'mine';
+  function myMaiaRating() {
+    const k = maiaKey(FEATURES.maiaBoard ? S.pl?.view || 'blind' : 'blind', FEATURES.maiaClock ? S.pl?.tc || 'untimed' : 'untimed');
+    const r = ctx.progress.maia?.[k]?.r;
+    return Number.isFinite(r) ? r : MAIA_START.r;
+  }
+  const maiaEloFor = (v) => (v === 'mine' ? clampElo(myMaiaRating()) : Number(v));
   const maiaEloNow = () => maiaEloFor(S.eg.maiaElo);
   let EGP = null;         // winning endings from Lichess puzzles (loaded on first use)
   const engine = new Engine();
@@ -86,6 +98,7 @@ export function initEndgames(ctx) {
   let bi = null;          // mouse/touch moves in blindfold games (blindinput.js)
   let tick = null;
   let visible = false;
+  let autoStart = null;   // the first position, set up when the section opens
 
   // ------------------------------------------------------------- board ---
   function ensureBoard() {
@@ -159,7 +172,7 @@ export function initEndgames(ctx) {
   }
 
   // -------------------------------------------------------------- play ---
-  async function startGame(pos) {
+  async function startGame(pos, { quiet = false } = {}) {
     ensureBoard();
     an.close(); anK = null;
     bi.cancel();
@@ -201,7 +214,7 @@ export function initEndgames(ctx) {
       });
     }
     // the board into view: on phones it is above the options, on a big screen only if scrolled away
-    if (window.innerWidth < 900 || $('eg-col').getBoundingClientRect().top < 0) $('eg-col').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (!quiet && (window.innerWidth < 900 || $('eg-col').getBoundingClientRect().top < 0)) $('eg-col').scrollIntoView({ behavior: 'smooth', block: 'start' });
     if ((ch.turn() === 'w' ? 'white' : 'black') !== g.color) engineMove();
     else startClock();
   }
@@ -530,16 +543,29 @@ export function initEndgames(ctx) {
       lastMove: [p.last.slice(0, 2), p.last.slice(2, 4)], eval: p.mate != null ? 100 - p.mate : p.cp / 100,
       id: p.id, rating: p.rating, typeName: TYPE_NAMES[p.type] || 'Mixed ending', pieces: p.pieces };
   }
-  async function startPuzzleEnding() {
+  async function startPuzzleEnding(opts = {}) {
     const msg = $('eb-msg');
-    try { await loadPositions(); } catch (e) { msg.textContent = `Couldn't load the positions: ${e.message}`; return; }
+    try { await loadPositions(); } catch (e) { msg.textContent = `Couldn't load the positions: ${e.message}`; showNoGame(`Couldn't load the positions: ${e.message}`); return; }
     const pool = blindPool();
-    if (!pool.length) { msg.textContent = 'No positions match; widen the advantage range or the kind of ending.'; return; }
+    if (!pool.length) {
+      msg.textContent = 'No positions match; widen the advantage range or the kind of ending.';
+      if (!g) showNoGame('No positions match your endgame settings.');
+      return;
+    }
     const recent = new Set((ctx.progress.endgames || []).slice(-300).map((a) => a.key));
     const fresh = pool.filter((p) => !recent.has(`pz:${p.id}`) && p.id !== g?.pos.id);
     const from = fresh.length ? fresh : pool;
-    await startGame(puzzlePos(from[Math.floor(Math.random() * from.length)]));
+    await startGame(puzzlePos(from[Math.floor(Math.random() * from.length)]), opts);
     renderBlindMsg();
+  }
+  // A position that hasn't been touched yet follows changed settings at once (like a fresh puzzle).
+  const untouched = () => !!(g && !g.done && !g.thinking && g.san.length === 0);
+  function settingsChanged() {
+    if (untouched() && g.pos.src === 'puzzle') startPuzzleEnding({ quiet: true });
+    else renderHead();
+  }
+  function showNoGame(text) {
+    $('eg-info').innerHTML = `<p class="muted">${esc(text)} <button type="button" class="link" data-eg-tune>Endgame settings</button></p>`;
   }
   function renderBlindMsg() {
     if (!EGP) return;
@@ -547,6 +573,13 @@ export function initEndgames(ctx) {
     const done = (ctx.progress.endgames || []).filter((a) => a.mode === 'blind');
     const won = done.filter((a) => a.ok).length;
     $('eb-msg').textContent = `${n.toLocaleString()} position${n === 1 ? '' : 's'} match.` + (done.length ? ` Blindfold so far: ${won} of ${done.length} converted.` : '');
+  }
+  // The line at the top of the panel: what you're training.
+  function renderHead() {
+    const f = S.eg.blind, p = g?.pos;
+    $('eg-head').textContent = p?.drill ? `Drill: ${DRILLS[p.drill].label}`
+      : p && p.src !== 'puzzle' ? 'Your game'
+      : `${LEVEL_NAMES[f.level] || 'Custom'} · ${p ? p.typeName.toLowerCase() : TYPE_FILTER_NAMES[f.type] || 'all endings'}`;
   }
   // The name above the board: who you're playing.
   function renderOppName() {
@@ -562,8 +595,10 @@ export function initEndgames(ctx) {
     for (const el of document.querySelectorAll('.eg-blind-only')) el.hidden = !blind;
     const f = S.eg.blind;
     $('eb-level').value = f.level || 'custom';
+    $('eb-custom').hidden = (f.level || 'custom') !== 'custom';
     $('eb-lo').value = f.lo; $('eb-hi').value = f.hi ?? ''; $('eb-mates').checked = f.mates;
     $('eb-arrow').checked = S.oppArrow !== false;
+    $('eb-info').checked = !!S.eg.info;
     $('eb-type').value = f.type; $('eb-pieces').value = String(f.pieces);
     if (blind) loadPositions().then(renderBlindMsg, (e) => { $('eb-msg').textContent = `Couldn't load the positions: ${e.message}`; });
     if (!g) renderPlayInfo();
@@ -571,10 +606,9 @@ export function initEndgames(ctx) {
 
   function renderPlayInfo() {
     const box = $('eg-info');
+    renderHead();
     if (!g) {
-      box.innerHTML = egMode() === 'blind'
-        ? `<p class="muted">Pick a winning ending below${ownGames ? ', one of your games' : ''} or a drill, and convert it blindfold.</p>`
-        : `<p class="muted">Pick a position below: ${ownGames ? 'one of your own games or ' : ''}a technique drill.</p>`;
+      if (!box.querySelector('[data-eg-tune]')) box.innerHTML = egMode() === 'blind' ? '' : `<p class="muted">Pick a position in the Endgame settings: ${ownGames ? 'one of your own games or ' : ''}a technique drill.</p>`;
       $('eg-actions').hidden = true; $('eg-move-form').hidden = true; return;
     }
     const p = g.pos;
@@ -593,10 +627,12 @@ export function initEndgames(ctx) {
         ? `<p class="small">${g.peeking ? 'Pieces shown until your next move (counts as a peek).' : `Only the last move is shown${S.oppArrow !== false ? ', the opponent\'s with an arrow' : ''}. Play on the empty board or type your moves.`}</p>`
         : '<p class="small"><b>Study the position.</b> The pieces disappear when you make your first move.</p>';
     }
+    // Position info and hints are a setting (off by default); once the game is over they're shown.
+    if (!S.eg.info && !g.done) html = '';
     const ms = g.blind ? Math.max(S.eg.speed, BLIND_MIN_MS) : S.eg.speed;
     const opp = g.opp === 'maia' ? `Maia ${g.maiaElo} (human-like defence)${g.blind ? '; Stockfish judges your moves' : ''}`
       : `${S.eg.tb && tbAvailable() ? 'tablebase (perfect) with ≤ 7 pieces, otherwise ' : ''}Stockfish, ${secs(ms)} per move`;
-    html += `<p class="muted small">Opponent: ${opp}.${g.optimal ? ` Fastest mate from here: ${g.optimal} moves.` : ''}</p>`;
+    if (S.eg.info || g.done) html += `<p class="muted small">Opponent: ${opp}.${g.optimal ? ` Fastest mate from here: ${g.optimal} moves.` : ''}</p>`;
     box.innerHTML = html;
     $('eg-actions').hidden = false;
     $('eg-giveup').hidden = g.done || g.alert;
@@ -759,11 +795,10 @@ export function initEndgames(ctx) {
     $('eg-opp').value = S.eg.opp;
     const sel = $('eg-maia-elo');
     if (!sel.options.length) {
-      sel.innerHTML = '<option value="high"></option><option value="low"></option>' + Array.from({ length: (MAIA_MAX - MAIA_MIN) / 100 + 1 }, (_, i) => MAIA_MIN + i * 100)
+      sel.innerHTML = '<option value="mine"></option>' + Array.from({ length: (MAIA_MAX - MAIA_MIN) / 100 + 1 }, (_, i) => MAIA_MIN + i * 100)
         .map((r) => `<option value="${r}">${r}</option>`).join('');
     }
-    sel.options[0].textContent = `your highest vs Maia (${maiaEloFor('high')})`;
-    sel.options[1].textContent = `your lowest vs Maia (${maiaEloFor('low')})`;
+    sel.options[0].textContent = `your rating vs Maia (${maiaEloFor('mine')})`;
     sel.value = String(S.eg.maiaElo);
     $('eg-maia-row').hidden = S.eg.opp !== 'maia';
     $('eg-maia-note').hidden = S.eg.opp !== 'maia';
@@ -773,11 +808,13 @@ export function initEndgames(ctx) {
   function bind() {
     $('eg-scan').onclick = scan;
     $('eg-list').onclick = (e) => { const b = e.target.closest('.eg-row'); if (b) { startGame(S.egScan.items[Number(b.dataset.i)]); renderList(); } };
+    // A drill starts as soon as you pick it in the Endgame settings, which then close.
     $('eg-drills').onclick = async (e) => {
       const b = e.target.closest('button[data-drill]'); if (!b) return;
       const pos = await makeDrill(b.dataset.drill).catch(() => null);
-      if (pos) startGame(pos);
+      if (pos) { ctx.closeSettings?.(); startGame(pos); }
     };
+    $('eg-info').addEventListener('click', (e) => { if (e.target.closest('[data-eg-tune]')) ctx.openSettings?.(); });
     $('eg-retry').onclick = () => g && startGame(g.pos);
     $('eg-continue').onclick = () => clearAlert();
     $('eg-takeback').onclick = () => takeBack();
@@ -789,8 +826,9 @@ export function initEndgames(ctx) {
       const v = e.target.value;
       S.eg.blind.level = v;
       if (LEVELS[v]) Object.assign(S.eg.blind, LEVELS[v]);
-      ctx.save(); renderMode();
+      ctx.save(); renderMode(); settingsChanged();
     };
+    $('eb-info').onchange = (e) => { S.eg.info = e.target.checked; ctx.save(); renderPlayInfo(); };
     $('eg-peek').onclick = () => {
       if (!g || !g.blind || g.done) return;
       g.peeking = !g.peeking;
@@ -801,15 +839,20 @@ export function initEndgames(ctx) {
     $('eg-move-form').onsubmit = (e) => { e.preventDefault(); typedMove($('eg-move').value); };
     $('eg-moves').onclick = (e) => { const m = e.target.closest('.m.click'); if (m && an?.active) an.goto(Number(m.dataset.p)); };
     $('eg-mode').onclick = (e) => { const b = e.target.closest('button[data-v]'); if (b) { S.eg.mode = b.dataset.v; ctx.save(); renderMode(); } };
-    $('eb-start').onclick = startPuzzleEnding;
+    $('eb-start').onclick = () => { ctx.closeSettings?.(); startPuzzleEnding(); };
     $('eb-arrow').onchange = (e) => { S.oppArrow = e.target.checked; ctx.save(); if (g) { syncBoard(cg.state.lastMove); renderPlayInfo(); } };
     // Changing a single filter by hand turns the difficulty into "Custom".
-    const bl = (id, fn) => { $(id).onchange = (e) => { fn(e.target); S.eg.blind.level = 'custom'; $('eb-level').value = 'custom'; ctx.save(); renderBlindMsg(); }; };
+    // Changing the advantage range by hand makes the difficulty "Custom"; kind and pieces are separate.
+    const bl = (id, fn, custom = true) => { $(id).onchange = (e) => {
+      fn(e.target);
+      if (custom) { S.eg.blind.level = 'custom'; $('eb-level').value = 'custom'; }
+      ctx.save(); renderBlindMsg(); settingsChanged();
+    }; };
     bl('eb-lo', (t) => { const v = Number(t.value); if (v >= 0) S.eg.blind.lo = v; });
     bl('eb-hi', (t) => { S.eg.blind.hi = t.value === '' ? null : Number(t.value); });
     bl('eb-mates', (t) => { S.eg.blind.mates = t.checked; });
-    bl('eb-type', (t) => { S.eg.blind.type = t.value; });
-    bl('eb-pieces', (t) => { S.eg.blind.pieces = Number(t.value); });
+    bl('eb-type', (t) => { S.eg.blind.type = t.value; }, false);
+    bl('eb-pieces', (t) => { S.eg.blind.pieces = Number(t.value); }, false);
     // Typing a move anywhere in a blindfold game goes to the move box.
     document.addEventListener('keydown', (e) => {
       if (!visible || !g || !g.blind || g.done) return;
@@ -831,8 +874,10 @@ export function initEndgames(ctx) {
     num('eg-secs', 'secs'); num('eg-inc', 'inc'); num('eg-drill-secs', 'drillSecs');
     $('eg-speed').onchange = (e) => { S.eg.speed = Number(e.target.value); ctx.save(); if (g) renderPlayInfo(); };
     $('eg-tb').onchange = (e) => { S.eg.tb = e.target.checked; ctx.save(); if (g) renderPlayInfo(); };
-    $('eg-opp').onchange = (e) => { S.eg.opp = e.target.value; ctx.save(); renderOptions(); if (!g) renderOppName(); };
-    $('eg-maia-elo').onchange = (e) => { const v = e.target.value; S.eg.maiaElo = v === 'high' || v === 'low' ? v : Number(v); ctx.save(); if (!g) renderOppName(); };
+    // Before your first move the opponent can still be changed for the position on the board.
+    const oppChanged = () => { if (untouched()) { g.opp = S.eg.opp; g.maiaElo = maiaEloNow(); renderPlayInfo(); } renderOppName(); };
+    $('eg-opp').onchange = (e) => { S.eg.opp = e.target.value; ctx.save(); renderOptions(); oppChanged(); };
+    $('eg-maia-elo').onchange = (e) => { const v = e.target.value; S.eg.maiaElo = v === 'mine' ? v : Number(v); ctx.save(); oppChanged(); };
   }
   bind();
 
@@ -841,7 +886,10 @@ export function initEndgames(ctx) {
       visible = true; ensureBoard(); renderOptions(); renderMode(); renderList(); renderPlayInfo(); renderOppName();
       if (g && !g.done && g.pausedAt != null) { g.pausedAt = null; if (!g.thinking) startClock(); }
       cg.redrawAll();
+      // like Tactics: a position is ready when you open the section
+      if (!g && egMode() === 'blind' && !autoStart) autoStart = startPuzzleEnding({ quiet: true }).finally(() => { autoStart = null; });
     },
+    renderSettings() { renderOptions(); renderMode(); renderList(); },
     hide() {
       visible = false;
       if (g && !g.done && g.turnStart != null) { stopClock(); g.pausedAt = Date.now(); }

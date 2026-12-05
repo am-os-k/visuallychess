@@ -15,6 +15,14 @@ import { Chessground } from 'chessground';
 
 export const inputPrefs = { drag: true, click: true };
 const boards = new Set();
+// Arrows and circles drawn with the right mouse button go away with the next left click anywhere on
+// the page (on the board, a button, the move box …), not only with a click on that board.
+if (typeof document !== 'undefined') {
+  document.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 || e.ctrlKey) return;      // Ctrl-click on a Mac is a right click
+    for (const b of boards) b.clearDrawn();
+  }, true);
+}
 /** Settings → Board & input: { drag, click } for every board, made or still to come. */
 export function setInputPrefs(p) {
   Object.assign(inputPrefs, p);
@@ -55,6 +63,11 @@ export function makeBoard(el, config) {
   cg.set = (c) => {
     if (parked && c.fen) parked.user = [];   // a new position clears hand-drawn arrows, as chessground does
     set(noDots(c));
+  };
+  cg.clearDrawn = () => {
+    if (!shown()) { park(); parked.user = []; return; }   // a hidden board: no redraw (NaN arrows)
+    if (parked) parked.user = [];
+    if (dr().shapes.length || dr().current) { dr().current = undefined; cg.setShapes([]); }
   };
   let review = false;
   cg.applyInputPrefs = () => {

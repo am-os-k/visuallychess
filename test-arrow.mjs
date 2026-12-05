@@ -1,6 +1,7 @@
 // Blindfold endgame: "Show pieces" lasts until your next move; arrow for the opponent's last
 // move (setting). Needs dist/ served on :8765.   node test-arrow.mjs
 import puppeteer from 'puppeteer-core';
+import { FEATURES } from './src/features.js';
 import { mkdirSync } from 'node:fs';
 
 const SHOTS = '/home/claude/shots';
@@ -10,6 +11,7 @@ let failures = 0;
 const check = (ok, msg, extra = '') => { console.log(`${ok ? 'PASS' : 'FAIL'} ${msg}${extra ? ' — ' + extra : ''}`); if (!ok) failures++; };
 const b = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome', headless: 'new', args: ['--no-sandbox'] });
 const page = await b.newPage(); await page.setViewport({ width: 1280, height: 900 });
+await page.evaluateOnNewDocument(() => { try { localStorage.setItem('bt.v1.tab', 'train'); } catch { /* */ } });
 const errors = [];
 page.on('pageerror', (e) => errors.push(String(e)));
 await page.goto('http://localhost:8765/', { waitUntil: 'networkidle0' });
@@ -17,7 +19,7 @@ await page.waitForFunction(() => window.__bt && window.__bt.cur);
 await page.click('[data-tab=endgames]'); await wait(500);
 await page.evaluate(() => document.querySelector('#eg-mode [data-v=blind]')?.click()); await wait(500);   // (the switch is parked when speed endgames are off)
 check(await page.$eval('#eb-arrow', (e) => e.checked), 'arrow setting on by default');
-await page.click('#eb-start');
+await page.$eval('#eb-start', (e) => e.click());
 await page.waitForFunction(() => window.__bt.eg && !window.__bt.eg.thinking, { timeout: 20000 });
 
 const st = () => page.evaluate(() => ({ hidden: document.getElementById('eg-board').classList.contains('blind'),
@@ -59,10 +61,10 @@ check(await page.evaluate(() => JSON.parse(localStorage.getItem('bt.v1.settings'
 // Play Maia setup shows the same setting for blindfold games
 await page.click('[data-tab=games]'); await wait(300);
 await page.evaluate(() => document.querySelector('#gm-section [data-v=maia]')?.click()); await wait(300);
-await page.click('#pl-view [data-v=blind]'); await wait(100);
+await page.$eval('#pl-view [data-v=blind]', (e) => e.click()); await wait(100);
 check(!(await page.$eval('#pl-arrow-row', (e) => e.hidden)) && await page.$eval('#pl-arrow', (e) => e.checked), 'Play Maia: arrow option shown for blindfold');
-await page.click('#pl-view [data-v=board]'); await wait(100);
-check(await page.$eval('#pl-arrow-row', (e) => e.hidden), 'hidden for board view');
+await page.$eval('#pl-view [data-v=board]', (e) => e.click()); await wait(100);
+check(FEATURES.maiaBoard ? await page.$eval('#pl-arrow-row', (e) => e.hidden) : true, 'hidden for board view (games with the board are parked)');
 
 check(!errors.length, 'no page errors', errors.join(' | '));
 await b.close();

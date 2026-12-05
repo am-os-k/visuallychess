@@ -2,6 +2,7 @@
 // "bin played through" popups with rounds, Stats sections, Maia time controls and clocks.
 // Needs dist/ on :8765.   node test-bins.mjs
 import puppeteer from 'puppeteer-core';
+import { FEATURES } from './src/features.js';
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 let failures = 0;
 const check = (ok, msg, extra = '') => { console.log(`${ok ? 'PASS' : 'FAIL'} ${msg}${extra ? ' — ' + extra : ''}`); if (!ok) failures++; };
@@ -15,6 +16,8 @@ await page.goto('http://localhost:8765/', { waitUntil: 'networkidle0' }); await 
 const st = () => page.evaluate(() => ({ ply: window.__bt.cur.p.ply, track: window.__bt.cur.track, N: window.__bt.cur.N, h: window.__bt.cur.h,
   label: document.getElementById('op-plies-val').textContent, count: document.getElementById('op-count').textContent }));
 const setStop = (i) => page.$eval('#op-plies', (e, v) => { e.value = String(v); e.dispatchEvent(new Event('input')); e.dispatchEvent(new Event('change')); }, i);
+// settings sit behind each section's icon since December 2026: click them as DOM elements
+const tap = (sel) => page.$eval(sel, (e) => e.click());
 const giveUp = async () => { await page.click('#btn-solution'); await wait(120); await page.click('#btn-next'); await wait(200); };
 
 // --- Opening: default 12 plies; slider stops Warm-up, 9 … 20
@@ -29,7 +32,7 @@ const wl = new Set();
 for (let i = 0; i < 8; i++) { await giveUp(); const x = await st(); wl.add(x.ply); if (x.track !== 'o:board:w') check(false, 'warm-up track', x.track); }
 check([...wl].every((n) => n >= 5 && n <= 8) && wl.size >= 2, 'warm-up picks different lengths', [...wl].join(','));
 check(await page.evaluate(() => window.__bt.progress.attempts.slice(-8).every((a) => a.h === 'o:board:w')), 'warm-up results go to the warm-up rating');
-check(await page.$eval('#r-plies', (e) => e.textContent) === 'Opening · starting position · warm-up (5–8 plies)', 'rating label for the warm-up');
+check(await page.$eval('#r-plies', (e) => e.textContent) === 'warm-up (5–8 plies) · starting position', 'rating label for the warm-up');
 await page.evaluate(() => {
   const short = window.__bt.pool().filter((p) => p.ply <= 6).map((p) => p.id);
   const prog = JSON.parse(localStorage.getItem('bt.v1.progress'));
@@ -45,7 +48,7 @@ check(repeats === 0 && shortOnes === 0, 'warm-up: a length that is played throug
 check(await page.$eval('#round-pop', (e) => e.hidden), 'no popup while 7–8 plies are left');
 
 // --- Combine White and Black: 9–10 … 19–20, each puzzle rated on its own length
-await page.click('#op-pairs'); await wait(400);
+await tap('#op-pairs'); await wait(400);
 check(await page.$eval('#op-plies', (e) => e.max) === '6', 'pairs: 7 stops');
 await setStop(2); await wait(400);   // 11–12
 s = await st();
@@ -53,11 +56,11 @@ check(/^11–12 plies/.test(s.label), 'pairs label', s.label);
 const pl = new Set();
 for (let i = 0; i < 10; i++) { const x = await st(); pl.add(x.ply); check(x.track === `o:board:${x.ply}` && (x.ply === 11 || x.ply === 12), `pair puzzle ${i}: own-length rating`, JSON.stringify(x)); await giveUp(); }
 check(pl.size === 2, 'pairs alternate between both lengths', [...pl].join(','));
-await page.click('#op-pairs'); await wait(300);
+await tap('#op-pairs'); await wait(300);
 check(await page.evaluate(() => JSON.parse(localStorage.getItem('bt.v1.settings')).opBin) === 11, 'back to single lengths: stays at 11');
 
 // --- Custom range
-await page.click('#op-range'); await wait(300);
+await tap('#op-range'); await wait(300);
 check(await page.$eval('#op-bin-pick', (e) => e.hidden) && !(await page.$eval('#op-range-pick', (e) => e.hidden)), 'range: slider replaced by from–to');
 const dual = (pre, lo, hi) => page.evaluate((pre, lo, hi) => { for (const [k, v] of [['lo', lo], ['hi', hi]]) { const e = document.getElementById(`${pre}-${k}`); e.value = String(v); e.dispatchEvent(new Event('input')); e.dispatchEvent(new Event('change')); } }, pre, lo, hi);
 await dual('op', 11, 9); await wait(400);   // the dots may cross: still 9–11
@@ -66,18 +69,18 @@ const rl = new Set();
 for (let i = 0; i < 10; i++) { const x = await st(); rl.add(x.ply); check(x.ply >= 9 && x.ply <= 11 && x.track === `o:board:${x.ply}`, `range puzzle ${i}`, JSON.stringify(x)); await giveUp(); }
 check(rl.size >= 2, 'range uses several lengths', [...rl].join(','));
 check(/from 9 to 11 plies/.test((await st()).count), 'range count text');
-await page.click('#op-range'); await wait(300);
+await tap('#op-range'); await wait(300);
 
 // --- Tactics range
-await page.click('[data-tab=settings]'); await wait(300);
-await page.click('#set-trange'); await wait(200);
+await page.click('[data-tab=train]'); await wait(300);
+await tap('#set-trange'); await wait(200);
 await dual('t', 5, 3); await wait(300);
 check(await page.$eval('#t-range-val', (e) => e.textContent) === '3–5', 'tactics range slider: 3–5');
 await page.click('[data-tab=train]'); await wait(500);
 const tn = new Set();
 for (let i = 0; i < 12; i++) { const x = await st(); tn.add(x.N); check(x.N >= 3 && x.N <= 5 && x.track === x.N && x.h === x.N, `tactics range puzzle ${i}`, JSON.stringify(x)); await giveUp(); }
 check(tn.size >= 2, 'tactics range uses several numbers of hidden plies', [...tn].join(','));
-await page.click('[data-tab=settings]'); await wait(200); await page.click('#set-trange'); await wait(200);
+await tap('#set-trange'); await wait(200);
 
 // --- Rounds: warm-up bin played through (all but two marked as played), then a second round
 await page.click('[data-tab=opening]'); await wait(300);
@@ -139,7 +142,19 @@ const hue = (c) => Number((/hsl\((\d+)/.exec(c) || /rgb/.exec(c)) ? c : 0);
 check(ob.legend.length >= 3 && ob.legend.every(([, c]) => /rgb|hsl/.test(c)), 'legend colours', JSON.stringify(ob.legend.slice(0, 4)));
 await page.screenshot({ path: '/home/claude/shots/stats.png', fullPage: true });
 
-// --- Maia: time-control tiles, clocks, rating per time control, flag
+// --- Maia: time-control tiles, clocks, rating per time control, flag (parked since December 2026:
+// then only the single untimed blindfold rating in Stats)
+if (!FEATURES.maiaClock) {
+  await page.click('[data-tab=games]'); await wait(300);
+  check(!(await page.$eval('#pl-tc', (e) => !!e.offsetHeight)), 'no time-control tiles');
+  await page.click('[data-tab=stats]'); await wait(400);
+  const m = await page.evaluate(() => ({ head: document.getElementById('rt-m-h').textContent, rows: [...document.querySelectorAll('#rt-m tr')].map((r) => r.cells[0].textContent), sw: document.getElementById('st-pl-view').offsetHeight }));
+  check(m.head === 'Games' && m.rows.length === 1 && m.rows[0] === 'Blindfold, untimed' && !m.sw, 'Stats: one Maia rating, no view switch', JSON.stringify(m));
+  check(errors.length === 0, 'no page errors', errors.join(' | '));
+  await b.close();
+  console.log(failures ? `${failures} failure(s)` : 'all bin / round / stats tests passed');
+  process.exit(failures ? 1 : 0);
+}
 await page.click('[data-tab=games]'); await wait(300);
 const tiles = await page.$$eval('#pl-tc button', (bs) => bs.map((x) => x.textContent));
 check(tiles.length === 12 && tiles[0] === '1+0Bullet' && tiles[11] === 'Untimed', 'twelve tiles, untimed last', tiles.join(' '));

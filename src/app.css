@@ -364,3 +364,61 @@ cg-board square.vc-from{background-color:rgba(20,85,30,.5)}
 .mg-note{margin:-2px 0 10px}
 /* Endgame Defence box: room for the opponent and Maia's rating to be read in full */
 #eg-opp,#eg-maia-elo{max-width:none}
+
+/* December 2026 clean-up: home and about pages, pages without a board, settings per section */
+.brand{background:none;border:0;padding:0;cursor:pointer;font:inherit;font-size:20px;color:var(--strong);font-weight:600}
+.layout.noboard{grid-template-columns:minmax(0,760px)}
+.layout.noboard .board-col{display:none}
+@media (max-width:899px){.layout.tuning .board-col{display:none}}
+.pane-head{align-items:center;min-height:52px;gap:10px}
+.pane-head .ph-text{font-size:14px;line-height:1.35}
+.ph-end{display:flex;align-items:center;gap:10px}
+.tune{flex:none;display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;border:1px solid transparent;border-radius:6px;background:none;color:var(--muted);cursor:pointer}
+.tune:hover{background:var(--box2);color:var(--strong)}
+.tune[aria-expanded=true]{background:var(--accent);border-color:var(--accent);color:#fff}
+.sect-set h3{font-size:14px;margin:18px 0 4px;color:var(--strong);font-weight:600}
+.sect-set h2 + h3{margin-top:8px}
+.sect-set .row:last-of-type{border-bottom:0}
+.sect-set .ss-done{margin:14px 0 0}
+.sect-set .drills{margin:6px 0 4px}
+.sect-set #pl-hist{margin-top:6px}
+.op-len-row{gap:6px}
+.op-pick{margin:4px 0 6px;padding-bottom:4px;border-bottom:1px solid var(--line)}
+.op-pick h3{margin-top:12px}
+.status:empty{display:none}
+.box > .moves:last-child{margin-bottom:0}
+.settings-lead{margin:0 4px}
+.inline-ico{vertical-align:-3px}
+/* home */
+.home-hero{padding:6px 4px 2px}
+.home-hero h1{font-size:26px;margin:0 0 6px;color:var(--strong);font-weight:600}
+.home-hero p{margin:0;font-size:16px;line-height:1.5}
+.home-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media (max-width:600px){.home-grid{grid-template-columns:minmax(0,1fr)}}
+.home-card{display:flex;flex-direction:column;gap:4px}
+.home-card p{margin:0 0 6px;flex:1;font-size:14px;line-height:1.5}
+button.link.go{font-size:15px;font-weight:600;padding:4px 0;align-self:flex-start;min-height:32px}
+.home-more{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:4px 12px}
+/* about */
+.about h1{font-size:22px;margin:0 0 10px;color:var(--strong);font-weight:600}
+.about p{margin:0 0 12px;line-height:1.6}
+/* phones: the home icon replaces the name; the tabs share the width */
+@media (max-width:480px){
+  .brand{display:none}
+  .top{padding:4px 6px}
+  .tabs{flex:1;justify-content:space-between}
+  .tabs button{padding:8px 4px;font-size:13px}
+  .tabs button.icon{min-width:32px;padding:0 4px}
+}
+.pane,.play-only{display:flex;flex-direction:column;gap:12px}
+.home-hero + .home-grid{margin-top:4px}
+.row.check input,.check input[type=checkbox],.check input[type=radio]{flex:none}
+.ph-end{flex:none}
+.op-len-row .op-len{flex:none;width:100%}
+.op-len-row{align-items:stretch}
+/* phones: the move box and buttons of endgames and games sit right under the section's top line */
+.play-only > .under-slot:empty{display:none}
+.play-only > .under-slot{margin-top:0!important}
+.eg-box:not(:has(> :not([hidden]):not(:empty))),#pl-box:not(:has(> :not([hidden]):not(:empty))){display:none}
+/* before a game starts there is no move box: no room kept for messages */
+.play-ctrls:has(.move-form[hidden]) .feedback:empty,.play-ctrls:has(.move-form[hidden]) .eg-note:empty{min-height:0;margin:0}

@@ -15,7 +15,9 @@ stored progress or settings for them is deleted. To bring one back: set it to `t
 | --- | --- | --- |
 | `miniatures` | Games → Miniatures: Browse a famous short game, then play it from Memory; Memorised list (`src/games.js`, `public/games.json`) | Comes back once there is a curated set of really good miniatures |
 | `speedEndgames` | Endgame → Speed: converting on a clock, and "From your bullet games" | Off-focus: the Endgame tab is blindfold only (puzzle endings and drills, vs Stockfish or Maia) |
-| `gameImport` | Loading a player's Lichess / Chess.com games: Settings → Openings → My games, and the bullet-game scan | Could come back together with "Log in with Lichess" |
+| `gameImport` | Loading a player's Lichess / Chess.com games: Opening settings → My games, and the bullet-game scan | Could come back together with "Log in with Lichess" |
+| `maiaClock` | Games vs Maia on a clock: Lichess time controls 1+0 … 30+20, one rating each, Maia taking a human-like time (`src/timecontrol.js`) | December 2026: didn't work well enough and cluttered the page; games are untimed |
+| `maiaBoard` | Games vs Maia with the board visible (its own rating) | December 2026: not what the app is for; games are blindfold |
 
 How it works: elements in `index.html` marked `data-feature="name"` (several names = all must be on) get the
 class `parked` (hidden) at startup; `src/endgame.js` treats every game as blindfold when `speedEndgames` is
@@ -25,6 +27,23 @@ drops the hosts of parked features from the Content-Security-Policy (lichess.org
 for game imports). `node test-lean.mjs` checks the parked state; the other tests skip parked parts, except `test-mini.mjs` and
 `test4.mjs` (bullet-game scan), which need their switches on.
 
+## Pages and settings (December 2026)
+
+- **Home** (house icon) is the first page on a first visit: a line about the app, one box per section, and a link
+  to **About**, which isn't in the menu. After that the app opens on the page used last (`bt.v1.tab` in
+  localStorage).
+- Home, About, Stats and Settings have no board (`.layout.noboard`).
+- Each training section has its own settings behind the sliders icon at the top of its panel (`setTune` in
+  main.js): Tactics (hidden plies, middlegame share, difficulty, blunderer rating, side, themes, game info),
+  Opening (board view, game length, unusual openings, difficulty, side, the opening filter, game info), Endgame
+  (winning endings with Easy +8 or mate / Medium +4 to +8 / Hard +2 to +4, drills that start at once, opponent,
+  arrow, position info) and Games (colour, rated/casual, Maia's rating, arrow, recent games). Open, they replace
+  the move list and buttons; on phones the board too. Settings is for general things: board and input,
+  Stockfish lines, backup, privacy.
+- While solving there are no instructions (the move box names the side to play) and no game info unless it is
+  switched on; after a puzzle its info is always shown.
+- Arrows drawn with the right mouse button go away with the next left click anywhere (`src/board.js`).
+
 ## Build
 
     npm install
@@ -32,7 +51,7 @@ for game imports). `node test-lean.mjs` checks the parked state; the other tests
 
 Tests: `node test-merge.mjs` (progress model, plain Node). Browser tests (headless Chrome, test-only):
 `node test.mjs`, `test2.mjs`, `test10.mjs`, `test12.mjs` (privacy), `test-backup.mjs` (backup files),
-`test-lean.mjs` (parked features), `test-hidden.mjs` (arrows on boards of hidden tabs, see `src/board.js`), `test-peek.mjs` (rated/casual Maia games and peeking), `test-mouse.mjs` (drag and click moves without feedback, see `src/blindinput.js`), `test-book.mjs` (Settings → Openings → Skip unusual openings: Off / 0.5 / 1 / 2 %), `test-bins.mjs` (opening warm-up / pairs / ranges, tactics range, "bin played through" rounds, Stats sections, Maia time controls and clocks); plain Node: `test-rounds.mjs` (rounds, warm-up tracks, ratings per time control, Maia's thinking time)
+`test-lean.mjs` (parked features), `test-clean.mjs` (home/about, last page, per-section settings, info, arrows), `test-hidden.mjs` (arrows on boards of hidden tabs, see `src/board.js`), `test-peek.mjs` (rated/casual Maia games and peeking), `test-mouse.mjs` (drag and click moves without feedback, see `src/blindinput.js`), `test-book.mjs` (Opening settings → Skip unusual openings: Off / 0.5 / 1 / 2 %), `test-bins.mjs` (opening warm-up / pairs / ranges, tactics range, "bin played through" rounds, Stats sections, Maia time controls and clocks while `maiaClock` is on); plain Node: `test-rounds.mjs` (rounds, warm-up tracks, ratings per time control, Maia's thinking time)
 with `cd dist && python3 -m http.server 8765` running. The tests of the parked game import (`test3.mjs`, `test4.mjs`)
 need a Lichess account with games: `LICHESS_USER=<username> node test3.mjs` (no username is stored in the code).
 
@@ -83,7 +102,7 @@ move buttons and the switch in one row. All boards share one Stockfish worker; o
 searched (1.2 s each, results cached).
 
 In the stacked layout (narrower than 900 px), the endgame trainer's and Maia's move box, result and buttons are
-moved under the board too (`placePlayControls` in main.js).
+moved right under the section's top line, above the move list (`placePlayControls` in main.js).
 
 ## Preview on claude.ai
 

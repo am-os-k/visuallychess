@@ -12,9 +12,14 @@ export const FEATURES = {
   // Endgame → Speed: converting on a clock (premoves, your game's time) and
   // "From your bullet games". The Endgame tab is then blindfold only.
   speedEndgames: false,
-  // Loading someone's Lichess / Chess.com games: Settings → Openings → My games (puzzles from the
+  // Loading someone's Lichess / Chess.com games: Opening settings → My games (puzzles from the
   // openings you play) and the bullet-game scan. Could come back with "Log in with Lichess".
   gameImport: false,
+  // Games → Play Maia on a clock: Lichess-style time controls (1+0 … 30+20), each with its own rating,
+  // and Maia taking a human-like time per move (src/timecontrol.js). Parked December 2026: untimed only.
+  maiaClock: false,
+  // Games → Play Maia with the board visible (its own rating). Parked December 2026: blindfold only.
+  maiaBoard: false,
 };
 
 /** Is every feature named in a data-feature value ("a b") switched on? */

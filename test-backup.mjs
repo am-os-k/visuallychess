@@ -15,6 +15,7 @@ const errors = [];
 async function device(name) {
   const ctx = await b.createBrowserContext();
   const page = await ctx.newPage();
+  await page.evaluateOnNewDocument(() => { try { localStorage.setItem('bt.v1.tab', 'train'); } catch { /* */ } });
   page.on('pageerror', (e) => errors.push(`${name}: ${e}`));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(`${name}: ${m.text()}`); });
   const dir = `${DL}/${name}`; rmSync(dir, { recursive: true, force: true }); mkdirSync(dir, { recursive: true });
@@ -150,6 +151,7 @@ check(pE.attempts.length === 35 && pE.attempts.every((a) => a.prd === 80 && a.u.
 
 // 10) Two tabs of the same browser don't overwrite each other's results.
 const tab2 = await B.ctx.newPage(); await tab2.setViewport({ width: 1200, height: 900 });
+await tab2.evaluateOnNewDocument(() => { try { localStorage.setItem('bt.v1.tab', 'train'); } catch { /* */ } });
 await tab2.goto(URL, { waitUntil: 'networkidle0' }); await tab2.waitForFunction(() => window.__bt && window.__bt.cur);
 console.log('  tab2 loaded');
 await B.page.bringToFront(); console.log('  B front'); await B.page.click('[data-tab=train]'); console.log('  B train'); await solve(B.page); console.log('  B solved'); await wait(300);

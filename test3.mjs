@@ -3,6 +3,7 @@ import { relayRemote, lichessUser } from './testlib.mjs';
 const b = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome', headless: 'new',
   args: ['--no-sandbox'] });
 const page = await b.newPage();
+await page.evaluateOnNewDocument(() => { try { localStorage.setItem('bt.v1.tab', 'train'); } catch { /* */ } });
 await page.setUserAgent('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36');
 await relayRemote(page);
 page.on('requestfailed', (r) => console.log('REQUEST FAILED', r.url().slice(0, 90), r.failure()?.errorText));

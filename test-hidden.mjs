@@ -4,6 +4,7 @@ import puppeteer from 'puppeteer-core';
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const b = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome', headless: 'new', args: ['--no-sandbox'] });
 const page = await b.newPage();
+await page.evaluateOnNewDocument(() => { try { localStorage.setItem('bt.v1.tab', 'train'); } catch { /* */ } });
 await page.setViewport({ width: 1280, height: 900 });
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
@@ -15,7 +16,7 @@ const lines = (id) => page.$$eval(`#${id} svg.cg-shapes line`, (ls) => ls.map((l
 await page.goto('http://localhost:8765/', { waitUntil: 'networkidle0' });
 await page.waitForFunction(() => window.__bt && window.__bt.cur);
 await page.click('[data-tab=endgames]'); await wait(300);
-await page.click('#eb-start'); await wait(400);
+await page.$eval('#eb-start', (e) => e.click()); await wait(400);
 // two moves each, so the opponent's last move is shown as an arrow on the blind board
 for (let i = 0; i < 2; i++) {
   // a move that doesn't end the game (the arrow is the opponent's reply; a random endgame can end in a draw)

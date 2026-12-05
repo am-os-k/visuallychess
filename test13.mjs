@@ -3,6 +3,7 @@ import puppeteer from 'puppeteer-core';
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const b = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome', headless: 'new', args: ['--no-sandbox'] });
 const page = await b.newPage();
+await page.evaluateOnNewDocument(() => { try { localStorage.setItem('bt.v1.tab', 'train'); } catch { /* */ } });
 await page.setViewport({ width: 1280, height: 860 });
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
@@ -18,7 +19,8 @@ console.log('clock settings hidden:', await page.$$eval('.eg-speed-only', (els) 
 // 1. Lichess puzzle ending: rook endings, up to 7 pieces
 await page.select('#eb-type', 'rookEndgame'); await page.select('#eb-pieces', '7'); await wait(200);
 console.log('filtered:', await page.$eval('#eb-msg', (e) => e.textContent));
-await page.click('#eb-start'); await wait(500);
+await page.$eval('#eb-info', (e) => { if (!e.checked) e.click(); });   // position info is off by default since December 2026
+await page.$eval('#eb-start', (e) => e.click()); await wait(500);
 console.log('study phase — info:', await page.$eval('#eg-info .status', (e) => e.textContent), '| pieces visible:', await visiblePieces(),
   '| last move squares:', await page.$$eval('#eg-board square.last-move', (s) => s.length));
 await page.screenshot({ path: '/home/claude/shots/eb-study.png' });
@@ -42,7 +44,7 @@ await page.click('#eg-peek'); await wait(150);
 console.log('unpeek: blind class', await page.$eval('#eg-board', (e) => e.classList.contains('blind')), '| peeks', await page.evaluate(() => window.__bt.eg.peeks));
 
 // 2. Queen vs rook drill, blindfold: hang the queen → "lost" alert
-await page.click('#eg-drills [data-drill=KQKR]');
+await page.$eval('#eg-drills [data-drill=KQKR]', (e) => e.click());
 await page.waitForFunction(() => window.__bt.eg?.pos.drill === 'KQKR' && !window.__bt.eg.done, { timeout: 30000 });
 const hang = await page.evaluate(() => {
   const ch = window.__bt.eg.ch;

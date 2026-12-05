@@ -5,6 +5,7 @@ import { FEATURES } from './src/features.js';
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const b = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome', headless: 'new', args: ['--no-sandbox'] });
 const page = await b.newPage();
+await page.evaluateOnNewDocument(() => { try { localStorage.setItem('bt.v1.tab', 'train'); } catch { /* */ } });
 const hosts = new Set(); const csp = [];
 page.on('request', (r) => hosts.add(new URL(r.url()).host));
 page.on('console', (m) => { if (/Content Security Policy/.test(m.text())) csp.push(m.text()); });

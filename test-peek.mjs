@@ -12,10 +12,12 @@ await page.goto('http://localhost:8765/', { waitUntil: 'networkidle0' });
 await page.waitForFunction(() => window.__bt && window.__bt.cur);
 await page.click('[data-tab=games]'); await wait(300);
 await page.evaluate(() => document.querySelector('#gm-section [data-v=maia]')?.click()); await wait(300);
-await page.click('#pl-color [data-v=white]'); await page.click('#pl-view [data-v=blind]');
+// the game settings sit behind the icon (December 2026): click them as DOM elements
+const tap = (sel) => page.$eval(sel, (e) => e.click());
+await tap('#pl-color [data-v=white]'); await tap('#pl-view [data-v=blind]');
 const rating = () => page.evaluate(() => window.__bt.progress.maia?.blind?.r ?? 1500);
 async function game(mode) {
-  await page.click(`#pl-mode [data-v=${mode}]`);
+  await tap(`#pl-mode [data-v=${mode}]`);
   await page.click('#pl-new');
   await page.waitForFunction(() => window.__bt.pl && !window.__bt.pl.done, { timeout: 120000 });
   for (let i = 0; i < 2; i++) {
@@ -32,7 +34,7 @@ async function game(mode) {
     last: await page.evaluate(() => window.__bt.progress.maia.games.at(-1)) };
 }
 const c = await game('casual');
-check(c.info.startsWith('Casual · Blindfold'), 'casual shown while playing', c.info);
+check(/^Casual · as White/.test(await page.$eval('#pl-track', (e) => e.textContent)) && !/won't count/.test(c.info), 'casual shown in the top line; no warning when peeking', c.info);
 check(c.after === c.before && !c.last.rated && c.last.casual, 'casual loss: rating unchanged', c.result);
 check(/Casual game: rating unchanged/.test(c.result), 'casual result text');
 const r = await game('rated');

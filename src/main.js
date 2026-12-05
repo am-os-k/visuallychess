@@ -40,7 +40,10 @@ const DEFAULTS = { plies: 6, diff: '0', rmin: 1000, rmax: 2000, bmin: 1500, bmax
   dragMoves: true,    // moves by dragging on the board (Settings → Board & input; typing always works)
   clickMoves: true,   // moves by clicking two squares
   mgShare: 60,        // Tactics: % of puzzles from the middlegame side (every puzzle not tagged endgame,
-                      // opening-phase ones included); the rest endgames (Settings → Training)
+                      // opening-phase ones included); the rest endgames (Tactics settings)
+  tInfo: false,       // Tactics settings: game info (time control, players, opening) while solving
+  oInfo: false,       // Opening settings: the same for opening puzzles
+  opDiff: '0',        // Opening settings: difficulty, separate from Tactics since December 2026
   bookMin: 100 };     // Opening training: leave out games whose rarest move in the first 6 plies was
                       // chosen in fewer than this share of Lichess games from that position
                       // (hundredths of a percent: 0 = off, 50, 100 = 1 %, 200; pipeline `book`)
@@ -53,6 +56,15 @@ let settings = { ...DEFAULTS, ...load(KEY_S, {}) };
 // Before December 2026 the Opening length was one number, opPlies (4–20).
 if (settings.opPlies !== undefined) { const n = Number(settings.opPlies) || 12; settings.opBin = n <= 8 ? 'w' : n; delete settings.opPlies; }
 for (const k of ['opRange', 'tRange']) settings[k] = { ...DEFAULTS[k], ...(settings[k] || {}) };
+// December 2026: each section has its own settings. Opening training gets its own difficulty (taken
+// over from the shared one once) and no side filter (the game length already decides who is to move:
+// an even number of plies is White, an odd one Black); "only games between players within 120 rating
+// points" is gone; the opening filter (families, moves, saved lines) applies to opening training only.
+if (!settings.opSplit) {
+  if (settings.diff !== 'custom') settings.opDiff = settings.diff;
+  settings.opSplit = 1;
+}
+settings.close = false;
 if (typeof settings.opening === 'string') {   // v0.2 stored a family name here
   if (settings.opening) settings.openFilter = { kind: 'family', name: settings.opening };
   delete settings.opening;
@@ -82,7 +94,7 @@ let seen = new Set(progress.attempts.map((a) => a.id));
 
 // Training modes share the puzzle panel: 'tactics' (N hidden plies) and 'opening'
 // (the whole game from move 1, with a board view of your choice). Each has its own rating track.
-let trainMode = 'tactics', currentTab = 'train';
+let trainMode = 'tactics', currentTab = null;
 const curByMode = { tactics: null, opening: null };
 const OP_VIEWS = { board: 'starting position', empty: 'empty board', none: 'no board' };
 const OP_MAX = 20, OP_MIN = 5;   // opening puzzles: 5 to 20 plies from move 1
@@ -178,25 +190,31 @@ let cur = null;   // current puzzle state
 // analysis): p.oc = 1 opening-only puzzle, 2 tactics puzzle that is also in the opening set
 // (pipeline `openings` + `pack`). Older puzzle files without p.oc: the tactics window must reach move 1.
 const wholeGameClean = (p) => p.ply <= OP_MAX && (p.oc !== undefined ? p.oc > 0 : (p.hlen === 0 || p.hlen >= p.ply));
-// "Skip unusual openings" (Settings → Openings): p.bm = share of the game's rarest move among its
+// "Skip unusual openings" (Opening settings): p.bm = share of the game's rarest move among its
 // first 6 plies, in hundredths of a percent (Lichess explorer, 1600–2500, blitz to classical).
 // Puzzles without it (older puzzle files) always count.
 const BOOK_STEPS = [[0, 'Off'], [50, '0.5%'], [100, '1%'], [200, '2%']];
 const bookOk = (p) => !settings.bookMin || p.bm == null || p.bm >= settings.bookMin;
-function pool(h = tacticsNs()[0], useRange = settings.diff === 'custom', ignoreOpening = false, lens = opLengths()) {
-  const sel = new Set(settings.themes);
-  const opening = trainMode === 'opening';
+// Each mode has its own filters (its own settings panel): Tactics by hidden plies, middlegame share,
+// difficulty, blunderer rating, side and themes; Opening by game length (which also decides the side),
+// unusual openings, the opening filter and difficulty.
+const diffOf = (mode = trainMode) => (mode === 'opening' ? settings.opDiff : settings.diff);
+function pool(h = tacticsNs()[0], useRange = null, ignoreOpening = false, lens = opLengths(), mode = trainMode) {
+  const opening = mode === 'opening';
+  if (useRange == null) useRange = !opening && settings.diff === 'custom';
+  const sel = new Set(opening ? [] : settings.themes);
+  const side = opening ? 'any' : settings.side;
   const L = lens && new Set(lens);
   return PUZZLES.filter((p) => (opening ? wholeGameClean(p) && bookOk(p) && p.ply >= OP_MIN && (!L || L.has(p.ply)) : p.hlen >= h)
-    && p.blundererRating >= settings.bmin && p.blundererRating <= settings.bmax
-    && (!settings.close || Math.abs(p.blundererRating - p.solverRating) <= 120)
-    && (settings.side === 'any' || p.color === settings.side)
-    && (ignoreOpening || openingMatches(p, settings.openFilter, settings.rep))
+    && (opening || (p.blundererRating >= settings.bmin && p.blundererRating <= settings.bmax))
+    && (side === 'any' || p.color === side)
+    && (ignoreOpening || !opening || openingMatches(p, settings.openFilter, settings.rep))
     && (!sel.size || p.themes.some((t) => sel.has(t)))
     && (!useRange || (p.rating >= settings.rmin && p.rating <= settings.rmax)));
 }
-// everything except the opening filter: what the opening counts are based on
-const basePool = () => pool(tacticsNs()[0], settings.diff === 'custom', true);
+// Opening puzzles of any length with everything but the opening filter: what the counts in the
+// opening picker (Opening settings) are based on
+const basePool = () => pool(undefined, false, true, null, 'opening');
 const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
 
 // Tactics with a range: a random number of hidden plies from the range first, then a puzzle.
@@ -222,7 +240,7 @@ function choosePuzzle() {
   const fresh = P.filter(isFresh);
   if (trainMode === 'opening') { if (fresh.length) P = fresh; }
   else {
-    // Tactics: middlegame or endgame first (Settings → Training → Middlegame share), then a fresh
+    // Tactics: middlegame or endgame first (Tactics settings → Middlegame share), then a fresh
     // puzzle of that side; when that side has none left in the round, the other side fills in.
     const mg = Math.random() * 100 < settings.mgShare;
     const side = (arr, m) => arr.filter((p) => p.eg !== m);
@@ -231,8 +249,8 @@ function choosePuzzle() {
   // Opening with several lengths (warm-up, pairs, range): a random length first, so short and long
   // games alternate however many puzzles each length has
   if (trainMode === 'opening') { const L = pick([...new Set(P.map((p) => p.ply))]); P = P.filter((p) => p.ply === L); }
-  if (settings.diff === 'custom') return { p: pick(P), N };
-  const target = (p) => ratingFor(trackOf(p, N)).r + Number(settings.diff);
+  if (diffOf() === 'custom') return { p: pick(P), N };
+  const target = (p) => ratingFor(trackOf(p, N)).r + Number(diffOf());
   for (let w = 100; ; w += 100) {
     const near = P.filter((p) => Math.abs(p.rating - target(p)) <= w);
     if (near.length) return { p: pick(near), N };
@@ -306,6 +324,7 @@ function setTrainMode(m) {
   pzInput.cancel();
   cur = curByMode[m];
   renderOpView();
+  renderTuneGroups();
   if (!cur) { if (PUZZLES.length) nextPuzzle(); return; }
   // settings changed while on another tab: a puzzle not started yet that no longer fits is replaced
   if (!cur.rated && !cur.done && !fitsSettings(cur)) { nextPuzzle(); return; }
@@ -318,12 +337,11 @@ function setTrainMode(m) {
   syncBoards(); renderStatus(); renderMoves(); renderInfo(); renderRating(); renderFilterNote();
 }
 function renderOpView() {
-  $('op-view').hidden = trainMode !== 'opening';
   for (const b of document.querySelectorAll('#op-view-seg button')) b.setAttribute('aria-pressed', String(b.dataset.v === settings.opView));
   if (trainMode !== 'opening' || !PUZZLES.length) return;
   // how many puzzles each game length has, with all the other filters applied
   const per = new Array(OP_MAX + 1).fill(0);
-  for (const p of pool(undefined, settings.diff === 'custom', false, null)) per[Math.min(OP_MAX, p.ply)]++;
+  for (const p of pool(undefined, null, false, null)) per[Math.min(OP_MAX, p.ply)]++;
   opCounts = per;
   const stops = opStops(), range = settings.opRange.on;
   $('op-plies').max = stops.length - 1;
@@ -370,8 +388,8 @@ function nextPuzzle() {
   if (!c) {
     cur = null;
     $('status').innerHTML = 'No puzzles match your settings. <a href="#" id="go-settings">Change settings</a>';
-    $('go-settings').onclick = (e) => { e.preventDefault(); showTab('settings'); };
-    $('moves').innerHTML = ''; $('info').innerHTML = '';
+    $('go-settings').onclick = (e) => { e.preventDefault(); setTune('train', true); };
+    $('moves').innerHTML = ''; $('info').innerHTML = ''; $('info').hidden = true;
     return;
   }
   startPuzzle(c.p, c.N);
@@ -547,7 +565,8 @@ function setFeedback(text, cls = '') { const f = $('feedback'); f.textContent = 
 function renderRating() {
   const k = cur?.track ?? trackKey();
   const r = ratingFor(k);
-  $('r-plies').textContent = trackLabel(k);
+  // on the Opening tab the strip needn't say "Opening"
+  $('r-plies').textContent = trainMode === 'opening' ? trackLabel(k).replace(/^Opening · (.*) · (.*)$/, '$2 · $1') : trackLabel(k);
   $('r-val').textContent = fmtRating(r);
   const d = $('r-delta');
   if (cur && cur.delta != null) {
@@ -556,32 +575,30 @@ function renderRating() {
   } else if (cur && cur.rated) { d.textContent = 'replay, unrated'; d.className = 'delta'; }
 }
 
+// A short note above the puzzle while a filter of the current mode narrows the puzzles down.
 function renderFilterNote() {
-  const parts = [];
-  if (settings.themes.length) parts.push(settings.themes.map(themeName).join(', '));
-  if (settings.openFilter) parts.push(describeFilter(settings.openFilter, settings.rep));
-  if (settings.side !== 'any') parts.push(`solving as ${settings.side}`);
-  if (settings.close) parts.push('close ratings');
+  const parts = [], opening = trainMode === 'opening';
+  if (!opening && settings.themes.length) parts.push(settings.themes.map(themeName).join(', '));
+  if (opening && settings.openFilter) parts.push(describeFilter(settings.openFilter, settings.rep));
+  if (!opening && settings.side !== 'any') parts.push(`solving as ${settings.side}`);
   const n = $('filter-note');
   n.hidden = !parts.length;
   if (parts.length) {
     n.innerHTML = `<span>Filter: ${esc(parts.join(' · '))}</span><button type="button" id="clear-filter">Clear</button>`;
     $('clear-filter').onclick = () => {
-      settings.themes = []; settings.openFilter = null; settings.close = false; settings.side = 'any';
+      if (opening) settings.openFilter = null; else { settings.themes = []; settings.side = 'any'; }
       changed(true);
     };
   }
 }
 
+// No instructions while you solve (the board, the moves and the move box say it all): only the move
+// box names the side to play.
 function renderStatus() {
   if (!cur) return;
-  const color = cur.p.color, name = color === 'white' ? 'White' : 'Black';
-  const dot = `<span class="side-dot" style="background:${color === 'white' ? '#fff' : '#111'}"></span>`;
-  if (cur.done) { $('status').innerHTML = `${dot}${cur.failed ? 'Puzzle failed' : 'Puzzle solved'}`; return; }
-  $('status').innerHTML = cur.step === 0
-    ? (cur.mode === 'opening' ? `${dot}Visualise the game from move 1 (${cur.h} plies), then find the best move for ${name}.`
-      : `${dot}Visualise the ${cur.h} moves below, then find the best move for ${name}.`)
-    : `${dot}Your move (${name}).`;
+  $('status').textContent = '';
+  const name = cur.p.color === 'white' ? 'White' : 'Black';
+  $('move-in').placeholder = cur.done ? 'Enter: next puzzle' : `${name} to play, e.g. Nxe5`;
 }
 
 function renderMoves() {
@@ -602,8 +619,13 @@ function renderMoves() {
   $('moves').innerHTML = html;
 }
 
+// Game info while solving is a setting of each mode (off by default); once the puzzle is over,
+// the puzzle itself (rating, themes, links to Lichess) is always shown.
+const infoOn = () => !!(trainMode === 'opening' ? settings.oInfo : settings.tInfo);
 function renderInfo() {
   const p = cur.p, done = cur.done;
+  $('info').hidden = !done && !infoOn();
+  if ($('info').hidden) { $('info').innerHTML = ''; return; }
   const blunderer = p.color === 'white' ? 'Black' : 'White';
   const speed = p.speed ? `${p.speed[0].toUpperCase()}${p.speed.slice(1)} ${esc(p.clock)}` : '';
   let rows = `<dt>Game</dt><dd>${esc(speed)}${p.date ? ' · ' + esc(p.date) : ''}</dd>
@@ -632,18 +654,11 @@ function showPly(k) {
 // ---------------------------------------------------------------- settings --
 const mgText = (v) => `${v}% middlegame`;
 const pliesText = (n) => (n % 2 ? `${Math.floor(n / 2)}½ moves each` : `${n / 2} move${n === 2 ? '' : 's'} each`);
-function renderSettings() {
-  $('set-plies').value = settings.plies;
-  $('set-plies-val').textContent = `${settings.plies} (${pliesText(settings.plies)})`;
-  const tr = settings.tRange.on;
-  $('t-bin-pick').hidden = tr; $('t-range-pick').hidden = !tr; $('set-trange').checked = tr;
-  setDual('t', settings.tRange);
-  $('set-diff').value = settings.diff;
-  $('custom-range').hidden = settings.diff !== 'custom';
-  $('set-rmin').value = settings.rmin; $('set-rmax').value = settings.rmax;
-  $('set-bmin').value = settings.bmin; $('set-bmax').value = settings.bmax;
-  $('set-close').checked = settings.close;
-  $('set-mg').value = settings.mgShare; $('set-mg-val').textContent = mgText(settings.mgShare);
+const sideSeg = (v) => [['any', 'Either'], ['white', 'White'], ['black', 'Black']]
+  .map(([k, l]) => `<button type="button" data-v="${k}" aria-pressed="${k === v}">${l}</button>`).join('');
+function renderSettings() { renderGeneral(); renderTacticsSettings(); renderOpeningSettings(); }
+// Settings tab: board, input, Stockfish lines, privacy (backup has its own render)
+function renderGeneral() {
   $('set-coords').checked = settings.coords;
   $('set-moverows').value = settings.moveRows || 'pairs';
   $('set-lines').value = settings.engineLines || 1; $('set-lines-val').textContent = settings.engineLines || 1;
@@ -653,9 +668,28 @@ function renderSettings() {
   $('set-offline').checked = !!settings.offline;
   $('set-board').innerHTML = Object.entries(SQUARES).map(([k, [l, d]]) =>
     `<button type="button" class="sw" data-v="${k}" aria-pressed="${k === settings.board}" aria-label="${k}"><span style="background:linear-gradient(135deg,${l} 50%,${d} 50%)"></span></button>`).join('');
-  $('set-side').innerHTML = [['any', 'Either'], ['white', 'White'], ['black', 'Black']]
-    .map(([v, l]) => `<button type="button" data-v="${v}" aria-pressed="${v === settings.side}">${l}</button>`).join('');
+}
+// Opening settings (behind the icon in the Opening section); the game length picker is renderOpView
+function renderOpeningSettings() {
   renderBookSetting();
+  $('op-diff').value = settings.opDiff;
+  $('set-oinfo').checked = !!settings.oInfo;
+  openingsUI?.render();
+}
+// Tactics settings (behind the icon in the Tactics section)
+function renderTacticsSettings() {
+  $('set-plies').value = settings.plies;
+  $('set-plies-val').textContent = `${settings.plies} (${pliesText(settings.plies)})`;
+  const tr = settings.tRange.on;
+  $('t-bin-pick').hidden = tr; $('t-range-pick').hidden = !tr; $('set-trange').checked = tr;
+  setDual('t', settings.tRange);
+  $('set-diff').value = settings.diff;
+  $('custom-range').hidden = settings.diff !== 'custom';
+  $('set-rmin').value = settings.rmin; $('set-rmax').value = settings.rmax;
+  $('set-bmin').value = settings.bmin; $('set-bmax').value = settings.bmax;
+  $('set-mg').value = settings.mgShare; $('set-mg-val').textContent = mgText(settings.mgShare);
+  $('set-side').innerHTML = sideSeg(settings.side);
+  $('set-tinfo').checked = !!settings.tInfo;
   // themes, with counts in the current ply pool
   const base = PUZZLES.filter((p) => p.hlen >= tacticsNs()[0]);
   const th = new Map();
@@ -664,11 +698,9 @@ function renderSettings() {
   $('set-themes').innerHTML = [...th].sort((a, b) => themeName(a[0]).localeCompare(themeName(b[0])))
     .map(([t, n]) => `<button type="button" data-v="${esc(t)}" aria-pressed="${sel.has(t)}">${esc(themeName(t))}<small>${n}</small></button>`).join('');
   $('theme-note').textContent = sel.size ? `${sel.size} selected (puzzles with any of them)` : 'all themes';
-  const P = pool(), n = P.length, neg = P.filter((p) => p.eg).length;
-  $('pool-count').textContent = `${n.toLocaleString()} puzzle${n === 1 ? '' : 's'} match`
-    + (trainMode === 'opening' ? '' : `: ${(n - neg).toLocaleString()} middlegame, ${neg.toLocaleString()} endgame`)
+  const P = pool(undefined, null, false, undefined, 'tactics'), n = P.length, neg = P.filter((p) => p.eg).length;
+  $('pool-count').textContent = `${n.toLocaleString()} puzzle${n === 1 ? '' : 's'} match: ${(n - neg).toLocaleString()} middlegame, ${neg.toLocaleString()} endgame`
     + (settings.diff === 'custom' ? '' : ' (picked near your rating)');
-  openingsUI?.render();
 }
 
 function renderBookSetting() {
@@ -709,10 +741,12 @@ function bindSettings() {
   $('set-diff').onchange = (e) => { settings.diff = e.target.value; changed(false); };
   const num = (id, key) => { $(id).onchange = (e) => { const v = Number(e.target.value); if (Number.isFinite(v)) settings[key] = v; changed(false); }; };
   num('set-rmin', 'rmin'); num('set-rmax', 'rmax'); num('set-bmin', 'bmin'); num('set-bmax', 'bmax');
-  $('set-close').onchange = (e) => { settings.close = e.target.checked; changed(false); };
   $('set-mg').oninput = (e) => { $('set-mg-val').textContent = mgText(e.target.value); };
   $('set-mg').onchange = (e) => { settings.mgShare = Number(e.target.value); changed(false); };
   $('set-side').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; settings.side = b.dataset.v; changed(true); };
+  $('op-diff').onchange = (e) => { settings.opDiff = e.target.value; changed(false); };
+  $('set-tinfo').onchange = (e) => { settings.tInfo = e.target.checked; saveSettings(); if (cur && trainMode === 'tactics') renderInfo(); };
+  $('set-oinfo').onchange = (e) => { settings.oInfo = e.target.checked; saveSettings(); if (cur && trainMode === 'opening') renderInfo(); };
   $('set-book').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; settings.bookMin = Number(b.dataset.v); changed(true); };
   $('set-themes').onclick = (e) => {
     const b = e.target.closest('button'); if (!b) return;
@@ -813,10 +847,19 @@ function renderStats() {
   }
   $('rt-o').innerHTML = rows || '<tr><td colspan="5" class="muted">No opening puzzles in this view yet.</td></tr>';
   drawChart('chart-o', 'legend-o', oSeries, 'Your opening ratings will appear here.');
-  // Maia, one view
+  // Maia, one view. With the clock and the board view parked (features.js) that is a single rating:
+  // untimed blindfold games (older timed or board games stay stored, just not shown).
+  const views = FEATURES.maiaBoard ? [['blind', 'Blindfold'], ['board', 'Board']] : [['blind', 'Blindfold']];
+  if (!views.some(([v]) => v === stView.pl)) stView.pl = 'blind';
   const P = stView.pl;
-  $('st-pl-view').innerHTML = [['blind', 'Blindfold'], ['board', 'Board']].map(([v, l]) => `<button type="button" data-v="${v}" aria-pressed="${v === P}">${l}</button>`).join('');
-  const games = (progress.maia?.games || []).filter((g) => g.view === P);
+  $('st-pl-view').innerHTML = views.length > 1 ? views.map(([v, l]) => `<button type="button" data-v="${v}" aria-pressed="${v === P}">${l}</button>`).join('') : '';
+  $('st-maia-note').textContent = FEATURES.maiaClock
+    ? `One rating per time control, from blue (fast) to red (slow); untimed in grey.${FEATURES.maiaBoard ? ' Blindfold and board games have separate ratings.' : ''}`
+    : 'Glicko-2, from rated blindfold games: Maia plays at your rating, so it moves with you. Casual games, and wins or draws after peeking, don\'t count.';
+  $('rt-m-h').textContent = FEATURES.maiaClock ? 'Time control' : 'Games';
+  const tcs = FEATURES.maiaClock ? TIME_CONTROLS : TIME_CONTROLS.filter(([k]) => k === 'untimed');
+  const curV = FEATURES.maiaBoard ? settings.pl?.view : 'blind';
+  const games = (progress.maia?.games || []).filter((g) => g.view === P && (FEATURES.maiaClock || !g.tc));
   const byTc = new Map();
   for (const g of [...games].sort((a, b) => a.t - b.t)) {
     const tc = g.tc || 'untimed';
@@ -825,18 +868,20 @@ function renderStats() {
     if (g.rated) { x.n++; x.score += g.score; x.pts.push([g.t, g.after]); if (x.n >= 5) x.best = Math.max(x.best ?? 0, g.after); }
     byTc.set(tc, x);
   }
-  const curM = settings.pl?.tc || 'untimed';
+  const curM = FEATURES.maiaClock ? settings.pl?.tc || 'untimed' : 'untimed';
   rows = '';
   const mSeries = [];
-  for (const [tc, cat] of TIME_CONTROLS) {
+  for (const [tc, cat] of tcs) {
     const x = byTc.get(tc);
-    if (!x && !(tc === curM && P === settings.pl?.view)) continue;
+    if (!x && !(tc === curM && P === curV)) continue;
     const r = progress.maia?.[maiaKey(P, tc)];
     const rating = r ? fmtRating({ r: r.r, rd: r.rd }) : '1500?';
-    rows += rowHtml(`${tcName(tc)}${tc === 'untimed' ? '' : ` · ${cat}`}`, null, tc === curM && P === settings.pl?.view,
+    const label = FEATURES.maiaClock ? `${tcName(tc)}${tc === 'untimed' ? '' : ` · ${cat}`}` : `${P === 'board' ? 'With board' : 'Blindfold'}, untimed`;
+    rows += rowHtml(label, null, tc === curM && P === curV,
       [rating, x?.n ?? 0, x?.n ? Math.round(100 * x.score / x.n) + '%' : '—', x?.best ?? '—']);
     const sp = tcSpeed(tc);
-    if (x?.pts.length) mSeries.push({ key: tc, label: tcName(tc), color: sp == null ? GREY : ramp(sp, Math.round(sp * 10)), pts: x.pts, bold: tc === curM });
+    const color = !FEATURES.maiaClock ? ramp(0) : sp == null ? GREY : ramp(sp, Math.round(sp * 10));
+    if (x?.pts.length) mSeries.push({ key: tc, label: tcName(tc), color, pts: x.pts, bold: tc === curM, solo: !FEATURES.maiaClock });
   }
   $('rt-m').innerHTML = rows || '<tr><td colspan="5" class="muted">No games against Maia in this view yet.</td></tr>';
   drawChart('chart-m', 'legend-m', mSeries, 'Your ratings against Maia will appear here.');
@@ -904,11 +949,11 @@ function drawChart(svgId, legendId, series, empty) {
     g += `<circle cx="${X(last[0])}" cy="${Y(last[1])}" r="${s.bold ? 4.5 : 3.5}" fill="${s.color}"/>`;
   }
   // each line's label next to its last point, nudged apart so they don't overlap
-  const labels = series.map((s) => { const p = s.pts[s.pts.length - 1]; return { s, x: X(p[0]), y: Y(p[1]) + 4 }; }).sort((a, b) => a.y - b.y);
+  const labels = series.filter((s) => !s.solo).map((s) => { const p = s.pts[s.pts.length - 1]; return { s, x: X(p[0]), y: Y(p[1]) + 4 }; }).sort((a, b) => a.y - b.y);
   for (let i = 1; i < labels.length; i++) if (labels[i].y - labels[i - 1].y < 12 && Math.abs(labels[i].x - labels[i - 1].x) < 40) labels[i].y = labels[i - 1].y + 12;
   for (const l of labels) g += `<text x="${(l.x + 7).toFixed(1)}" y="${l.y.toFixed(1)}" font-size="11" font-weight="${l.s.bold ? 700 : 500}" fill="${l.s.color}">${esc(l.s.tag ?? l.s.label)}</text>`;
   svg.innerHTML = g;
-  $(legendId).innerHTML = series.map((s) => `<span${s.bold ? ' class="cur"' : ''}><i style="background:${s.color}"></i>${esc(s.label)}</span>`).join('');
+  $(legendId).innerHTML = series.filter((s) => !s.solo).map((s) => `<span${s.bold ? ' class="cur"' : ''}><i style="background:${s.color}"></i>${esc(s.label)}</span>`).join('');
 }
 
 // ------------------------------------------------- backup & other devices --
@@ -1088,24 +1133,69 @@ function bindData() {
 }
 
 // -------------------------------------------------------------------- tabs --
+// Pages: home (the first page on a first visit; the home icon), about (only from the home page),
+// the four training sections, stats and settings. Home, about, stats and settings have no board.
+// The app reopens on the page used last.
+const PANES = ['home', 'about', 'train', 'endgames', 'games', 'stats', 'settings'];
+const NO_BOARD = new Set(['home', 'about', 'stats', 'settings']);
+const KEY_TAB = 'bt.v1.tab';
 function showTab(name) {
+  if (name !== 'opening' && !PANES.includes(name)) name = 'home';
+  if (tuning) setTune(tuning, false);
+  const moved = name !== currentTab;
   currentTab = name;
   for (const b of document.querySelectorAll('.tabs button')) b.setAttribute('aria-selected', String(b.dataset.tab === name));
   const pane = name === 'opening' ? 'train' : name;
-  for (const t of ['train', 'endgames', 'games', 'stats', 'settings']) $('pane-' + t).hidden = t !== pane;
+  for (const t of PANES) $('pane-' + t).hidden = t !== pane;
+  $('layout').classList.toggle('noboard', NO_BOARD.has(name));
+  try { localStorage.setItem(KEY_TAB, name); } catch { /* storage off */ }
+  if (moved) window.scrollTo(0, 0);
   if (name === 'train' || name === 'opening') setTrainMode(name === 'opening' ? 'opening' : 'tactics');
   syncBoards();
   if (name === 'endgames') endgameUI.show(); else endgameUI.hide();
   if (name === 'games') { gamesUI?.show(); playUI.show(); } else { gamesUI?.hide(); playUI.hide(); }
-  if (name !== 'endgames' && name !== 'games') cg.redrawAll();
+  if (name === 'train' || name === 'opening') cg.redrawAll();   // (a redraw of a hidden board would draw NaN arrows)
   if (name === 'stats') { initStatsViews(); renderStats(); }
   if (name === 'settings') { renderSettings(); renderBackup(); }
   if (name === 'stats') renderBackupNotice();
 }
 
+// ------------------------------------------------------- section settings --
+// Each training section has its own settings behind the icon at the top of its panel. Open, they
+// take the place of the move list and buttons (on phones also of the board); the icon or Done
+// closes them. Settings work straight away, as in the Settings tab.
+let tuning = null;   // 'train' | 'endgames' | 'games' while that section's settings are open
+const TUNE_PANES = { train: 'pane-train', endgames: 'pane-endgames', games: 'pane-games' };
+function renderTuneGroups() {
+  const op = trainMode === 'opening';
+  $('ss-tactics').hidden = op; $('ss-opening').hidden = !op;
+  const b = document.querySelector('.tune[data-tune=train]');
+  b.setAttribute('aria-label', op ? 'Opening settings' : 'Tactics settings');
+}
+function setTune(sec, on) {
+  if (on && tuning && tuning !== sec) setTune(tuning, false);
+  const pane = $(TUNE_PANES[sec]);
+  if (!pane) return;
+  if (on) tuning = sec; else if (tuning === sec) tuning = null;
+  $(`ss-${sec}`).hidden = !on;
+  for (const el of pane.querySelectorAll(':scope > .play-only')) el.hidden = on;
+  pane.querySelector('.tune').setAttribute('aria-expanded', String(on));
+  $('layout').classList.toggle('tuning', !!tuning);
+  if (on) {
+    if (sec === 'train') { renderTuneGroups(); renderSettings(); renderOpView(); }
+    else if (sec === 'endgames') endgameUI.renderSettings();
+    else if (sec === 'games') playUI.renderSettings();
+  } else if (sec === 'train' && cur && !cur.done && !settings.keypad && currentTab !== 'home') $('move-in').focus({ preventScroll: true });
+  if (stacked.matches) window.scrollTo(0, 0);
+}
+
 // -------------------------------------------------------------------- init --
 function bind() {
   document.querySelector('.tabs').onclick = (e) => { const b = e.target.closest('button'); if (b) showTab(b.dataset.tab); };
+  // links between pages (home cards, about, the name in the header)
+  document.addEventListener('click', (e) => { const g = e.target.closest('[data-go]'); if (g) { e.preventDefault(); showTab(g.dataset.go); } });
+  for (const b of document.querySelectorAll('.tune')) b.onclick = () => setTune(b.dataset.tune, tuning !== b.dataset.tune);
+  for (const b of document.querySelectorAll('[data-tune-done]')) b.onclick = () => setTune(b.dataset.tuneDone, false);
   $('move-form').onsubmit = (e) => { e.preventDefault(); submitMove($('move-in').value); };
   $('btn-solution').onclick = showSolution;
   $('btn-next').onclick = nextPuzzle;
@@ -1115,7 +1205,7 @@ function bind() {
   $('rv-next').onclick = () => pzAn.next();
   $('rv-last').onclick = () => cur && showPly(cur.line.length);
   document.addEventListener('keydown', (e) => {
-    if (!cur || $('pane-train').hidden) return;
+    if (!cur || $('pane-train').hidden || tuning === 'train') return;
     const inField = ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName);
     // Typing a move anywhere on the page goes to the move box; Escape clears it.
     if (!cur.done && !inField && !e.metaKey && !e.ctrlKey && !e.altKey && /^[a-hKQRBNOo0-8xX=]$/.test(e.key)) { $('move-in').focus(); return; }
@@ -1138,9 +1228,11 @@ function bind() {
   bindSettings();
   bindData();
   openingsUI = initOpenings({ settings, save: saveSettings, changed: () => changed(true), basePool });
-  endgameUI = initEndgames({ settings, save: saveSettings, get progress() { return progress; }, saveProgress, boardLook: lookFor });
+  endgameUI = initEndgames({ settings, save: saveSettings, get progress() { return progress; }, saveProgress, boardLook: lookFor,
+    openSettings: () => setTune('endgames', true), closeSettings: () => setTune('endgames', false) });
   if (FEATURES.miniatures) gamesUI = initGames({ settings, save: saveSettings, get progress() { return progress; }, saveProgress, boardLook: lookFor, deviceId: meta.device.id });
-  playUI = initPlay({ settings, save: saveSettings, get progress() { return progress; }, saveProgress, boardLook: lookFor });
+  playUI = initPlay({ settings, save: saveSettings, get progress() { return progress; }, saveProgress, boardLook: lookFor,
+    closeSettings: () => setTune('games', false) });
   $('op-plies').oninput = (e) => showOpBin(opStops()[Number(e.target.value)]);
   $('op-plies').onchange = (e) => { settings.opBin = opStops()[Number(e.target.value)]; changed(true); };
   $('op-pairs').onchange = (e) => { settings.opPairs = e.target.checked; fixOpBin(); changed(true); };
@@ -1162,7 +1254,7 @@ function bind() {
 let openingsUI = null, endgameUI = null, gamesUI = null, playUI = null;
 
 // Narrow layout (board above the panel, as on phones): the move box, result and buttons of the
-// endgame trainer and of Maia games go right under the board instead of below the move list.
+// endgame trainer and of Maia games go right under the section's top line instead of below the move list.
 const stacked = window.matchMedia('(max-width: 899px)');
 function placePlayControls() {
   for (const k of ['eg', 'pl']) {
@@ -1224,6 +1316,10 @@ async function init() {
   applyBoardLook();
   applyKeypad();
   renderRating();
+  // the page used last; the home page on a first visit
+  let last = null;
+  try { last = localStorage.getItem(KEY_TAB); } catch { /* storage off */ }
+  showTab(last || 'home');
   try {
     const res = await fetch(typeof __PUZZLE_FILE__ !== 'undefined' ? __PUZZLE_FILE__ : 'puzzles.json');
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -1260,4 +1356,4 @@ function upgradeStoredProgress() {
 init();
 
 // Read-only hook for automated tests.
-window.__bt = { choose: () => choosePuzzle(), get cur() { return cur; }, get board() { return cg; }, get progress() { return progress; }, pool, get eg() { return endgameUI?.state; }, egStart: (p) => endgameUI?.start(p), get gm() { return gamesUI?.state; }, get pl() { return playUI?.state; }, maia };
+window.__bt = { showTab: (t) => showTab(t), tune: (sec, on = true) => setTune(sec, on), get tab() { return currentTab; }, choose: () => choosePuzzle(), get cur() { return cur; }, get board() { return cg; }, get progress() { return progress; }, pool, get eg() { return endgameUI?.state; }, egStart: (p) => endgameUI?.start(p), get gm() { return gamesUI?.state; }, get pl() { return playUI?.state; }, maia };

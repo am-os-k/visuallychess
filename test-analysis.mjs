@@ -12,6 +12,7 @@ let failures = 0;
 const check = (ok, msg, extra = '') => { console.log(`${ok ? 'PASS' : 'FAIL'} ${msg}${extra ? ' — ' + extra : ''}`); if (!ok) failures++; };
 const b = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome', headless: 'new', args: ['--no-sandbox'] });
 const page = await b.newPage(); await page.setViewport({ width: 1280, height: 900 });
+await page.evaluateOnNewDocument(() => { try { localStorage.setItem('bt.v1.tab', 'train'); } catch { /* */ } });
 const errors = [];
 page.on('pageerror', (e) => errors.push(String(e)));
 let step = 'start';
@@ -83,7 +84,7 @@ await page.click('#btn-next'); await wait(400);
 step = 'endgame';
 await page.click('[data-tab=endgames]'); await wait(400);
 await page.evaluate(() => document.querySelector('#eg-mode [data-v=blind]')?.click()); await wait(300);   // (the switch is parked when speed endgames are off)
-await page.click('#eb-start'); await page.waitForFunction(() => window.__bt.eg && !window.__bt.eg.thinking, { timeout: 20000 });
+await page.$eval('#eb-start', (e) => e.click()); await page.waitForFunction(() => window.__bt.eg && !window.__bt.eg.thinking, { timeout: 20000 });
 await page.click('#eg-giveup'); await wait(400);
 await page.click('#eg-pop-x').catch(() => {}); await wait(200);
 s = await anState('#eg-an');

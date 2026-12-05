@@ -1,8 +1,9 @@
-// Play Maia: full games from move 1 against Maia-3, blindfold or with the board, rated.
+// Play Maia: full games from move 1 against Maia-3, blindfold, rated or casual.
 // Maia plays at your current rating (Glicko-2, start 1500), so after each result both your
 // rating and Maia's strength move. One rating per view and time control (progress-model.js
-// maiaKey); untimed or on a Lichess-style clock (src/timecontrol.js: how long Maia takes).
-// Moves are played on the (empty) board or typed.
+// maiaKey). Since December 2026 games are untimed and blindfold only: the clock (src/timecontrol.js:
+// how long Maia takes) and games with the board are parked (src/features.js maiaClock, maiaBoard).
+// Moves are played on the empty board or typed. The settings sit behind the icon in the panel.
 import { makeBoard } from './board.js';
 import { Chess } from 'chess.js';
 import { createAnalysis } from './analysis.js';
@@ -34,6 +35,9 @@ export function initPlay(ctx) {
   S.gmSection ||= 'mini';
   // With miniatures parked (src/features.js) the Games tab is Play Maia only; the stored choice is kept.
   const section = () => (FEATURES.miniatures ? S.gmSection : 'maia');
+  // parked: the stored choices are kept for when the features come back
+  const viewNow = () => (FEATURES.maiaBoard ? S.pl.view : 'blind');
+  const tcNow = () => (FEATURES.maiaClock ? S.pl.tc : 'untimed');
   let cg = null, g = null, visible = false;
 
   const store = () => {
@@ -47,11 +51,11 @@ export function initPlay(ctx) {
   // the rating for a view and time control (default: the game on, else the chosen ones)
   const track = (v, tc) => {
     const live = g && !g.done;
-    const k = maiaKey(v || (live ? g.view : S.pl.view), tc || (live ? g.tc : S.pl.tc));
+    const k = maiaKey(v || (live ? g.view : viewNow()), tc || (live ? g.tc : tcNow()));
     const st = store();
     return st[k] ||= { ...START };
   };
-  const maiaElo = () => (S.pl.elo === 'auto' ? clampElo(track(S.pl.view, S.pl.tc).r) : Number(S.pl.elo));
+  const maiaElo = () => (S.pl.elo === 'auto' ? clampElo(track(viewNow(), tcNow()).r) : Number(S.pl.elo));
 
   // ------------------------------------------------------------- board ---
   function ensureBoard() {
@@ -101,8 +105,8 @@ export function initPlay(ctx) {
       $('pl-new').disabled = false;
     }
     const color = S.pl.color === 'random' ? (Math.random() < 0.5 ? 'white' : 'black') : S.pl.color;
-    const c = parseTc(S.pl.tc);
-    g = { ch: new Chess(), color, view: S.pl.view, tc: S.pl.tc, elo: maiaElo(), casual: S.pl.mode === 'casual', peeks: 0, peeking: false, done: false,
+    const c = parseTc(tcNow());
+    g = { ch: new Chess(), color, view: viewNow(), tc: tcNow(), elo: maiaElo(), casual: S.pl.mode === 'casual', peeks: 0, peeking: false, done: false,
       thinking: false, san: [], uci: [], low: 0, wdl: null,
       clock: c ? { me: c.ms, them: c.ms, inc: c.inc, turnStart: null } : null };
     startTick();
@@ -321,25 +325,21 @@ export function initPlay(ctx) {
   }
   function render() {
     const playing = !!(g && !g.done);
-    const view = playing ? g.view : S.pl.view;
-    const tc = playing ? g.tc : S.pl.tc;
-    $('pl-track').textContent = `${view === 'blind' ? 'blindfold' : 'with board'} · ${tcName(tc).toLowerCase()}`;
-    $('pl-rating').textContent = fmtR(track(view, tc));
+    const view = playing ? g.view : viewNow();
+    const tc = playing ? g.tc : tcNow();
+    // the line at the top of the panel: what kind of game
+    const color = playing ? g.color : S.pl.color, casual = playing ? g.casual : S.pl.mode === 'casual';
+    $('pl-track').textContent = [casual ? 'Casual' : 'Rated', color === 'random' ? 'random colour' : `as ${color === 'white' ? 'White' : 'Black'}`,
+      FEATURES.maiaClock ? tcName(tc).toLowerCase() : '', FEATURES.maiaBoard && view === 'board' ? 'with board' : ''].filter(Boolean).join(' · ');
     $('pl-top').textContent = `Maia-3 · ${playing || (g && g.done) ? g.elo : maiaElo()}`;
     $('pl-bottom').textContent = `You · ${fmtR(track(view, tc))}`;
     $('pl-tc').innerHTML = TIME_CONTROLS.map(([k, cat]) => `<button type="button" data-v="${k}" aria-pressed="${k === S.pl.tc}"${playing ? ' disabled' : ''}>`
       + (k === 'untimed' ? `<b class="tc-untimed">Untimed</b>` : `<b>${k}</b><small>${cat}</small>`) + '</button>').join('');
     renderClocks();
-    let info;
-    if (!g) {
-      info = maia.downloaded
-        ? `<p class="muted">Maia plays at ${maiaElo()}. Pick your colour and view below, then start.</p>`
-        : `<p class="muted">Maia needs a one-time download of about ${MAIA_MB} MB from this site; after that it works offline. Nothing is sent anywhere.</p>`;
-    } else if (playing) {
-      const side = g.color === 'white' ? 'White' : 'Black';
-      info = `<div class="status">${g.casual ? 'Casual · ' : ''}${g.view === 'blind' ? 'Blindfold · ' : ''}${g.tc !== 'untimed' ? `${g.tc} · ` : ''}${side} vs Maia ${g.elo}</div>`
-        + `<p class="small">${g.thinking ? 'Maia is thinking…' : 'Your move.'}${g.view === 'blind' ? (g.peeking ? ` Pieces shown until your next move.${g.casual ? '' : ' A win or draw won\'t count now; a loss still will.'}` : ' Play on the empty board or type your moves.') : ''}</p>`;
-    } else info = `<div class="status">${g.casual ? 'Casual · ' : ''}${g.view === 'blind' ? 'Blindfold · ' : ''}${g.tc !== 'untimed' ? `${g.tc} · ` : ''}${g.color === 'white' ? 'White' : 'Black'} vs Maia ${g.elo}</div>`;
+    // Kept short: the board, the move list and the buttons say the rest.
+    let info = '';
+    if (!g && !maia.downloaded) info = `<p class="muted small">Maia needs a one-time download of about ${MAIA_MB} MB from this site; after that it works offline. Nothing is sent anywhere.</p>`;
+    else if (playing && g.peeking) info = `<p class="small">Pieces shown until your next move.${g.casual ? '' : ' A win or draw won\'t count now; a loss still will.'}</p>`;
     $('pl-info').innerHTML = info;
     $('pl-move-form').hidden = !playing;
     $('pl-peek').hidden = !(playing && g.view === 'blind');
@@ -352,14 +352,14 @@ export function initPlay(ctx) {
     for (const b of $('pl-view').querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.v === S.pl.view));
     for (const b of $('pl-mode').querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.v === S.pl.mode));
     $('pl-arrow').checked = S.oppArrow !== false;
-    $('pl-arrow-row').hidden = S.pl.view !== 'blind';
+    $('pl-arrow-row').hidden = viewNow() !== 'blind';
     const sel = $('pl-elo');
     if (!sel.options.length) {
       sel.innerHTML = '<option value="auto">your rating (recommended)</option>'
         + Array.from({ length: (MAIA_MAX - MAIA_MIN) / 100 + 1 }, (_, i) => MAIA_MIN + i * 100).map((r) => `<option value="${r}">${r}</option>`).join('');
     }
     sel.value = String(S.pl.elo);
-    sel.options[0].textContent = `your rating (now ${clampElo(track(S.pl.view, S.pl.tc).r)})`;
+    sel.options[0].textContent = `your rating (now ${clampElo(track(viewNow(), tcNow()).r)})`;
   }
   function renderHist() {
     const games = store().games.slice(-15).reverse();
@@ -367,7 +367,8 @@ export function initPlay(ctx) {
     $('pl-list').innerHTML = games.map((x) => {
       const res = x.score === 1 ? '<b class="ok">Won</b>' : x.score === 0 ? '<b class="ko">Lost</b>' : '<b class="dr">Draw</b>';
       const d = x.after - x.before;
-      return `<div class="pl-row"><span>${res} vs Maia ${x.elo} <small class="muted">· ${esc(tcName(x.tc))} · ${x.view === 'blind' ? (x.peeks ? 'blindfold, peeked' : 'blindfold') : 'board'} · ${Math.ceil(x.plies / 2)} moves · ${esc(x.reason.toLowerCase())}</small></span>`
+      const what = [(FEATURES.maiaClock || x.tc) && tcName(x.tc), x.view === 'board' ? 'board' : x.peeks ? 'peeked' : '', `${Math.ceil(x.plies / 2)} moves`, x.reason.toLowerCase()].filter(Boolean);
+      return `<div class="pl-row"><span>${res} vs Maia ${x.elo} <small class="muted">· ${esc(what.join(' · '))}</small></span>`
         + `<span class="muted">${x.rated ? `${x.after} (${d >= 0 ? '+' : ''}${d})` : x.casual ? 'casual' : 'unrated'}</span></div>`;
     }).join('');
   }
@@ -417,6 +418,7 @@ export function initPlay(ctx) {
 
   return {
     show() { visible = true; renderSection(); },
+    renderSettings() { render(); renderHist(); },
     hide() { visible = false; },
     get state() { return g; },
   };
