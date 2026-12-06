@@ -10,7 +10,7 @@
 // epoch: id of this stored copy (new after "delete"); rev: id of its latest version. A device sends
 // only what's new since its last sync (full: false) as long as it knows the current epoch; it gets
 // the merged copy back only when another device synced in between (base !== rev), else null.
-// GET without a body answers { ok: true } (to check the function is up).
+// GET answers { ok: true, missing, storage } (to check the function is up and set up right).
 //
 // Settings (Scaleway function → Environment variables / Secrets):
 //   S3_BUCKET, S3_REGION (fr-par), ALLOWED_ORIGINS (comma-separated app addresses),
@@ -93,12 +93,23 @@ async function sync(id, req) {
   return [200, { epoch, rev, data: upToDate ? null : data, lines }];
 }
 
+// GET: is it set up? Names of missing settings and whether storage answers (no values, no user data).
+const REQUIRED = ['S3_BUCKET', 'S3_REGION', 'S3_ACCESS_KEY', 'S3_SECRET_KEY', 'ALLOWED_ORIGINS'];
+async function health() {
+  const missing = REQUIRED.filter((k) => !process.env[k]);
+  let check = 'not checked';
+  if (!missing.includes('S3_BUCKET') && !missing.includes('S3_ACCESS_KEY') && !missing.includes('S3_SECRET_KEY')) {
+    try { await storage().get('health-check'); check = 'ok'; } catch (e) { check = e.message; }
+  }
+  return { ok: true, service: 'visuallychess-sync', missing, bucket: env('S3_BUCKET'), region: env('S3_REGION', 'fr-par'), storage: check };
+}
+
 export async function handle(event) {
   const headers = Object.fromEntries(Object.entries(event.headers || {}).map(([k, v]) => [k.toLowerCase(), Array.isArray(v) ? v[0] : v]));
   const out = corsHeaders(headers.origin);
   const method = (event.httpMethod || 'GET').toUpperCase();
   if (method === 'OPTIONS') return { statusCode: 204, headers: out, body: '' };
-  if (method === 'GET') return reply(200, { ok: true, service: 'visuallychess-sync' }, out);
+  if (method === 'GET') return reply(200, await health(), out);
   if (method !== 'POST') return reply(405, { error: 'method' }, out);
   if (headers.origin && !out['Access-Control-Allow-Origin']) return reply(403, { error: 'origin' }, out);
   let body = event.body || '';
@@ -120,6 +131,6 @@ export async function handle(event) {
     return reply(status, obj, out);
   } catch (e) {
     console.error('sync failed:', e.message);   // no user data in the log
-    return reply(e.status || 500, { error: 'server' }, out);
+    return reply(e.status || 500, { error: 'server', detail: e.message }, out);
   }
 }

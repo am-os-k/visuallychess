@@ -30,7 +30,7 @@ const prog = (...as) => normaliseProgress({ attempts: as });
 
 // --------------------------------------------------------------- basics ---
 let r = await call(null, { method: 'GET' });
-check(r.status === 200 && r.json.ok, 'GET answers ok (to check it is up)');
+check(r.status === 200 && r.json.ok && r.json.storage === 'ok' && r.json.missing.length === 0, 'GET answers ok, with every setting there and storage answering', JSON.stringify(r.json));
 r = await call('', { method: 'OPTIONS' });
 check(r.status === 204 && r.headers['Access-Control-Allow-Origin'] === ORIGIN, 'OPTIONS: CORS for the app');
 r = await call({ token: 'lio_a', op: 'sync', full: true, data: {} }, { origin: 'https://evil.example' });

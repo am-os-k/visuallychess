@@ -41,20 +41,29 @@ export function bucket({ name, region, accessKey, secretKey, endpoint = '' }) {
     const signed = signS3({ method, host: base.host, path, headers, body, region, accessKey, secretKey });
     return fetch(new URL(encodePath(path), base), { method, headers: signed, body: method === 'PUT' ? body : undefined });
   }
+  // the S3 error code (e.g. NoSuchBucket, AccessDenied, SignatureDoesNotMatch) says what to fix
+  const fail = async (what, res) => {
+    const code = /<Code>([^<]+)<\/Code>/.exec(await res.text().catch(() => ''))?.[1] || '';
+    return new Error(`storage ${what} ${res.status}${code ? ` ${code}` : ''}`);
+  };
   return {
     async get(key) {
       const res = await call('GET', key);
-      if (res.status === 404) return null;
-      if (!res.ok) throw new Error(`storage GET ${res.status}`);
+      if (res.status === 404) {
+        const e = await fail('GET', res);
+        if (/NoSuchBucket/.test(e.message)) throw e;   // a missing object is fine, a missing bucket isn't
+        return null;
+      }
+      if (!res.ok) throw await fail('GET', res);
       return res.text();
     },
     async put(key, text) {
       const res = await call('PUT', key, text, { 'content-type': 'application/json' });
-      if (!res.ok) throw new Error(`storage PUT ${res.status}`);
+      if (!res.ok) throw await fail('PUT', res);
     },
     async del(key) {
       const res = await call('DELETE', key);
-      if (!res.ok && res.status !== 404) throw new Error(`storage DELETE ${res.status}`);
+      if (!res.ok && res.status !== 404) throw await fail('DELETE', res);
     },
   };
 }
