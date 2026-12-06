@@ -1,0 +1,60 @@
+// A tiny client for Scaleway Object Storage (S3-compatible): get, put and delete one object,
+// signed with AWS Signature Version 4. No dependencies, so the sync function stays one small file.
+import { createHash, createHmac } from 'node:crypto';
+
+const sha256 = (data) => createHash('sha256').update(data).digest('hex');
+const hmac = (key, data) => createHmac('sha256', key).update(data).digest();
+// RFC 3986 encoding per path segment, as S3 expects (slashes stay)
+const encodePath = (p) => p.split('/').map((s) => encodeURIComponent(s).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)).join('/');
+
+/**
+ * Signature V4 headers for one request. headers: extra headers to sign (e.g. content-type).
+ * Returns every header to send (host is set by fetch itself and must match).
+ */
+export function signS3({ method, host, path, headers = {}, body = '', region, accessKey, secretKey, date = new Date(), payloadHash }) {
+  const amzDate = date.toISOString().replace(/[:-]|\.\d{3}/g, '');
+  const day = amzDate.slice(0, 8);
+  const hash = payloadHash || sha256(body);
+  const h = { host, 'x-amz-content-sha256': hash, 'x-amz-date': amzDate };
+  for (const [k, v] of Object.entries(headers)) h[k.toLowerCase()] = String(v);
+  const names = Object.keys(h).sort();
+  const canonical = [method, encodePath(path), '', names.map((n) => `${n}:${h[n].trim().replace(/\s+/g, ' ')}\n`).join(''),
+    names.join(';'), hash].join('\n');
+  const scope = `${day}/${region}/s3/aws4_request`;
+  const toSign = ['AWS4-HMAC-SHA256', amzDate, scope, sha256(canonical)].join('\n');
+  const key = hmac(hmac(hmac(hmac(`AWS4${secretKey}`, day), region), 's3'), 'aws4_request');
+  const signature = createHmac('sha256', key).update(toSign).digest('hex');
+  const out = { ...h, authorization: `AWS4-HMAC-SHA256 Credential=${accessKey}/${scope}, SignedHeaders=${names.join(';')}, Signature=${signature}` };
+  delete out.host;
+  return out;
+}
+
+/**
+ * Bucket access. endpoint: optional, e.g. "http://localhost:9000" for tests (path style);
+ * otherwise https://<bucket>.s3.<region>.scw.cloud.
+ */
+export function bucket({ name, region, accessKey, secretKey, endpoint = '' }) {
+  const base = endpoint ? new URL(endpoint) : new URL(`https://${name}.s3.${region}.scw.cloud`);
+  const prefix = endpoint ? `/${name}` : '';
+  async function call(method, key, body = '', headers = {}) {
+    const path = `${prefix}/${key}`;
+    const signed = signS3({ method, host: base.host, path, headers, body, region, accessKey, secretKey });
+    return fetch(new URL(encodePath(path), base), { method, headers: signed, body: method === 'PUT' ? body : undefined });
+  }
+  return {
+    async get(key) {
+      const res = await call('GET', key);
+      if (res.status === 404) return null;
+      if (!res.ok) throw new Error(`storage GET ${res.status}`);
+      return res.text();
+    },
+    async put(key, text) {
+      const res = await call('PUT', key, text, { 'content-type': 'application/json' });
+      if (!res.ok) throw new Error(`storage PUT ${res.status}`);
+    },
+    async del(key) {
+      const res = await call('DELETE', key);
+      if (!res.ok && res.status !== 404) throw new Error(`storage DELETE ${res.status}`);
+    },
+  };
+}

@@ -3,7 +3,7 @@
 Chess visualisation training: blind tactics, opening visualisation, blindfold endgames and blindfold games
 against Maia. Future address: visuallychess.org.
 
-Static web app (PWA). No server code, no accounts, no cookies, no analytics.
+Static web app (PWA). No server code, no accounts needed, no cookies, no analytics.
 
 ## Parked features
 
@@ -18,6 +18,32 @@ stored progress or settings for them is deleted. To bring one back: set it to `t
 | `gameImport` | Loading a player's Lichess / Chess.com games: Opening settings → My games, and the bullet-game scan | Could come back together with "Log in with Lichess" |
 | `maiaClock` | Games vs Maia on a clock: Lichess time controls 1+0 … 30+20, one rating each, Maia taking a human-like time (`src/timecontrol.js`) | December 2026: didn't work well enough and cluttered the page; games are untimed |
 | `maiaBoard` | Games vs Maia with the board visible (its own rating) | December 2026: not what the app is for; games are blindfold |
+
+A switch can also be `'test'`: then the feature is only on in browsers where **test features** are switched
+on, to try it on the live site first. Switch them on with `?test=1` in the address (`?test=0` = off) or by
+tapping the title of the About page five times (works inside an installed app, which has its own storage).
+
+| Test switch | What it is |
+| --- | --- |
+| `lichessLogin` | Settings → Lichess account: Log in with Lichess (below) |
+
+## Log in with Lichess
+
+`src/lichess.js`, `lichess-login.html` (+ `src/login-page.js` → `dist/lichess-login.js`), test `test-login.mjs`.
+OAuth 2 authorization code with PKCE (S256); Lichess needs no app registration or secret (client id
+`visuallychess`) and the app asks for **no scopes**: the login only gives the username (`/api/account`).
+
+- **Browser tab:** the tab goes to `lichess.org/oauth` and comes back to `lichess-login.html`, which swaps the
+  code for a key (`/api/token`) and returns to the app.
+- **Installed app** (`display-mode: standalone` / `navigator.standalone`): a redirect would leave the app (iOS
+  finishes it in Safari, whose storage the home-screen app can't see), so the tap opens a window of the app's own
+  (`window.open('about:blank')`, then sent to Lichess); `lichess-login.html` finishes in that window and closes.
+  Lichess sends `Cross-Origin-Opener-Policy: same-origin`, which cuts the link between the windows, so the result
+  travels through localStorage (`bt.v1.lichess`) and a BroadcastChannel (`vc-lichess`), never `window.opener`.
+- The key is kept in `bt.v1.lichess` only (never in settings, progress or backups); tokens last about a year
+  and can't be renewed silently. The app checks it against `/api/account` at most once a day (401 → logged
+  out with a note); Log out also revokes it (`DELETE /api/token`).
+- Not testable in the claude.ai preview (the login button is disabled there): Lichess must return to the real site.
 
 How it works: elements in `index.html` marked `data-feature="name"` (several names = all must be on) get the
 class `parked` (hidden) at startup; `src/endgame.js` treats every game as blindfold when `speedEndgames` is
@@ -153,22 +179,39 @@ How merging works (`src/progress-model.js`, tested by `node test-merge.mjs`):
 - The merge is order-independent and repeatable, so backups can go back and forth as often as you like.
   Two open tabs of the app use the same merge, so they no longer overwrite each other's results.
 
-## Sync later
+## Sync between devices
 
-The app is local-first: each device keeps its full progress, and anything on a server is only a copy. A sync
-server would be a second way for a backup to travel, using the same backup format and the same merge:
+For people logged in with Lichess (`lichessLogin`). The app stays local-first: each device keeps its full
+progress, and the server only keeps a merged copy per Lichess account, made with the same `mergeProgress`
+as backup files. Settings stay on each device; saved opening lines travel along (kept from both sides).
 
-1. The app sends its backup (`makeBackup`) to the server, e.g. after each session.
-2. The server keeps one copy per person: `stored = mergeProgress(stored, received)` (same file, runs in Node).
-3. The app downloads that copy and merges it into its own.
-
-Who "a person" is can be a random **sync code** (the backup can then be encrypted on the device with a key
-derived from the code, so the server can't read it) or **Log in with Lichess** (OAuth with PKCE; works from a
-static site without registering an app). Settings travel in the backup too, with `settingsAt` for "newest wins".
-`meta.device` (a random id per browser) labels backups and counts miniature runs per device.
+- **Server:** `sync/handler.js`, a Scaleway Serverless Function (Node, Paris) storing
+  `users/<lichess id>.json` in a private Object Storage bucket (`sync/s3.js`: get/put/delete with AWS
+  Signature V4, no dependencies). It asks Lichess whose the login key is (`/api/account`, cached 10 min),
+  handles one request per person at a time, and limits requests per person and body size (5 MB). No tokens or
+  progress in its log. Build the upload with `node sync/build.mjs` → `sync/dist/visuallychess-sync.zip`
+  (handler `handler.handle`). Settings on the function: `S3_BUCKET`, `S3_REGION` (`fr-par`),
+  `ALLOWED_ORIGINS` (the app's addresses, comma-separated), secrets `S3_ACCESS_KEY`, `S3_SECRET_KEY`.
+- **Protocol:** one POST with a JSON body sent as `text/plain` (a "simple" request: no CORS preflight, and
+  it can travel with `keepalive` while the page is being frozen): `{ token, op: 'sync', epoch, base, full,
+  data, lines }`. `epoch` names the stored copy (new after a delete), `rev` each version of it. A device that
+  knows the current epoch sends only results newer than its last sync (`progressSince`, 10 min margin);
+  otherwise the server answers 409 and the device sends everything. The merged copy comes back only when
+  another device synced in between (`base` ≠ current `rev`), else `data: null`. `op: 'delete'` removes the
+  copy. Ratings are not stored (`withoutRatings`): every device recalculates them from the results.
+- **App:** `src/sync.js` (state in `bt.v1.sync`, never the login key). Syncs when the app opens or comes to
+  the front (if the last sync is older than 30 s), when it goes to the background (only if something is new),
+  3 minutes after new results, and with Sync now. Settings → Lichess account: sync switch, status, Sync now,
+  Delete my synced data (also switches sync off on that device), Log out (forgets the sync state).
+- **Address:** `src/sync-config.js` (`SYNC_URL`); `build.mjs` puts it into the app and into the CSP.
+  Tests: `test-sync-server.mjs` (the function in Node against `sync/fakes.mjs`: signing checked against AWS's
+  published examples, storage that checks every signature, a fake Lichess) and `test-sync.mjs` (two browser
+  devices; needs `VC_SYNC_URL=https://sync.test.invalid/ node build.mjs …`, then rebuild normally).
 
 ## What leaves the device
 
-Nothing, since the Lichess tablebase defence was dropped (December 2026). Only while `gameImport` is switched on:
+Nothing, since the Lichess tablebase defence was dropped (December 2026), unless you use **Log in with Lichess**
+(lichess.org: the login, the daily check and Log out; no permissions asked) and sync (the sync function on
+Scaleway in Paris: your results and saved opening lines, with your Lichess username). Only while `gameImport` is switched on:
 Lichess / Chess.com game imports (username); Settings → Privacy → Offline mode (shown with that feature) blocks
 them. The Content-Security-Policy in index.html enforces that list in the browser. Backup files are made on the device and go only where the user sends them.

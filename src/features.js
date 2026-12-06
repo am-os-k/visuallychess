@@ -5,6 +5,10 @@
 // In index.html, elements marked data-feature="name" (several names = all must be on) get the
 // class "parked" (not shown) when a switch is off; build.mjs leaves out their data files and the
 // web hosts they would contact.
+//
+// A switch set to 'test' is on only where test features are switched on for this browser: open the
+// site once with ?test=1 (?test=0 switches them off again) or tap the title of the About page five
+// times (that works inside an installed app too). Used to try a new feature on the live site first.
 export const FEATURES = {
   // Games → Miniatures: famous short games, Browse then Memory (src/games.js, public/games.json).
   // Waiting for a curated set of really good miniatures.
@@ -20,10 +24,24 @@ export const FEATURES = {
   maiaClock: false,
   // Games → Play Maia with the board visible (its own rating). Parked December 2026: blindfold only.
   maiaBoard: false,
+  // Settings → Lichess account: "Log in with Lichess" (src/lichess.js, lichess-login.html). Being
+  // tested December 2026; sync between devices is meant to build on it.
+  lichessLogin: 'test',
 };
 
+const TEST_KEY = 'bt.v1.test';
+/** Are test features switched on in this browser? */
+export function testFeatures() {
+  try { return typeof localStorage !== 'undefined' && localStorage.getItem(TEST_KEY) === '1'; } catch { return false; }
+}
+export function setTestFeatures(on) {
+  try { if (on) localStorage.setItem(TEST_KEY, '1'); else localStorage.removeItem(TEST_KEY); } catch { /* storage off */ }
+}
+/** Is this one feature on here? */
+export const isOn = (name) => FEATURES[name] === true || (FEATURES[name] === 'test' && testFeatures());
+
 /** Is every feature named in a data-feature value ("a b") switched on? */
-export const featureOn = (names) => String(names || '').split(/\s+/).filter(Boolean).every((n) => FEATURES[n]);
+export const featureOn = (names) => String(names || '').split(/\s+/).filter(Boolean).every(isOn);
 
 /** Hide the parts of the page that belong to switched-off features (they stay in the page, so the
  *  code that fills them keeps working). */

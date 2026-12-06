@@ -91,7 +91,8 @@ check(st.gmSection === 'mini' && st.eg.mode === 'speed' && st.rep?.user === 'som
 check(!requested.some((p) => p.endsWith('/games.json')), 'games.json never requested');
 check([...hosts].filter(Boolean).every((h) => h === 'localhost:8765'), `only this site contacted (${[...hosts].filter(Boolean).join(', ')}; data: URLs aside)`);
 const csp = await page.$eval('meta[http-equiv="Content-Security-Policy"]', (m) => m.content).catch(() => '');
-check(!csp || (!/lichess\.org(?!\.)/.test(csp.replace('tablebase.lichess.ovh', '')) && !/chess\.com/.test(csp)), 'CSP without lichess.org / api.chess.com');
+// lichess.org stays for "Log in with Lichess" (src/features.js lichessLogin), api.chess.com goes
+check(!csp || (/connect-src 'self' https:\/\/lichess\.org( https:\/\/[^ ;]+)?;/.test(csp) && !/chess\.com/.test(csp)), 'CSP: only lichess.org (for the login) and the sync function, no api.chess.com');
 
 // Phone layout, light and dark
 await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });

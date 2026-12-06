@@ -5,22 +5,28 @@ import * as esbuild from 'esbuild';
 import { createHash } from 'node:crypto';
 import { copyFileSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { FEATURES } from './src/features.js';
+import { SYNC_URL } from './src/sync-config.js';
 const puzzles = process.argv[2] || '../blind-tactics/work/puzzles-app.json';
 rmSync('dist', { recursive: true, force: true });
 mkdirSync('dist', { recursive: true });
 const data = readFileSync(puzzles);
 const stamp = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14);
 const puzzleFile = `puzzles-${createHash('sha1').update(data).digest('hex').slice(0, 10)}.json`;
+const syncUrl = process.env.VC_SYNC_URL ?? SYNC_URL;   // sync function (src/sync-config.js)
 writeFileSync(`dist/${puzzleFile}`, data);
 await esbuild.build({ entryPoints: ['src/main.js'], bundle: true, minify: true, format: 'iife',
   target: 'es2020', outfile: 'dist/app.js', legalComments: 'eof',
-  define: { __PUZZLE_FILE__: JSON.stringify(puzzleFile), __BUILD__: JSON.stringify(stamp) } });
+  define: { __PUZZLE_FILE__: JSON.stringify(puzzleFile), __BUILD__: JSON.stringify(stamp), __SYNC_URL__: JSON.stringify(syncUrl) } });
 const ortWasm = `ort-wasm-simd-${JSON.parse(readFileSync('node_modules/onnxruntime-web/package.json', 'utf8')).version}.wasm`;
 // Maia-3 runs in its own worker with the WebAssembly-only ONNX Runtime (no WebGPU build).
 await esbuild.build({ entryPoints: ['src/maia-worker.js'], bundle: true, minify: true, format: 'iife',
   target: 'es2020', outfile: 'dist/maia-worker.js', legalComments: 'eof', logLevel: 'error',
   alias: { 'onnxruntime-web': 'onnxruntime-web/wasm' }, define: { __ORT_WASM__: JSON.stringify(ortWasm) } });
 copyFileSync('node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.wasm', `dist/${ortWasm}`);
+// lichess-login.html, where Lichess sends you back after "Log in with Lichess" (src/lichess.js)
+await esbuild.build({ entryPoints: ['src/login-page.js'], bundle: true, minify: true, format: 'iife',
+  target: 'es2020', outfile: 'dist/lichess-login.js', legalComments: 'eof' });
+copyFileSync('lichess-login.html', 'dist/lichess-login.html');
 await esbuild.build({ entryPoints: ['src/app.css'], bundle: true, minify: true, outfile: 'dist/app.css' });
 // Parked features (src/features.js): their data files stay out of dist/ and out of the offline
 // cache, and the hosts they would contact stay out of the Content-Security-Policy.
@@ -29,10 +35,15 @@ const extraShell = FEATURES.miniatures ? ['games.json'] : [];
 writeFileSync('dist/sw.js', readFileSync('src/sw.js', 'utf8').replace('__BUILD__', stamp).replace('__PUZZLES__', puzzleFile).replace('__ORT_WASM__', ortWasm)
   .replace('/*EXTRA_SHELL*/[]', JSON.stringify(extraShell)));
 let html = readFileSync('index.html', 'utf8');
-if (!FEATURES.gameImport) {
-  html = html.replace(/(<meta http-equiv="Content-Security-Policy" content="[^"]*connect-src [^;"]*)/, (m) => m.replace(/ https:\/\/(lichess\.org|api\.chess\.com)(?=[ ;"]|$)/g, ''));
+// lichess.org stays while the Lichess login exists (also when it is only on for testing)
+const dropHosts = [...(FEATURES.gameImport ? [] : ['api\\.chess\\.com']), ...(FEATURES.gameImport || FEATURES.lichessLogin ? [] : ['lichess\\.org'])];
+if (dropHosts.length) {
+  const re = new RegExp(` https://(${dropHosts.join('|')})(?=[ ;"]|$)`, 'g');
+  html = html.replace(/(<meta http-equiv="Content-Security-Policy" content="[^"]*connect-src [^;"]*)/, (m) => m.replace(re, ''));
 }
+if (syncUrl) html = html.replace(/(<meta http-equiv="Content-Security-Policy" content="[^"]*connect-src [^;"]*)/, (m) => `${m} ${new URL(syncUrl).origin}`);
 writeFileSync('dist/index.html', html);
 for (const f of readdirSync('public')) if (!skip.has(f)) copyFileSync(`public/${f}`, `dist/${f}`);
 const off = Object.keys(FEATURES).filter((k) => !FEATURES[k]);
-console.log(`built dist/ (${stamp}) with ${puzzles} -> ${puzzleFile}${off.length ? `; parked: ${off.join(', ')}` : ''}`);
+const test = Object.keys(FEATURES).filter((k) => FEATURES[k] === 'test');
+console.log(`built dist/ (${stamp}) with ${puzzles} -> ${puzzleFile}${off.length ? `; parked: ${off.join(', ')}` : ''}${test.length ? `; test only: ${test.join(', ')}` : ''}; sync: ${syncUrl || 'not set up'}`);

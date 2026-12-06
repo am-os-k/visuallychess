@@ -2,7 +2,7 @@
 //  - shell (app code, styles, icons): renewed on every deploy, refreshed in the background;
 //  - data (puzzle file named by its content hash, engine wasm): kept across deploys, so a
 //    code update never re-downloads the multi-megabyte puzzle file.
-const SHELL_CACHE = 'bt-shell-20261206145159', DATA_CACHE = 'bt-data';
+const SHELL_CACHE = 'bt-shell-20261206210340', DATA_CACHE = 'bt-data';
 const SHELL = ['./', 'index.html', 'app.js', 'app.css', 'manifest.webmanifest', 'knight-192.png', 'knight-512.png',
   'knight-180.png', 'openings.json', 'endgames.json', 'stockfish-19-lite-single.js', 'maia-worker.js'].concat([]);   // + files of features that are switched on (build.mjs)
 const DATA = ['puzzles-6926b93c07.json', 'stockfish-19-lite-single.wasm'];
@@ -30,6 +30,8 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
+  // Lichess's way back after a login: its address holds a one-time code, so never keep a copy
+  if (url.pathname.endsWith('/lichess-login.html') || url.pathname.endsWith('/lichess-login.js')) return;
   e.respondWith((async () => {
     const dataCache = await caches.open(DATA_CACHE);
     const data = await dataCache.match(e.request);

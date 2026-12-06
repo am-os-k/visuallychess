@@ -11,7 +11,9 @@ import { initEndgames } from './endgame.js';
 import { initGames } from './games.js';
 import { createAnalysis } from './analysis.js';
 import { initPlay } from './play.js';
-import { FEATURES, parkFeatures } from './features.js';
+import { FEATURES, parkFeatures, isOn, testFeatures, setTestFeatures } from './features.js';
+import { LICHESS, startLogin, loadAuth, readPending, cancelPending, onAuthChange, checkAuth, logout } from './lichess.js';
+import { createSync } from './sync.js';
 import { maia } from './maia.js';
 import { TIME_CONTROLS, tcName, tcSpeed } from './timecontrol.js';
 import { net } from './net.js';
@@ -23,6 +25,16 @@ import { loadMeta, saveMeta, backupFileName, canShareFile, shareFirst, downloadF
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+// ?test=1 in the address switches test features on for this browser, ?test=0 off (src/features.js)
+try {
+  const q = new URLSearchParams(location.search);
+  if (q.has('test')) {
+    setTestFeatures(q.get('test') !== '0');
+    q.delete('test');
+    const rest = q.toString();
+    history.replaceState(null, '', location.pathname + (rest ? `?${rest}` : '') + location.hash);
+  }
+} catch { /* fine */ }
 parkFeatures();   // hide the parts of parked features (src/features.js)
 
 // ------------------------------------------------------------------ storage --
@@ -89,7 +101,26 @@ let progress = normaliseProgress(load(KEY_P, null));
 const meta = loadMeta();
 const saveSettings = () => { save(KEY_S, settings); meta.settingsAt = Date.now(); saveMeta(meta); };
 net.offline = !!settings.offline;
-const saveProgress = () => { save(KEY_P, progress); renderBackupNotice(); };
+const saveProgress = () => { save(KEY_P, progress); renderBackupNotice(); if (!applyingSync) sync.soon(); };
+// Sync with the other devices of the Lichess account (src/sync.js): what comes back is merged
+// like a backup file; saved opening lines are kept from both sides.
+let applyingSync = false;
+const sync = createSync({
+  getProgress: () => progress,
+  getLines: () => settings.savedLines || [],
+  apply(data, lines) {
+    let got = null;
+    if (data) {
+      const merged = mergeProgress(progress, normaliseProgress(data), { puzzleRd });
+      const c = compare(progress, merged);
+      if (c.changed) { applyingSync = true; try { setProgress(merged); } finally { applyingSync = false; } got = c; }
+    }
+    const l = unionSavedLines(settings.savedLines, lines);
+    if (l.length !== (settings.savedLines || []).length) { settings.savedLines = l; saveSettings(); }
+    return got;
+  },
+  onChange: () => { if (currentTab === 'settings') { renderAccount(); renderBackup(); } },
+});
 // Another tab of the app saved progress: merge it in, so neither tab overwrites the other's results.
 window.addEventListener('storage', (e) => {
   if (e.key !== KEY_P || !e.newValue) return;
@@ -1085,7 +1116,8 @@ const backupText = () => JSON.stringify(makeBackup({ progress, settings, setting
 
 function renderBackup() {
   const st = backupStatus(progress, meta);
-  let t = `Your progress is stored only in this browser (${meta.device.label}): ${describe(counts(progress)) || 'nothing yet'}. Last backup: ${ago(st.last)}`;
+  const synced = isOn('lichessLogin') && loadAuth() && sync.state.configured && sync.state.on;
+  let t = `Your progress is stored ${synced ? 'in this browser and synced with your Lichess account' : `only in this browser (${meta.device.label})`}: ${describe(counts(progress)) || 'nothing yet'}. Last backup: ${ago(st.last)}`;
   if (st.last && st.unsaved) t += `, ${plural(st.unsaved, 'new result')} since then`;
   t += '.';
   if (storageKept === false && st.unsaved + resultsTotal() > 0) t += " This browser may clear it if you don't use the app for a while, so keep a backup.";
@@ -1249,8 +1281,117 @@ function showTab(name) {
   if (name === 'games') { gamesUI?.show(); playUI.show(); } else { gamesUI?.hide(); playUI.hide(); }
   if (name === 'train' || name === 'opening') cg.redrawAll();   // (a redraw of a hidden board would draw NaN arrows)
   if (name === 'stats') { initStatsViews(); renderStats(); }
-  if (name === 'settings') { renderSettings(); renderBackup(); }
+  if (name === 'settings') { renderSettings(); renderBackup(); renderAccount(); refreshAccount(); }
   if (name === 'stats') renderBackupNotice();
+}
+
+// ---------------------------------------------------------- Lichess login --
+// Settings → Lichess account (src/lichess.js). The login itself finishes on lichess-login.html,
+// in this tab (browsers) or in a window of the installed app; this page hears about it through
+// storage events and a BroadcastChannel, and looks again whenever it comes back to the front.
+let liWaiting = 0;   // when this page opened a Lichess window (installed apps), until it reports back
+const liMsg = (text, cls = '') => { const m = $('li-msg'); m.textContent = text; m.className = `feedback ${cls}`.trim(); };
+function renderAccount() {
+  if (!isOn('lichessLogin')) return;
+  const a = loadAuth();
+  if (a || (liWaiting && !readPending())) liWaiting = 0;
+  if (liWaiting && Date.now() - liWaiting > 15 * 60e3) liWaiting = 0;
+  $('li-in').hidden = !a; $('li-out').hidden = !!a || !!liWaiting; $('li-wait').hidden = !!a || !liWaiting;
+  if (a) { $('li-user').textContent = a.username; $('li-user').href = `${LICHESS}/@/${encodeURIComponent(a.username)}`; }
+  const sy = sync.state;
+  $('li-sync-row').hidden = !sy.configured; $('li-more').hidden = !sy.configured;
+  $('li-sync-on').checked = sy.on;
+  $('li-sync-now').hidden = !sy.configured || !sy.on;
+  $('li-sync-now').disabled = sync.busy;
+  $('li-sync-status').textContent = syncStatus(sy);
+  const preview = window.top !== window.self;   // the claude.ai preview runs the app in a frame
+  $('li-login').disabled = preview;
+  if (preview && !a) liMsg('Logging in works on the website itself, not in this preview.');
+}
+function syncStatus(sy) {
+  if (!sy.configured) return 'Syncing your progress between devices comes next.';
+  if (!sy.on) return 'Sync is off on this device.';
+  if (sync.busy) return 'Syncing…';
+  if (net.offline) return 'Offline mode is on, so nothing is synced.';
+  if (sy.err === 'network') return 'Couldn\'t sync: no connection. It tries again by itself.';
+  if (sy.err && sy.err !== 'login') return `Couldn't sync (${sy.err}). It tries again later.`;
+  if (!sy.at) return 'Not synced yet.';
+  const m = Math.floor((Date.now() - sy.at) / 60e3);
+  const when = m < 1 ? 'just now' : m < 60 ? `${m} minute${m === 1 ? '' : 's'} ago`
+    : new Date(sy.at).toDateString() === new Date().toDateString() ? `today at ${new Date(sy.at).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}` : `on ${fmtWhen(sy.at)}`;
+  return `Synced ${when}.`;
+}
+// Sync now, and say what came from the other devices
+async function syncAndSay(opts) {
+  const r = await sync.now(opts);
+  if (r && typeof r === 'object' && r.changed) {
+    const added = describe(r.added, 'miniature run');
+    liMsg(added ? `From your other devices: ${added}.` : 'Synced with your other devices.', 'good');
+  } else if (r === 'login') liMsg('Your Lichess login ended (it expired or was cancelled on Lichess). Log in again to sync.', 'bad');
+  renderAccount();
+  return r;
+}
+// at most once a day: is the login still good on Lichess's side?
+function refreshAccount() {
+  if (!isOn('lichessLogin') || !loadAuth()) return;
+  checkAuth().then((r) => {
+    if (r === 'ended') liMsg('Your Lichess login ended (it expired or was cancelled on Lichess). Log in again to continue.', 'bad');
+    renderAccount();
+  });
+}
+function bindAccount() {
+  $('li-login').onclick = () => {
+    liMsg('');
+    let started;
+    try { started = startLogin(); } catch (e) { liMsg(`Can't log in now: ${e.message}.`, 'bad'); return; }
+    started.then((mode) => { if (mode === 'window') { liWaiting = Date.now(); renderAccount(); } })
+      .catch((e) => liMsg(`Couldn't start the login (${e.message}).`, 'bad'));
+  };
+  $('li-cancel').onclick = () => { liWaiting = 0; cancelPending(); liMsg(''); renderAccount(); };
+  $('li-logout').onclick = async () => {
+    liMsg('');
+    sync.forget();
+    const revoked = await logout();
+    renderAccount();
+    liMsg(revoked ? 'Logged out. The login is cancelled on Lichess too.'
+      : 'Logged out here. Lichess couldn\'t be reached to cancel the login there; you can do that under Lichess → Preferences → Security.');
+  };
+  $('li-sync-on').onchange = (e) => { liMsg(''); sync.setOn(e.target.checked); renderAccount(); };
+  $('li-sync-now').onclick = () => { liMsg(''); syncAndSay(); };
+  $('li-delete').onclick = () => { $('li-delete-ask').hidden = false; };
+  $('li-delete-no').onclick = () => { $('li-delete-ask').hidden = true; };
+  $('li-delete-ok').onclick = async () => {
+    $('li-delete-ask').hidden = true;
+    try { await sync.deleteRemote(); liMsg('Your synced data is deleted, and sync is off on this device.', 'good'); }
+    catch (e) { liMsg(`Couldn't delete it (${e.message}). Try again later.`, 'bad'); }
+    renderAccount();
+  };
+  let wasIn = !!loadAuth();
+  onAuthChange(() => {
+    const was = liWaiting;
+    renderAccount();
+    const isIn = !!loadAuth();
+    if (was && isIn) liMsg('You\'re logged in.', 'good');
+    if (isIn && !wasIn) syncAndSay();          // just logged in (here or in the login window): first sync
+    if (!isIn && wasIn) sync.forget();
+    wasIn = isIn;
+  });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && currentTab === 'settings') renderAccount(); });
+  window.addEventListener('focus', () => { if (currentTab === 'settings') renderAccount(); });
+  // About page: tap the title five times to switch test features on or off (also inside an installed app)
+  let taps = [];
+  $('about-title').addEventListener('click', () => {
+    const now = Date.now();
+    taps = taps.filter((t) => now - t < 3000).concat(now);
+    if (taps.length < 5) return;
+    taps = [];
+    setTestFeatures(!testFeatures());
+    parkFeatures();
+    const n = $('test-note');
+    n.textContent = testFeatures() ? 'Test features are on in this browser: Log in with Lichess (Settings). Tap the title five times again to switch them off.'
+      : 'Test features are off again.';
+    n.hidden = false;
+  });
 }
 
 // ------------------------------------------------------- section settings --
@@ -1289,6 +1430,7 @@ function bind() {
   // links between pages (home cards, about, the name in the header)
   document.addEventListener('click', (e) => { const g = e.target.closest('[data-go]'); if (g) { e.preventDefault(); showTab(g.dataset.go); } });
   $('update-box').onclick = () => location.reload();   // the new version is already installed (sw.js)
+  bindAccount();
   for (const b of document.querySelectorAll('.tune')) b.onclick = () => setTune(b.dataset.tune, tuning !== b.dataset.tune);
   for (const b of document.querySelectorAll('[data-tune-done]')) b.onclick = () => setTune(b.dataset.tuneDone, false);
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && tuning) { e.preventDefault(); setTune(tuning, false); } });
@@ -1486,6 +1628,7 @@ function upgradeStoredProgress() {
   if (Object.keys(progress.ratings).some((k) => /^o:[a-z]+:[1-8]$/.test(k))) { progress = deriveRatings(progress, { puzzleRd }); changed = true; }
   if (changed) save(KEY_P, progress);
   renderBackupNotice();
+  if (isOn('lichessLogin')) syncAndSay();   // what the other devices added while this one was closed
   keepStorage().then((ok) => { storageKept = ok; });
 }
 init();

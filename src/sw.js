@@ -30,6 +30,8 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
+  // Lichess's way back after a login: its address holds a one-time code, so never keep a copy
+  if (url.pathname.endsWith('/lichess-login.html') || url.pathname.endsWith('/lichess-login.js')) return;
   e.respondWith((async () => {
     const dataCache = await caches.open(DATA_CACHE);
     const data = await dataCache.match(e.request);

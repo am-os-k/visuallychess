@@ -270,3 +270,24 @@ export function unionSavedLines(a = [], b = []) {
   }
   return out;
 }
+
+// ------------------------------------------------------------------ sync ---
+/**
+ * The part of p a device sends when it syncs again: results from `since` on (its own clock), plus
+ * what was deleted and the last reset, so the server copy (merged with mergeProgress) catches up.
+ * Results merged in from other devices may come along too; merging twice changes nothing.
+ */
+export function progressSince(p, since) {
+  const recent = (x) => x.t > since;
+  const out = { v: FORMAT, attempts: p.attempts.filter(recent), endgames: p.endgames.filter(recent),
+    rounds: p.rounds.filter(recent), votes: (p.votes || []).filter(recent), games: {}, del: p.del, clearedAt: p.clearedAt };
+  for (const [id, g] of Object.entries(p.games || {})) if (Math.max(g.last || 0, g.tag || 0, g.untag || 0) > since) out.games[id] = g;
+  if (p.maia) out.maia = { games: p.maia.games.filter(recent) };
+  return out;
+}
+/** Progress without what the app recalculates anyway (ratings and their history): the stored copy. */
+export function withoutRatings(p) {
+  const out = { ...p };
+  delete out.ratings;
+  return out;
+}

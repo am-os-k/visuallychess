@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- The browser enforces this list: the app can only talk to itself and the hosts under connect-src, and only when you use those features. build.mjs removes the hosts of parked features (src/features.js). -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://lichess.org; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <title>visuallychess</title>
 <link rel="icon" href="knight-192.png">
@@ -124,7 +124,8 @@
     <!-- ABOUT: only reachable from the home page -->
     <div class="pane" id="pane-about" hidden>
       <div class="box about">
-        <h1>About visuallychess</h1>
+        <h1 id="about-title">About visuallychess</h1>
+        <p class="muted small" id="test-note" role="status" hidden></p>
         <p>visuallychess trains one skill: seeing the position in your head. It started with blind tactics: the board stays a few moves before a puzzle, and you play those moves in your mind before you solve it. The puzzles come from the <a href="https://database.lichess.org/#puzzles" target="_blank" rel="noopener noreferrer">Lichess puzzle database</a> and are picked strictly: well liked by Lichess players, and without a single mistake or blunder (by Lichess's own analysis) in the moves you visualise, so no strange move distracts you along the way.</p>
         <p>From there it grew: opening puzzles where you picture the whole game from move 1, blindfold endgames against <a href="https://stockfishchess.org" target="_blank" rel="noopener noreferrer">Stockfish</a> or <a href="https://www.maiachess.com" target="_blank" rel="noopener noreferrer">Maia</a>, and whole blindfold games against Maia, an engine that plays like a human of your level. Each has its own rating, so you can follow your progress.</p>
         <p>The idea came from an episode of the <a href="https://www.perpetualchesspod.com/new-blog/2026/3/3/ep-474-nm-han-schut-on-gm-jan-timmans-legacy-chess-improvement-amp-using-llms-to-create-helpful-chess-tools" target="_blank" rel="noopener noreferrer">Perpetual Chess Podcast with Han Schut</a> and from the <a href="https://listudy.org/en/features/blind-tactics" target="_blank" rel="noopener noreferrer">blind tactics on Listudy</a>.</p>
@@ -583,6 +584,33 @@
         </div>
         <p class="muted small">More lines share the same thinking time (1.2 s per position), so each one is a little less deep.</p>
       </div>
+      <div class="box" id="lichess-box" data-feature="lichessLogin">
+        <h2>Lichess account</h2>
+        <div id="li-out">
+          <p class="small">Optional: log in with your Lichess account, so your progress can follow you between your devices (coming soon). Lichess only tells visuallychess your username; the app gets no other access to your account.</p>
+          <div class="actions wrap"><button type="button" id="li-login" class="primary">Log in with Lichess</button></div>
+        </div>
+        <div id="li-wait" hidden>
+          <p class="small">Finish logging in on Lichess, in the window that just opened.</p>
+          <div class="actions wrap"><button type="button" id="li-cancel">Cancel</button></div>
+        </div>
+        <div id="li-in" hidden>
+          <p class="small">Logged in as <a id="li-user" target="_blank" rel="noopener noreferrer"></a>.</p>
+          <label class="row check" id="li-sync-row"><input id="li-sync-on" type="checkbox"> Sync my progress with my other devices</label>
+          <p class="small muted" id="li-sync-status"></p>
+          <div class="actions wrap"><button type="button" id="li-sync-now">Sync now</button><button type="button" id="li-logout">Log out</button></div>
+          <details class="small li-more" id="li-more">
+            <summary>What is synced, and deleting it</summary>
+            <p>Your results (puzzles, endgames, games against Maia, thumbs up and down), so your ratings and statistics are the same on every device, and your saved opening lines. Settings stay as they are on each device. They are kept with your Lichess username on a server of Scaleway in Paris, and merged the same way as backup files: nothing is lost when two devices change things.</p>
+            <div class="actions wrap"><button type="button" id="li-delete" class="danger">Delete my synced data…</button></div>
+            <div id="li-delete-ask" hidden>
+              <p>Delete the copy on the server? The progress on this device stays, and sync switches off here. Other devices that still sync send theirs again, so switch sync off there first.</p>
+              <div class="actions wrap"><button type="button" id="li-delete-ok" class="danger">Delete</button><button type="button" id="li-delete-no">Cancel</button></div>
+            </div>
+          </details>
+        </div>
+        <div id="li-msg" class="feedback" role="status"></div>
+      </div>
       <div class="box" id="backup">
         <h2>Backup &amp; other devices</h2>
         <p class="small" id="bk-summary"></p>
@@ -622,9 +650,11 @@
       </div>
       <div class="box" id="privacy-box">
         <h2>Privacy</h2>
-        <p class="small">No account, no cookies, no analytics, no ads, no Google. Your progress and settings stay in this browser; back them up as a file under Backup &amp; other devices, above. Backup files go only where you send them. Puzzles, endgame positions, opening names, Stockfish and Maia (fetched from this site the first time you play it) are part of the app, so training works offline.</p>
-        <p class="small">The app doesn't contact any other site.</p>
+        <p class="small">No account needed, no cookies, no analytics, no ads, no Google. Your progress and settings stay in this browser; back them up as a file under Backup &amp; other devices, above. Backup files go only where you send them. Puzzles, endgame positions, opening names, Stockfish and Maia (fetched from this site the first time you play it) are part of the app, so training works offline.</p>
+        <p class="small">The app doesn't contact any other site<span data-feature="lichessLogin">, except Lichess and the sync server when you use Log in with Lichess</span>.</p>
         <ul class="small privacy-list">
+          <li data-feature="lichessLogin"><b>Log in with Lichess</b> (optional): you log in on lichess.org itself, and Lichess tells the app only your username, without any other access to your account. The login stays on this device, never goes into backup files, and Log out also cancels it at Lichess.</li>
+          <li data-feature="lichessLogin"><b>Sync</b> (when you're logged in and it's switched on): your results and saved opening lines are kept with your Lichess username on a server of Scaleway in Paris, so your devices can share them. Settings → Lichess account → Delete my synced data removes that copy.</li>
           <li data-feature="gameImport"><b>Loading your games</b> (My games, endgame scan): lichess.org or api.chess.com receive the username you enter.</li>
           <li><b>Links</b> (to Lichess puzzles and games, and on the About page) open in a new tab, without telling the other site where you came from.</li>
         </ul>
