@@ -219,7 +219,9 @@ const sel = await page.evaluate(() => ({ body: getComputedStyle(document.body).u
   board: getComputedStyle(document.querySelector('.cg-wrap')).userSelect,
   button: getComputedStyle(document.querySelector('button')).userSelect,
   input: getComputedStyle(document.getElementById('move-in')).userSelect }));
-const st = await page.$('#info dd'); const bb = await st.boundingBox();   // (short labels and messages aren't selectable)
+const dds = await page.$$('#info dd');   // a line without a link (a click on the puzzle link selects nothing)
+const plain = await page.$$eval('#info dd', (d) => d.findIndex((x) => !x.querySelector('a')));
+const st = dds[Math.max(0, plain)]; const bb = await st.boundingBox();   // (short labels and messages aren't selectable)
 await page.mouse.click(bb.x + 5, bb.y + bb.height / 2, { count: 3 }); await wait(50);
 const picked = await page.evaluate(() => window.getSelection().toString());
 await page.evaluate(() => window.getSelection().removeAllRanges());

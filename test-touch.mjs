@@ -48,8 +48,9 @@ async function holdDrag(from, to, rest = HOLD + 80) {
 // no rest: finger down and dragging at once (what used to be a drag, now a swipe)
 async function flick(from, to) {
   const [x1, y1] = await xy(from), [x2, y2] = await xy(to);
+  const d = Math.hypot(x2 - x1, y2 - y1), n = Math.max(2, Math.min(8, Math.floor(d / 20)));   // at least 20 px per step
   await T.touchStart(x1, y1);
-  for (let i = 1; i <= 8; i++) { await T.touchMove(x1 + ((x2 - x1) * i) / 8, y1 + ((y2 - y1) * i) / 8); await wait(6); }
+  for (let i = 1; i <= n; i++) await T.touchMove(x1 + ((x2 - x1) * i) / n, y1 + ((y2 - y1) * i) / n);
   await T.touchEnd(); await wait(400);
 }
 async function tap(sq) { const [x, y] = await xy(sq); await T.touchStart(x, y); await wait(40); await T.touchEnd(); await wait(250); }

@@ -303,7 +303,6 @@ input.num{width:64px;min-height:36px;border:1px solid var(--line);border-radius:
 .an-out{font-variant-numeric:tabular-nums;color:var(--strong)}
 .an-out b{font-weight:700}.an-out .bad{color:var(--bad)}
 
-.an-tip{margin:6px 0 0}
 .an-line{margin-top:8px;line-height:2;font-size:15px}
 .an-line .n{color:var(--muted);margin-left:4px}
 .an-line .m{padding:2px 5px;border-radius:3px;cursor:pointer;color:var(--strong)}

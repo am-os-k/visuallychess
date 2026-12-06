@@ -43,7 +43,7 @@ for (let i = 0; i < sol.length; i += 2) {
 let s = await anState('#pz-an');
 check(s.shown && !s.on, 'after the puzzle: Stockfish switch shown, off by default', JSON.stringify(s));
 check(await arrows('#board') === 0, 'no arrow while Stockfish is off');
-check(await page.$eval('#pz-an', (e) => /Step back and move the pieces/.test(e.querySelector('.an-tip')?.textContent || '')), 'Stockfish off: the step-back tip is shown');
+check(await page.$eval('#pz-an', (e) => !e.querySelector('.an-tip') && !/Step back and move/.test(e.textContent)), 'Stockfish off: no tip either');
 await page.click('#pz-an .an-switch'); await wait(200);
 await ready('#pz-an');
 s = await anState('#pz-an');
