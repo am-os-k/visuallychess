@@ -10,13 +10,7 @@
 // move back.
 //
 // Dragging and clicking can each be switched off in Settings (src/board.js inputPrefs).
-//
-// Touch screens with dragging on: the finger has to rest on the board for a moment (TOUCH_HOLD_MS)
-// before a drag can start. Moving it further than TOUCH_SLOP_PX before that is a swipe: the page
-// scrolls and nothing is played. A tap is a click, as before. The square lights up once the drag
-// can start (or when a tap selects it). A second tap only plays the move when the finger is lifted
-// without swiping, so scrolling with a square selected plays nothing either. Mouse: unchanged.
-import { inputPrefs, TOUCH_HOLD_MS, TOUCH_SLOP_PX } from './board.js';
+import { inputPrefs } from './board.js';
 
 const DRAG_PX = 4;                                   // movement that turns a press into a drag
 const PROMO = ['queen', 'knight', 'rook', 'bishop']; // picker order, as on Lichess
@@ -30,7 +24,7 @@ const LETTER = { queen: 'q', knight: 'n', rook: 'r', bishop: 'b' };
  */
 export function blindInput(cg, el, { active, color, promotes, onMove }) {
   let sel = null;        // square picked by a first click, waiting for the second
-  let press = null;      // pointer down on the board: { id, from, x, y, moved, wasSel, touch, second, armed, timer }
+  let press = null;      // pointer down on the board: { id, from, x, y, moved, wasSel }
   let promo = null;      // the open promotion picker
   let marked = false;
   el.classList.add('vc-input');
@@ -54,7 +48,6 @@ export function blindInput(cg, el, { active, color, promotes, onMove }) {
     cg.state.dom.redraw();
   }
   function cancel() {
-    if (press) clearTimeout(press.timer);
     sel = null; press = null;
     el.classList.remove('vc-dragging');
     promo?.remove(); promo = null;
@@ -96,39 +89,27 @@ export function blindInput(cg, el, { active, color, promotes, onMove }) {
     if (!e.isPrimary || e.button !== 0 || (!inputPrefs.drag && !inputPrefs.click)) return;
     const sq = squareAt(e.clientX, e.clientY);
     if (!sq) return;
-    const touch = e.pointerType === 'touch';
     // mouse: keep the focus in the move box, select no text, and leave chessground out of it
     if (e.pointerType === 'mouse') e.preventDefault();
-    if (sel && sq !== sel && !touch) { const from = sel; sel = null; attempt(from, sq); return; }   // second click
-    // touch with dragging on: a drag can start only after the finger has rested for a moment
-    const hold = touch && inputPrefs.drag;
-    const p = press = { id: e.pointerId, from: sq, x: e.clientX, y: e.clientY, moved: false, wasSel: sel === sq,
-      touch, second: touch && sel && sq !== sel ? sel : null, armed: !hold, timer: 0 };
-    if (hold) p.timer = setTimeout(() => { if (press === p) { p.armed = true; mark(p.from); } }, TOUCH_HOLD_MS);
-    else if (!p.second) mark(sq);
+    if (sel && sq !== sel) { const from = sel; sel = null; attempt(from, sq); return; }   // second click
+    press = { id: e.pointerId, from: sq, x: e.clientX, y: e.clientY, moved: false, wasSel: sel === sq };
+    mark(sq);
     try { el.setPointerCapture(e.pointerId); } catch { /* already released */ }
   });
   el.addEventListener('pointermove', (e) => {
-    if (!press || e.pointerId !== press.id || press.moved) return;
-    const d = Math.hypot(e.clientX - press.x, e.clientY - press.y);
-    if (press.touch && !press.armed) { if (d > TOUCH_SLOP_PX) cancel(); return; }   // a swipe: let the page scroll
-    if (press.touch && !inputPrefs.drag) { if (d > TOUCH_SLOP_PX) cancel(); return; }
-    if (inputPrefs.drag && d >= DRAG_PX) { press.moved = true; el.classList.add('vc-dragging'); }
+    if (!press || e.pointerId !== press.id || press.moved || !inputPrefs.drag) return;
+    if (Math.hypot(e.clientX - press.x, e.clientY - press.y) >= DRAG_PX) { press.moved = true; el.classList.add('vc-dragging'); }
   });
-  // once a touch drag has started, the page must not scroll under it (set up front: iOS needs that)
-  el.addEventListener('touchmove', (e) => { if (press && press.touch && press.armed && inputPrefs.drag && e.cancelable) e.preventDefault(); }, { passive: false });
   el.addEventListener('pointerup', (e) => {
     if (!press || e.pointerId !== press.id) return;
     const p = press;
     press = null;
-    clearTimeout(p.timer);
     el.classList.remove('vc-dragging');
     if (!active()) { cancel(); return; }
     const sq = squareAt(e.clientX, e.clientY);
     if (sq && sq !== p.from && p.moved) { attempt(p.from, sq); return; }   // dropped on another square
-    if (p.second) { sel = null; attempt(p.second, p.from); return; }      // touch: the second tap of a click move
     // let go on the square it started from: a click (selects, or deselects if it was selected)
-    if (sq === p.from && !p.wasSel && inputPrefs.click) { sel = p.from; mark(sel); return; }
+    if (sq === p.from && !p.wasSel && inputPrefs.click) { sel = p.from; return; }
     cancel();                                                             // off the board, or nothing to do
   });
   el.addEventListener('pointercancel', (e) => { if (press && e.pointerId === press.id) cancel(); });

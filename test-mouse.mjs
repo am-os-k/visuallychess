@@ -200,7 +200,7 @@ await freshPuzzle();
 check(await reviewMove('drag'), 'only dragging on: after the puzzle dragging works');
 await freshPuzzle();
 await page.click('[data-tab=settings]'); await page.click('#set-click'); await page.click('[data-tab=train]'); await wait(150);
-check(await page.$eval(`${B} cg-board`, (e) => getComputedStyle(e).touchAction) === 'pan-y', 'dragging on: a quick swipe may still scroll the page (a touch drag needs a short rest, test-touch.mjs)');
+check(await page.$eval(`${B} cg-board`, (e) => getComputedStyle(e).touchAction) === 'none', 'dragging on: no page scrolling from the board (as on Lichess)');
 
 // after the puzzle: the analysis board moves real pieces, still without dots
 await page.click('#btn-solution'); await wait(300);
@@ -317,11 +317,11 @@ if (!s2.done) {
   await page.waitForFunction(() => !window.__bt.cur.busy && !window.__bt.cur.done);
   s = await pz(); [f, t] = fromTo(s.fen, s.sol);
   p1 = await pos(B, f); p2 = await pos(B, t);
-  await page.touchscreen.touchStart(p1.x, p1.y); await wait(180);   // a finger drag starts after a short rest (test-touch.mjs)
+  await page.touchscreen.touchStart(p1.x, p1.y);
   for (let i = 1; i <= 8; i++) await page.touchscreen.touchMove(p1.x + (p2.x - p1.x) * i / 8, p1.y + (p2.y - p1.y) * i / 8);
   await page.touchscreen.touchEnd(); await wait(80);
   s2 = await pz();
-  check(s2.step === s.step + 1 && !s2.failed, 'phone: a finger drag (after a short rest) plays the move', s2.fb);
+  check(s2.step === s.step + 1 && !s2.failed, 'phone: a finger drag plays the move', s2.fb);
 }
 await page.screenshot({ path: '/home/claude/shots/mouse-phone.png' });
 

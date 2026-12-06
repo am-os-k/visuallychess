@@ -38,6 +38,7 @@ const DEFAULTS = { plies: 6, diff: '0', rmin: 1000, rmax: 2000, bmin: 1500, bmax
   engineOn: false,    // after a puzzle or game: Stockfish's best moves + evaluation (switch under the board)
   engineLines: 1,     // how many of its best lines (1–3)
   dragMoves: true,    // moves by dragging on the board (Settings → Board & input; typing always works)
+  dragWarned: false,  // touch screens: the "board no longer scrolls" note was shown (first time dragging is switched on)
   clickMoves: true,   // moves by clicking two squares
   mgShare: 60,        // Tactics: % of puzzles from the middlegame side (every puzzle not tagged endgame,
                       // opening-phase ones included); the rest endgames (Tactics settings)
@@ -818,7 +819,19 @@ function bindSettings() {
   $('set-lines').oninput = (e) => { $('set-lines-val').textContent = e.target.value; };
   $('set-lines').onchange = (e) => { settings.engineLines = Number(e.target.value); saveSettings(); document.dispatchEvent(new Event('vc:engine')); };
   $('set-keypad').onchange = (e) => { settings.keypad = e.target.checked; changed(false); };
-  $('set-drag').onchange = (e) => { settings.dragMoves = e.target.checked; saveSettings(); applyInputPrefs(); };
+  $('set-drag').onchange = (e) => {
+    settings.dragMoves = e.target.checked; saveSettings(); applyInputPrefs();
+    // touch screens, once: with dragging on the board doesn't scroll, and a swipe on it is a move
+    if (e.target.checked && !settings.dragWarned && matchMedia('(pointer: coarse)').matches) {
+      settings.dragWarned = true; saveSettings();
+      $('drag-pop').hidden = false; $('drag-pop-ok').focus({ preventScroll: true });
+    }
+  };
+  const hideDragPop = () => { $('drag-pop').hidden = true; };
+  $('drag-pop-ok').onclick = hideDragPop;
+  $('drag-pop-x').onclick = hideDragPop;
+  $('drag-pop-off').onclick = () => { hideDragPop(); $('set-drag').checked = false; settings.dragMoves = false; saveSettings(); applyInputPrefs(); };
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('drag-pop').hidden) { e.preventDefault(); e.stopPropagation(); hideDragPop(); } }, true);
   $('set-click').onchange = (e) => { settings.clickMoves = e.target.checked; saveSettings(); applyInputPrefs(); };
   $('set-arrows').onchange = (e) => { settings.drawArrows = e.target.checked; saveSettings(); applyInputPrefs(); };
   $('set-autoq').onchange = (e) => { settings.autoQueen = e.target.checked; saveSettings(); applyInputPrefs(); };

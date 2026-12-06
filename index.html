@@ -634,6 +634,15 @@
     </div>
   </section>
 </main>
+<!-- touch screens, the first time dragging is switched on (main.js) -->
+<div id="drag-pop" class="board-pop page-pop" role="alertdialog" aria-labelledby="drag-pop-title" aria-describedby="drag-pop-text" hidden>
+  <div class="pop-card">
+    <button type="button" class="pop-x" id="drag-pop-x" aria-label="Close">×</button>
+    <div class="pop-title" id="drag-pop-title">Dragging is on</div>
+    <p class="pop-text" id="drag-pop-text">On a touch screen you can no longer scroll the page by swiping on the board: a swipe there is played as a move, and in a puzzle a wrong move counts as a miss. Scroll from outside the board.</p>
+    <div class="pop-actions"><button type="button" class="primary" id="drag-pop-ok">Got it</button><button type="button" id="drag-pop-off">Switch dragging off</button></div>
+  </div>
+</div>
 <script src="app.js"></script>
 </body>
 </html>
