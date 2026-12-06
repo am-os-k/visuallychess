@@ -12,7 +12,7 @@ import { initGames } from './games.js';
 import { createAnalysis } from './analysis.js';
 import { initPlay } from './play.js';
 import { FEATURES, parkFeatures, isOn, testFeatures, setTestFeatures } from './features.js';
-import { LICHESS, startLogin, loadAuth, readPending, cancelPending, onAuthChange, checkAuth, logout } from './lichess.js';
+import { LICHESS, startLogin, loadAuth, readPending, cancelPending, onAuthChange, checkAuth, logout, isInstalledApp, loginMethod, setLoginMethod } from './lichess.js';
 import { createSync } from './sync.js';
 import { maia } from './maia.js';
 import { TIME_CONTROLS, tcName, tcSpeed } from './timecontrol.js';
@@ -1306,6 +1306,8 @@ function renderAccount() {
   $('li-sync-status').textContent = syncStatus(sy);
   const preview = window.top !== window.self;   // the claude.ai preview runs the app in a frame
   $('li-login').disabled = preview;
+  $('li-method-row').hidden = !isInstalledApp();   // testing: how an installed app reaches Lichess
+  $('li-method').value = loginMethod();
   if (preview && !a) liMsg('Logging in works on the website itself, not in this preview.');
 }
 function syncStatus(sy) {
@@ -1347,6 +1349,7 @@ function bindAccount() {
     started.then((mode) => { if (mode === 'window') { liWaiting = Date.now(); renderAccount(); } })
       .catch((e) => liMsg(`Couldn't start the login (${e.message}).`, 'bad'));
   };
+  $('li-method').onchange = (e) => { setLoginMethod(e.target.value); liMsg(''); };
   $('li-cancel').onclick = () => { liWaiting = 0; cancelPending(); liMsg(''); renderAccount(); };
   $('li-logout').onclick = async () => {
     liMsg('');

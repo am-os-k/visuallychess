@@ -72,8 +72,10 @@ async function setup(page, { standalone = false } = {}) {
     if (sa) {
       Object.defineProperty(navigator, 'standalone', { get: () => true });
       // the installed app's Lichess window: remember where it was sent
-      window.open = (url, name) => {
-        window.__opened = { url, name, sent: null };
+      window.open = (url, name, features = '') => {
+        const direct = url !== 'about:blank';
+        window.__opened = { url, name, features, sent: direct ? url : null };
+        if (/noopener/.test(features)) return null;   // as browsers do
         return { closed: false, close() { this.closed = true; }, location: { set href(v) { window.__opened.sent = v; } } };
       };
     }
@@ -114,6 +116,7 @@ check(fake.lastToken?.code_verifier?.length >= 43, 'the key exchange carried the
 check(await vis(page, '#li-in') && (await text(page, '#li-user')) === 'Tester', 'back in the app, Settings shows "Logged in as Tester"', await text(page, '#li-in'));
 check(await page.$eval('#li-user', (e) => e.href) === 'https://lichess.org/@/Tester', 'the name links to the Lichess profile');
 check(!page.url().includes('code='), 'no code left in the address', page.url());
+check(await page.$eval('#li-method-row', (e) => e.hidden), 'a browser tab shows no "Login method" choice');
 const auth = JSON.parse(await store(page, 'bt.v1.lichess'));
 check(auth.token === 'lio_fake1' && auth.username === 'Tester', 'the login is stored under its own key');
 check(!(await store(page, 'bt.v1.lichessPending')), 'the started login is cleared');
@@ -149,10 +152,12 @@ await page.close(); await ctx.close();
 // ------------------------------------------------- installed app: own window ---
 ctx = await b.createBrowserContext();
 page = await open(ctx, APP + '?test=1', { standalone: true, vp: { width: 390, height: 700, isMobile: true, hasTouch: true } });
+check(await vis(page, '#li-method-row') && await page.$eval('#li-method', (e) => e.value) === 'window', 'installed app: the test choice "Login method" shows, Window by default');
+await page.screenshot({ path: '/home/claude/shots/login-method-phone.png' });
 await page.click('#li-login');
 await page.waitForFunction(() => window.__opened?.sent);
 const opened = await page.evaluate(() => window.__opened);
-check(opened.url === 'about:blank' && opened.sent.startsWith('https://lichess.org/oauth?'), 'installed app: Lichess opens in a window of its own, opened straight from the tap', opened.url);
+check(opened.url.startsWith('https://lichess.org/oauth?') && /noopener/.test(opened.features), 'installed app: Lichess opens straight in a window of its own (no blank page first, noopener)', `${opened.url.slice(0, 40)} ${opened.features}`);
 check(page.url().startsWith(APP), 'installed app: the app itself stays where it is');
 check(await vis(page, '#li-wait') && !(await vis(page, '#li-login')), 'installed app: Settings waits for the Lichess window');
 await page.screenshot({ path: '/home/claude/shots/login-wait-phone.png' });
@@ -170,6 +175,19 @@ check(await vis(win, '#back'), 'a window that can\'t close itself offers "Back t
 await page.screenshot({ path: '/home/claude/shots/login-in-phone.png' });
 await win.screenshot({ path: '/home/claude/shots/login-window.png' });
 await win.close();
+
+// ------------------------------------ installed app, "Same page" (test choice) ---
+{
+  const c2 = await b.createBrowserContext();
+  const p2 = await open(c2, APP + '?test=1', { standalone: true, vp: { width: 390, height: 700, isMobile: true, hasTouch: true } });
+  await p2.select('#li-method', 'page');
+  check(await store(p2, 'bt.v1.loginMethod') === '"page"', 'the choice "Same page" is kept on this device');
+  await p2.click('#li-login');
+  await p2.waitForFunction(() => location.pathname === '/' && window.__bt && localStorage.getItem('bt.v1.lichess'), { timeout: 15000 });
+  await p2.waitForFunction(() => !document.getElementById('li-in').hidden, { timeout: 5000 }).catch(() => {});
+  check(!(await p2.evaluate(() => window.__opened)) && await vis(p2, '#li-in'), 'installed app with "Same page": the app itself goes to Lichess and comes back logged in, no window');
+  await p2.close(); await c2.close();
+}
 
 // ------------------------------------------- login ended on Lichess's side ---
 const t = JSON.parse(await store(page, 'bt.v1.lichess')).token;
