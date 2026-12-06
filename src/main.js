@@ -185,6 +185,16 @@ const pzInput = blindInput(cg, boardEl, { active: () => !!cur && !cur.done, colo
 // After a puzzle: step back, try other moves, Stockfish on request (src/analysis.js).
 const pzAn = createAnalysis({ cg, box: $('pz-an'), settings, save: () => saveSettings(), navEl: $('review'),
   onView: ({ k }) => { if (cur && cur.done) { cur.view = k; renderMoves(); } } });
+// Narrow layout (board above the panel, as on phones): a small "Next puzzle" in the row under the
+// board once the puzzle is over, so you don't have to scroll down to the big one. Shown whenever
+// the big one is (CSS shows it only in the narrow layout).
+{
+  const mini = document.createElement('button');
+  Object.assign(mini, { type: 'button', id: 'pz-next-mini', className: 'primary an-next', textContent: 'Next puzzle', hidden: true });
+  mini.onclick = () => $('btn-next').click();
+  $('pz-an').querySelector('.an-top').append(mini);
+  new MutationObserver(() => { mini.hidden = $('btn-next').hidden; }).observe($('btn-next'), { attributes: true, attributeFilter: ['hidden'] });
+}
 function lookFor(el) {
   el.classList.remove('t-blue', 't-green', 't-grey');
   if (settings.board !== 'brown') el.classList.add('t-' + settings.board);
