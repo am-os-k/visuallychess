@@ -3,24 +3,17 @@
 // only tells the app who you are (your Lichess username). The key Lichess hands out stays in this
 // browser (localStorage, its own entry), so it is never part of backup files.
 //
-// Two ways to reach Lichess:
-//  - in a browser tab: the tab itself goes to Lichess and comes back (lichess-login.html, then the app);
-//  - in an installed app (iPhone home screen, Mac Dock, …): Lichess opens in a window of the app's
-//    own, opened straight from the tap with Lichess's address and no link back to the app
-//    (noopener). lichess-login.html finishes there and tells the app. (December 2026, being tested:
-//    the first version opened a blank window and then sent it to Lichess; Safari's app windows then
-//    sent "Origin: null" and Lichess refused the login with "Cross origin request forbidden".)
-//    While testing, an installed app can use the browser tab's way instead ("Same page", see
-//    loginMethod), in case its own window keeps failing.
-// The result never relies on a link between the windows (Lichess's pages cut it anyway with
-// Cross-Origin-Opener-Policy): it travels through localStorage and a BroadcastChannel.
+// The page goes to Lichess and comes back (lichess-login.html, then the app), in a browser tab and
+// in an installed app alike (iPhone home screen, Mac Dock: tested December 2026, the login stays
+// inside the app). A window of its own was tried for installed apps and dropped: Safari's app
+// windows sent "Origin: null", and Lichess refused the login ("Cross origin request forbidden").
+// Other tabs of the app hear about a login or log out through localStorage and a BroadcastChannel.
 import { assertOnline } from './net.js';
 
 export const LICHESS = 'https://lichess.org';
 export const CLIENT_ID = 'visuallychess';
 export const KEY_AUTH = 'bt.v1.lichess';
 export const KEY_PENDING = 'bt.v1.lichessPending';
-export const KEY_METHOD = 'bt.v1.loginMethod';   // installed apps, while testing: 'window' (default) or 'page'
 const CHANNEL = 'vc-lichess';
 const PENDING_MAX = 30 * 60e3;       // a login started more than 30 minutes ago is not finished any more
 
@@ -63,55 +56,21 @@ export const isInstalledApp = () => !!(window.matchMedia?.('(display-mode: stand
 export const appUrl = (from = location.href) => new URL('./', from).href;
 export const returnUrl = (from = location.href) => new URL('lichess-login.html', appUrl(from)).href;
 
-/** How an installed app reaches Lichess while this is tested: 'window' (its own window) or 'page'
- *  (the app itself goes to Lichess and comes back, like a browser tab). Kept per device and app. */
-export function loginMethod() { return read(KEY_METHOD) === 'page' ? 'page' : 'window'; }
-export function setLoginMethod(m) { write(KEY_METHOD, m === 'page' ? 'page' : null); }
-
-// The next login's secrets, made ahead: the window has to open during the tap itself, with
-// Lichess's address already complete (the challenge takes a moment to compute).
-let prepared = null;
-export function prepareLogin() {
-  const verifier = randomString(48), state = randomString(16);
-  return challengeOf(verifier).then((challenge) => { prepared = { verifier, state, challenge }; return prepared; })
-    .catch(() => null);
-}
-if (typeof crypto !== 'undefined' && crypto.subtle) prepareLogin();
 function oauthUrl({ state, challenge }, redirect) {
   const q = new URLSearchParams({ response_type: 'code', client_id: CLIENT_ID, redirect_uri: redirect,
     code_challenge_method: 'S256', code_challenge: challenge, state });
   return `${LICHESS}/oauth?${q}`;
 }
 
-/**
- * Start logging in. Call it straight from the tap or click: an installed app may only open its
- * Lichess window during that tap. Resolves to 'window' (Lichess opened in a window of its own) or
- * 'redirect' (this tab is on its way to Lichess).
- */
+/** Start logging in: this page goes to Lichess. Throws at once when offline; the promise rejects
+ *  when the secrets can't be made. */
 export function startLogin() {
   assertOnline();
-  const own = isInstalledApp() && loginMethod() === 'window';
-  const redirect = returnUrl();
-  const ready = prepared;
-  prepared = null;
-  prepareLogin();                                  // for a next try
-  if (own && ready) {
-    write(KEY_PENDING, { state: ready.state, verifier: ready.verifier, redirect, mode: 'window', at: Date.now() });
-    window.open(oauthUrl(ready, redirect), '_blank', 'noopener');
-    return Promise.resolve('window');
-  }
-  // not prepared yet (only right after the app opened): the old way, a blank window sent on after
-  const w = own ? window.open('about:blank', '_blank') : null;   // null: blocked, or a browser tab
-  const mode = w ? 'window' : 'redirect';
   return (async () => {
-    try {
-      const p = ready || await prepareLogin();
-      if (!p) throw new Error('no secure random numbers here');
-      write(KEY_PENDING, { state: p.state, verifier: p.verifier, redirect, mode, at: Date.now() });
-      const url = oauthUrl(p, redirect);
-      if (w) w.location.href = url; else location.assign(url);
-      return mode;
-    } catch (e) { try { w?.close(); } catch { /* gone */ } throw e; }
+    const verifier = randomString(48), state = randomString(16), redirect = returnUrl();
+    const challenge = await challengeOf(verifier);
+    write(KEY_PENDING, { state, verifier, redirect, mode: 'redirect', at: Date.now() });
+    location.assign(oauthUrl({ state, challenge }, redirect));
   })();
 }
 

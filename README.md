@@ -3,7 +3,8 @@
 Chess visualisation training: blind tactics, opening visualisation, blindfold endgames and blindfold games
 against Maia. Future address: visuallychess.org.
 
-Static web app (PWA). No server code, no accounts needed, no cookies, no analytics.
+Static web app (PWA). No accounts needed, no cookies, no analytics. The only server code is the small sync
+function (`sync/`) for people who log in with Lichess to sync their progress between devices.
 
 ## Parked features
 
@@ -23,9 +24,8 @@ A switch can also be `'test'`: then the feature is only on in browsers where **t
 on, to try it on the live site first. Switch them on with `?test=1` in the address (`?test=0` = off) or by
 tapping the title of the About page five times (works inside an installed app, which has its own storage).
 
-| Test switch | What it is |
-| --- | --- |
-| `lichessLogin` | Settings → Lichess account: Log in with Lichess (below) |
+No feature is on test right now. `lichessLogin` (Log in with Lichess + sync, below) was tested this way and has
+been on for everyone since December 2026.
 
 ## Log in with Lichess
 
@@ -33,13 +33,13 @@ tapping the title of the About page five times (works inside an installed app, w
 OAuth 2 authorization code with PKCE (S256); Lichess needs no app registration or secret (client id
 `visuallychess`) and the app asks for **no scopes**: the login only gives the username (`/api/account`).
 
-- **Browser tab:** the tab goes to `lichess.org/oauth` and comes back to `lichess-login.html`, which swaps the
-  code for a key (`/api/token`) and returns to the app.
-- **Installed app** (`display-mode: standalone` / `navigator.standalone`): a redirect would leave the app (iOS
-  finishes it in Safari, whose storage the home-screen app can't see), so the tap opens a window of the app's own
-  (`window.open('about:blank')`, then sent to Lichess); `lichess-login.html` finishes in that window and closes.
-  Lichess sends `Cross-Origin-Opener-Policy: same-origin`, which cuts the link between the windows, so the result
-  travels through localStorage (`bt.v1.lichess`) and a BroadcastChannel (`vc-lichess`), never `window.opener`.
+- The page goes to `lichess.org/oauth` and comes back to `lichess-login.html`, which swaps the code for a key
+  (`/api/token`) and returns to the app. Same in browser tabs and installed apps: on the iPhone home-screen app
+  and the Mac Dock app the login stays inside the app (tested December 2026). Other tabs hear about a login or
+  log out through localStorage (`bt.v1.lichess`) and a BroadcastChannel (`vc-lichess`).
+- Tried and dropped: a window of its own for installed apps (`window.open`, first a blank page sent on to Lichess,
+  then Lichess's address directly with `noopener`). Safari's app windows sent `Origin: null` and Lichess refused
+  the login with "Cross origin request forbidden".
 - The key is kept in `bt.v1.lichess` only (never in settings, progress or backups); tokens last about a year
   and can't be renewed silently. The app checks it against `/api/account` at most once a day (401 → logged
   out with a note); Log out also revokes it (`DELETE /api/token`).

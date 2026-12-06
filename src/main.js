@@ -12,7 +12,7 @@ import { initGames } from './games.js';
 import { createAnalysis } from './analysis.js';
 import { initPlay } from './play.js';
 import { FEATURES, parkFeatures, isOn, testFeatures, setTestFeatures } from './features.js';
-import { LICHESS, startLogin, loadAuth, readPending, cancelPending, onAuthChange, checkAuth, logout, isInstalledApp, loginMethod, setLoginMethod } from './lichess.js';
+import { LICHESS, startLogin, loadAuth, onAuthChange, checkAuth, logout } from './lichess.js';
 import { createSync } from './sync.js';
 import { maia } from './maia.js';
 import { TIME_CONTROLS, tcName, tcSpeed } from './timecontrol.js';
@@ -1287,16 +1287,13 @@ function showTab(name) {
 
 // ---------------------------------------------------------- Lichess login --
 // Settings → Lichess account (src/lichess.js). The login itself finishes on lichess-login.html,
-// in this tab (browsers) or in a window of the installed app; this page hears about it through
-// storage events and a BroadcastChannel, and looks again whenever it comes back to the front.
-let liWaiting = 0;   // when this page opened a Lichess window (installed apps), until it reports back
+// which sends this page back here; other tabs hear about it through storage events and a
+// BroadcastChannel, and look again whenever they come back to the front.
 const liMsg = (text, cls = '') => { const m = $('li-msg'); m.textContent = text; m.className = `feedback ${cls}`.trim(); };
 function renderAccount() {
   if (!isOn('lichessLogin')) return;
   const a = loadAuth();
-  if (a || (liWaiting && !readPending())) liWaiting = 0;
-  if (liWaiting && Date.now() - liWaiting > 15 * 60e3) liWaiting = 0;
-  $('li-in').hidden = !a; $('li-out').hidden = !!a || !!liWaiting; $('li-wait').hidden = !!a || !liWaiting;
+  $('li-in').hidden = !a; $('li-out').hidden = !!a;
   if (a) { $('li-user').textContent = a.username; $('li-user').href = `${LICHESS}/@/${encodeURIComponent(a.username)}`; }
   const sy = sync.state;
   $('li-sync-row').hidden = !sy.configured; $('li-more').hidden = !sy.configured;
@@ -1306,8 +1303,6 @@ function renderAccount() {
   $('li-sync-status').textContent = syncStatus(sy);
   const preview = window.top !== window.self;   // the claude.ai preview runs the app in a frame
   $('li-login').disabled = preview;
-  $('li-method-row').hidden = !isInstalledApp();   // testing: how an installed app reaches Lichess
-  $('li-method').value = loginMethod();
   if (preview && !a) liMsg('Logging in works on the website itself, not in this preview.');
 }
 function syncStatus(sy) {
@@ -1346,11 +1341,8 @@ function bindAccount() {
     liMsg('');
     let started;
     try { started = startLogin(); } catch (e) { liMsg(`Can't log in now: ${e.message}.`, 'bad'); return; }
-    started.then((mode) => { if (mode === 'window') { liWaiting = Date.now(); renderAccount(); } })
-      .catch((e) => liMsg(`Couldn't start the login (${e.message}).`, 'bad'));
+    started.catch((e) => liMsg(`Couldn't start the login (${e.message}).`, 'bad'));
   };
-  $('li-method').onchange = (e) => { setLoginMethod(e.target.value); liMsg(''); };
-  $('li-cancel').onclick = () => { liWaiting = 0; cancelPending(); liMsg(''); renderAccount(); };
   $('li-logout').onclick = async () => {
     liMsg('');
     sync.forget();
@@ -1371,11 +1363,9 @@ function bindAccount() {
   };
   let wasIn = !!loadAuth();
   onAuthChange(() => {
-    const was = liWaiting;
     renderAccount();
     const isIn = !!loadAuth();
-    if (was && isIn) liMsg('You\'re logged in.', 'good');
-    if (isIn && !wasIn) syncAndSay();          // just logged in (here or in the login window): first sync
+    if (isIn && !wasIn) syncAndSay();          // just logged in in another tab: first sync
     if (!isIn && wasIn) sync.forget();
     wasIn = isIn;
   });
@@ -1391,7 +1381,7 @@ function bindAccount() {
     setTestFeatures(!testFeatures());
     parkFeatures();
     const n = $('test-note');
-    n.textContent = testFeatures() ? 'Test features are on in this browser: Log in with Lichess (Settings). Tap the title five times again to switch them off.'
+    n.textContent = testFeatures() ? 'Test features are on in this browser. Tap the title five times again to switch them off.'
       : 'Test features are off again.';
     n.hidden = false;
   });

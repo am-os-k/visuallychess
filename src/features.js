@@ -24,9 +24,10 @@ export const FEATURES = {
   maiaClock: false,
   // Games → Play Maia with the board visible (its own rating). Parked December 2026: blindfold only.
   maiaBoard: false,
-  // Settings → Lichess account: "Log in with Lichess" (src/lichess.js, lichess-login.html). Being
-  // tested December 2026; sync between devices is meant to build on it.
-  lichessLogin: 'test',
+  // Settings → Lichess account: "Log in with Lichess" (src/lichess.js, lichess-login.html) and sync
+  // between devices (src/sync.js, sync/). Tested on the live site behind the test switch, on for
+  // everyone since December 2026.
+  lichessLogin: true,
 };
 
 const TEST_KEY = 'bt.v1.test';

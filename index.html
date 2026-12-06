@@ -129,7 +129,7 @@
         <p>visuallychess trains one skill: seeing the position in your head. It started with blind tactics: the board stays a few moves before a puzzle, and you play those moves in your mind before you solve it. The puzzles come from the <a href="https://database.lichess.org/#puzzles" target="_blank" rel="noopener noreferrer">Lichess puzzle database</a> and are picked strictly: well liked by Lichess players, and without a single mistake or blunder (by Lichess's own analysis) in the moves you visualise, so no strange move distracts you along the way.</p>
         <p>From there it grew: opening puzzles where you picture the whole game from move 1, blindfold endgames against <a href="https://stockfishchess.org" target="_blank" rel="noopener noreferrer">Stockfish</a> or <a href="https://www.maiachess.com" target="_blank" rel="noopener noreferrer">Maia</a>, and whole blindfold games against Maia, an engine that plays like a human of your level. Each has its own rating, so you can follow your progress.</p>
         <p>The idea came from an episode of the <a href="https://www.perpetualchesspod.com/new-blog/2026/3/3/ep-474-nm-han-schut-on-gm-jan-timmans-legacy-chess-improvement-amp-using-llms-to-create-helpful-chess-tools" target="_blank" rel="noopener noreferrer">Perpetual Chess Podcast with Han Schut</a> and from the <a href="https://listudy.org/en/features/blind-tactics" target="_blank" rel="noopener noreferrer">blind tactics on Listudy</a>.</p>
-        <p>The app was built with <a href="https://claude.ai" target="_blank" rel="noopener noreferrer">Claude</a> and open-source material from <a href="https://lichess.org" target="_blank" rel="noopener noreferrer">Lichess</a>: its puzzles, game analysis, opening names and <a href="https://github.com/lichess-org/chessground" target="_blank" rel="noopener noreferrer">board</a>. The code is on <a href="https://github.com/am-os-k/visuallychess" target="_blank" rel="noopener noreferrer">GitHub</a>, and the site is hosted by <a href="https://www.statichost.eu" target="_blank" rel="noopener noreferrer">statichost.eu</a>. There are no accounts and no tracking: your progress stays on your device.</p>
+        <p>The app was built with <a href="https://claude.ai" target="_blank" rel="noopener noreferrer">Claude</a> and open-source material from <a href="https://lichess.org" target="_blank" rel="noopener noreferrer">Lichess</a>: its puzzles, game analysis, opening names and <a href="https://github.com/lichess-org/chessground" target="_blank" rel="noopener noreferrer">board</a>. The code is on <a href="https://github.com/am-os-k/visuallychess" target="_blank" rel="noopener noreferrer">GitHub</a>, and the site is hosted by <a href="https://www.statichost.eu" target="_blank" rel="noopener noreferrer">statichost.eu</a>. There is no tracking and you need no account: your progress stays on your device, unless you log in with Lichess to sync it between your devices.</p>
         <button type="button" class="link go" data-go="home">← Home</button>
       </div>
     </div>
@@ -587,14 +587,8 @@
       <div class="box" id="lichess-box" data-feature="lichessLogin">
         <h2>Lichess account</h2>
         <div id="li-out">
-          <p class="small">Optional: log in with your Lichess account, so your progress can follow you between your devices (coming soon). Lichess only tells visuallychess your username; the app gets no other access to your account.</p>
+          <p class="small">Optional: log in with your Lichess account, so your progress follows you between your devices. Lichess only tells visuallychess your username; the app gets no other access to your account.</p>
           <div class="actions wrap"><button type="button" id="li-login" class="primary">Log in with Lichess</button></div>
-          <label class="row small" id="li-method-row" hidden>Login method (test):
-            <select id="li-method"><option value="window">Window (B)</option><option value="page">Same page (A)</option></select></label>
-        </div>
-        <div id="li-wait" hidden>
-          <p class="small">Finish logging in on Lichess, in the window that just opened.</p>
-          <div class="actions wrap"><button type="button" id="li-cancel">Cancel</button></div>
         </div>
         <div id="li-in" hidden>
           <p class="small">Logged in as <a id="li-user" target="_blank" rel="noopener noreferrer"></a>.</p>

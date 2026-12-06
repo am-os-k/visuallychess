@@ -93,15 +93,11 @@ const vis = (page, sel) => page.$eval(sel, (e) => { const r = e.getBoundingClien
 const text = (page, sel) => page.$eval(sel, (e) => e.textContent.trim()).catch(() => '');
 const store = (page, k) => page.evaluate((key) => localStorage.getItem(key), k);
 
-// ----------------------------------------------------- hidden unless test ---
+// ------------------------------------------------------ on for everyone ---
 let ctx = await b.createBrowserContext();
 let page = await open(ctx);
-check(!(await vis(page, '#lichess-box')), 'without test features the Lichess box is hidden');
-await page.goto(APP + '?test=1', { waitUntil: 'networkidle0' });
-await page.waitForFunction(() => window.__bt);
-check(await vis(page, '#lichess-box') && await vis(page, '#li-login'), '?test=1 shows the Lichess box with "Log in with Lichess"');
-check(!page.url().includes('test='), '?test=1 is taken out of the address', page.url());
-check(await store(page, 'bt.v1.test') === '1', 'the test switch is kept in this browser');
+check(await vis(page, '#lichess-box') && await vis(page, '#li-login'), 'Settings shows the Lichess box with "Log in with Lichess", no test switch needed');
+check(!(await text(page, '#li-out')).includes('coming soon'), 'no "coming soon" left in the box', await text(page, '#li-out'));
 check((await text(page, '#privacy-box')).includes('except Lichess and the sync server when you use Log in with Lichess'), 'privacy text names Lichess while the login is on');
 
 // ------------------------------------------------- browser tab: redirect ---
@@ -116,7 +112,6 @@ check(fake.lastToken?.code_verifier?.length >= 43, 'the key exchange carried the
 check(await vis(page, '#li-in') && (await text(page, '#li-user')) === 'Tester', 'back in the app, Settings shows "Logged in as Tester"', await text(page, '#li-in'));
 check(await page.$eval('#li-user', (e) => e.href) === 'https://lichess.org/@/Tester', 'the name links to the Lichess profile');
 check(!page.url().includes('code='), 'no code left in the address', page.url());
-check(await page.$eval('#li-method-row', (e) => e.hidden), 'a browser tab shows no "Login method" choice');
 const auth = JSON.parse(await store(page, 'bt.v1.lichess'));
 check(auth.token === 'lio_fake1' && auth.username === 'Tester', 'the login is stored under its own key');
 check(!(await store(page, 'bt.v1.lichessPending')), 'the started login is cleared');
@@ -149,45 +144,16 @@ check(!(await store(page, 'bt.v1.lichessPending')) && !(await store(page, 'bt.v1
 fake.deny = false;
 await page.close(); await ctx.close();
 
-// ------------------------------------------------- installed app: own window ---
+// ----------------------------------- installed app: same page, like a tab ---
 ctx = await b.createBrowserContext();
-page = await open(ctx, APP + '?test=1', { standalone: true, vp: { width: 390, height: 700, isMobile: true, hasTouch: true } });
-check(await vis(page, '#li-method-row') && await page.$eval('#li-method', (e) => e.value) === 'window', 'installed app: the test choice "Login method" shows, Window by default');
-await page.screenshot({ path: '/home/claude/shots/login-method-phone.png' });
+page = await open(ctx, APP, { standalone: true, vp: { width: 390, height: 700, isMobile: true, hasTouch: true } });
+check(!(await page.$('#li-method-row')) && !(await page.$('#li-wait')), 'installed app: no login-method choice and no "waiting for the window" box');
 await page.click('#li-login');
-await page.waitForFunction(() => window.__opened?.sent);
-const opened = await page.evaluate(() => window.__opened);
-check(opened.url.startsWith('https://lichess.org/oauth?') && /noopener/.test(opened.features), 'installed app: Lichess opens straight in a window of its own (no blank page first, noopener)', `${opened.url.slice(0, 40)} ${opened.features}`);
-check(page.url().startsWith(APP), 'installed app: the app itself stays where it is');
-check(await vis(page, '#li-wait') && !(await vis(page, '#li-login')), 'installed app: Settings waits for the Lichess window');
-await page.screenshot({ path: '/home/claude/shots/login-wait-phone.png' });
-// the window: same storage, sent to Lichess, comes back to lichess-login.html
-const win = await ctx.newPage();
-await setup(win);
-await win.goto(opened.sent, { waitUntil: 'networkidle0' });
-await win.waitForFunction(() => /Logged in as/.test(document.getElementById('title').textContent), { timeout: 10000 });
-check(true, 'the window finishes the login ("Logged in as Tester")');
+await page.waitForFunction(() => location.pathname === '/' && window.__bt && localStorage.getItem('bt.v1.lichess'), { timeout: 15000 });
 await page.waitForFunction(() => !document.getElementById('li-in').hidden, { timeout: 5000 }).catch(() => {});
-check(await vis(page, '#li-in') && (await text(page, '#li-user')) === 'Tester', 'the app hears about it and shows "Logged in as Tester"');
-check((await text(page, '#li-msg')).includes('logged in'), 'and says "You\'re logged in."', await text(page, '#li-msg'));
-await wait(700);
-check(await vis(win, '#back'), 'a window that can\'t close itself offers "Back to visuallychess"');
+check(!(await page.evaluate(() => window.__opened)), 'installed app: no window is opened');
+check(await vis(page, '#li-in') && (await text(page, '#li-user')) === 'Tester', 'installed app: the app goes to Lichess itself and comes back "Logged in as Tester"');
 await page.screenshot({ path: '/home/claude/shots/login-in-phone.png' });
-await win.screenshot({ path: '/home/claude/shots/login-window.png' });
-await win.close();
-
-// ------------------------------------ installed app, "Same page" (test choice) ---
-{
-  const c2 = await b.createBrowserContext();
-  const p2 = await open(c2, APP + '?test=1', { standalone: true, vp: { width: 390, height: 700, isMobile: true, hasTouch: true } });
-  await p2.select('#li-method', 'page');
-  check(await store(p2, 'bt.v1.loginMethod') === '"page"', 'the choice "Same page" is kept on this device');
-  await p2.click('#li-login');
-  await p2.waitForFunction(() => location.pathname === '/' && window.__bt && localStorage.getItem('bt.v1.lichess'), { timeout: 15000 });
-  await p2.waitForFunction(() => !document.getElementById('li-in').hidden, { timeout: 5000 }).catch(() => {});
-  check(!(await p2.evaluate(() => window.__opened)) && await vis(p2, '#li-in'), 'installed app with "Same page": the app itself goes to Lichess and comes back logged in, no window');
-  await p2.close(); await c2.close();
-}
 
 // ------------------------------------------- login ended on Lichess's side ---
 const t = JSON.parse(await store(page, 'bt.v1.lichess')).token;
@@ -198,11 +164,7 @@ await page.evaluate(() => window.__bt.showTab('settings'));
 await page.waitForFunction(() => !document.getElementById('li-out').hidden, { timeout: 5000 }).catch(() => {});
 check(await vis(page, '#li-out') && (await text(page, '#li-msg')).includes('ended'), 'a login cancelled on Lichess shows up as logged out, with a note', await text(page, '#li-msg'));
 
-// -------------------------------------------- Cancel while waiting; stray page ---
-await page.click('#li-login');
-await page.waitForFunction(() => !document.getElementById('li-wait').hidden);
-await page.click('#li-cancel');
-check(await vis(page, '#li-out') && !(await store(page, 'bt.v1.lichessPending')), 'Cancel goes back to "Log in with Lichess"');
+// ------------------------------------------------------------- stray page ---
 const stray = await ctx.newPage();
 await setup(stray);
 await stray.goto(APP + 'lichess-login.html?code=x&state=nothing', { waitUntil: 'networkidle0' });
@@ -218,11 +180,11 @@ page = await open(ctx);
 await page.evaluate(() => window.__bt.showTab('about'));
 for (let i = 0; i < 5; i++) await page.click('#about-title');
 check(await store(page, 'bt.v1.test') === '1' && await vis(page, '#test-note'), 'five taps on the About title switch test features on', await text(page, '#test-note'));
-await page.evaluate(() => window.__bt.showTab('settings'));
-check(await vis(page, '#lichess-box'), 'and the Lichess box appears');
-await page.evaluate(() => window.__bt.showTab('about'));
 for (let i = 0; i < 5; i++) await page.click('#about-title');
-check(!(await store(page, 'bt.v1.test')) && !(await vis(page, '#lichess-box')), 'five more switch them off again');
+check(!(await store(page, 'bt.v1.test')), 'five more switch them off again (the switch stays for future features)');
+check((await text(page, '#about')).includes('unless you log in with Lichess') || (await page.content()).includes('unless you log in with Lichess'), 'About mentions the optional Lichess login');
+await page.evaluate(() => window.__bt.showTab('settings'));
+check(await vis(page, '#lichess-box'), 'the Lichess box stays without test features');
 await page.close(); await ctx.close();
 
 check(!errors.length, 'no page errors', errors.join(' | '));
