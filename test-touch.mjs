@@ -88,7 +88,8 @@ check(after.step > before.step && !after.failed, 'rest, then drag: the move is p
 check(await scrolled() === 0, 'no scrolling while dragging', `scrollY ${await scrolled()}`);
 await wait(800);
 if (!after.done) {
-  // tap, tap
+  // tap, tap (once the reply has been played and the board takes moves again)
+  await page.waitForFunction(() => !window.__bt.cur.busy && !window.__bt.cur.done, { timeout: 5000 }).catch(() => {});
   m = await nextMove();
   before = await pz();
   await tap(m.from); await tap(m.to);
@@ -114,11 +115,14 @@ await page.screenshot({ path: `${SHOTS}/touch-next-mini.png` });
 const line = () => page.$eval('#pz-an', (e) => e.querySelector('.an-line')?.textContent.replace(/\s+/g, ' ').trim() || '');
 await page.click('#rv-first'); await wait(400);
 // a legal move in the position shown first (the puzzle's start), not a promotion
-const pick = await page.evaluate(() => ({ fen: window.__bt.cur.startFen }));
+const pick = await page.evaluate(() => ({ fen: window.__bt.cur.startFen, game: window.__bt.cur.line[0] }));
 const { Chess } = await import('chess.js');
 const ch = new Chess(pick.fen);
 const moves = ch.moves({ verbose: true });
-const cand = moves.find((x) => !x.promotion) || moves[0];
+// not the move of the game (playing that just follows the game: no "Your line")
+const gameMove = (g) => g && (g.san || g.m || g.move || (typeof g === 'string' ? g : ''));
+const gm = gameMove(pick.game);
+const cand = moves.find((x) => !x.promotion && x.san !== gm && x.lan !== gm && `${x.from}${x.to}` !== gm) || moves[0];
 await scrollTop(); await wait(200);
 await swipeUp(cand.from);
 check(await scrolled() > 20, 'after the puzzle: quick swipe on a piece scrolls the page', `scrollY ${await scrolled()}`);

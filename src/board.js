@@ -20,7 +20,7 @@ export const inputPrefs = { drag: true, click: true, draw: false, autoQueen: fal
 // long; moving it further than TOUCH_SLOP_PX before that is a swipe, and the page scrolls instead.
 // Mouse and trackpad are not affected. Boards that hide the position: src/blindinput.js; boards
 // that show it (looking back after a puzzle, the study position of an endgame): touchHold below.
-export const TOUCH_HOLD_MS = 70;
+export const TOUCH_HOLD_MS = 50;
 export const TOUCH_SLOP_PX = 10;
 const boards = new Set();
 // Arrows and circles drawn with the right mouse button go away with the next left click anywhere on
