@@ -258,7 +258,7 @@ export function createAnalysis({ cg, box, settings, save, nav = false, navEl = n
     box.querySelector('.an-on').checked = on;
     box.querySelector('.an-foot').innerHTML = st.line.length
       ? `<div class="an-line"><span class="muted small">Your line:</span> ${lineHtml()}<button type="button" class="link an-back">Back to the game</button></div>`
-      : `<p class="muted small an-tip">${on ? 'Tap a line to play its first move. ' : ''}Step back and move the pieces to try your own ideas.</p>`;
+      : on ? '' : '<p class="muted small an-tip">Step back and move the pieces to try your own ideas.</p>';   // with Stockfish on: no tip (saves room on phones)
     renderOut();
   }
 

@@ -43,11 +43,13 @@ for (let i = 0; i < sol.length; i += 2) {
 let s = await anState('#pz-an');
 check(s.shown && !s.on, 'after the puzzle: Stockfish switch shown, off by default', JSON.stringify(s));
 check(await arrows('#board') === 0, 'no arrow while Stockfish is off');
+check(await page.$eval('#pz-an', (e) => /Step back and move the pieces/.test(e.querySelector('.an-tip')?.textContent || '')), 'Stockfish off: the step-back tip is shown');
 await page.click('#pz-an .an-switch'); await wait(200);
 await ready('#pz-an');
 s = await anState('#pz-an');
 console.log('  final position:', s.out);
 check(await page.evaluate(() => JSON.parse(localStorage.getItem('bt.v1.settings')).engineOn) === true, 'switch remembered');
+check(await page.$eval('#pz-an', (e) => !e.querySelector('.an-tip') && !/Tap a line/.test(e.textContent)), 'Stockfish on: no tip under the lines');
 // step back to the shown position and try another move
 await page.click('#rv-first'); await wait(300);
 await page.waitForFunction(() => document.querySelector('#pz-an .an-pv'), { timeout: 15000 });
