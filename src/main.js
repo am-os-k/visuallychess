@@ -37,9 +37,10 @@ const DEFAULTS = { plies: 6, diff: '0', rmin: 1000, rmax: 2000, bmin: 1500, bmax
   oppArrow: true,     // blindfold boards: arrow for the opponent's last move
   engineOn: false,    // after a puzzle or game: Stockfish's best moves + evaluation (switch under the board)
   engineLines: 1,     // how many of its best lines (1–3)
-  dragMoves: true,    // moves by dragging on the board (Settings → Board & input; typing always works)
+  dragMoves: false,   // moves by dragging on the board (Settings → Board & input; typing always works;
+                      // with dragging and clicking both off, both work on the board after a puzzle or game)
   dragWarned: false,  // touch screens: the "board no longer scrolls" note was shown (first time dragging is switched on)
-  clickMoves: true,   // moves by clicking two squares
+  clickMoves: false,  // moves by clicking two squares
   mgShare: 60,        // Tactics: % of puzzles from the middlegame side (every puzzle not tagged endgame,
                       // opening-phase ones included); the rest endgames (Tactics settings)
   tInfo: false,       // Tactics settings: game info (time control, players, opening) while solving
@@ -165,7 +166,7 @@ function boardSvg([light, dark]) {
 for (const t of ['brown', 'blue', 'green', 'grey']) document.documentElement.style.setProperty(`--b-${t}`, boardSvg(SQUARES[t]));
 
 const applyInputPrefs = () => {
-  setInputPrefs({ drag: settings.dragMoves !== false, click: settings.clickMoves !== false, draw: !!settings.drawArrows, autoQueen: !!settings.autoQueen });
+  setInputPrefs({ drag: !!settings.dragMoves, click: !!settings.clickMoves, draw: !!settings.drawArrows, autoQueen: !!settings.autoQueen });
   notationPrefs.autoQueen = !!settings.autoQueen;
 };
 applyInputPrefs();
@@ -187,14 +188,30 @@ const pzInput = blindInput(cg, boardEl, { active: () => !!cur && !cur.done, colo
 const pzAn = createAnalysis({ cg, box: $('pz-an'), settings, save: () => saveSettings(), navEl: $('review'),
   onView: ({ k }) => { if (cur && cur.done) { cur.view = k; renderMoves(); } } });
 // Narrow layout (board above the panel, as on phones): a small "Next puzzle" in the row under the
-// board once the puzzle is over, so you don't have to scroll down to the big one. Shown whenever
-// the big one is (CSS shows it only in the narrow layout).
+// board once the puzzle is over, so you don't have to scroll down to the big one, with thumbs up and
+// down beside it (as beside the big one): a vote is saved and the next puzzle starts. Shown whenever
+// the big Next is (CSS shows the small row only in the narrow layout).
+const THUMB = '<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#thumb"/></svg>';   // <symbol id="thumb"> in index.html
+function voteButtons() {
+  const wrap = document.createElement('span');
+  wrap.className = 'vote';
+  wrap.innerHTML = `<button type="button" class="vote-up" aria-label="Good puzzle: next" title="Good puzzle: next">${THUMB}</button>`
+    + `<button type="button" class="vote-down" aria-label="Bad puzzle: next" title="Bad puzzle: next">${THUMB}</button>`;
+  wrap.querySelector('.vote-up').onclick = () => votePuzzle(1);
+  wrap.querySelector('.vote-down').onclick = () => votePuzzle(-1);
+  return wrap;
+}
 {
+  const row = document.createElement('span');
+  row.className = 'an-next'; row.id = 'pz-next-row'; row.hidden = true;
   const mini = document.createElement('button');
-  Object.assign(mini, { type: 'button', id: 'pz-next-mini', className: 'primary an-next', textContent: 'Next puzzle', hidden: true });
+  Object.assign(mini, { type: 'button', id: 'pz-next-mini', className: 'primary', textContent: 'Next puzzle' });
   mini.onclick = () => $('btn-next').click();
-  $('pz-an').querySelector('.an-top').append(mini);
-  new MutationObserver(() => { mini.hidden = $('btn-next').hidden; }).observe($('btn-next'), { attributes: true, attributeFilter: ['hidden'] });
+  row.append(voteButtons(), mini);
+  $('pz-an').querySelector('.an-top').append(row);
+  const big = voteButtons(); big.id = 'pz-vote'; big.hidden = true;
+  $('btn-next').before(big);
+  new MutationObserver(() => { row.hidden = big.hidden = $('btn-next').hidden; }).observe($('btn-next'), { attributes: true, attributeFilter: ['hidden'] });
 }
 function lookFor(el) {
   el.classList.remove('t-blue', 't-green', 't-grey');
@@ -413,6 +430,15 @@ function showOpBin(b, preview = null) {
     if (n) txt += ` · ${left.toLocaleString()} left in round ${k + 1}`;
   }
   $('op-count').textContent = txt;
+}
+
+// Thumbs up/down after a puzzle: saved with the results (progress.votes; in backups), then on to the next.
+function votePuzzle(v) {
+  if (!cur || !cur.done) return;
+  const now = Date.now();
+  (progress.votes ||= []).push({ u: newId(now), id: cur.p.id, v, t: now });
+  saveProgress();
+  $('btn-next').click();
 }
 
 function nextPuzzle() {
@@ -703,8 +729,8 @@ function renderGeneral() {
   $('set-moverows').value = settings.moveRows || 'pairs';
   $('set-lines').value = settings.engineLines || 1; $('set-lines-val').textContent = settings.engineLines || 1;
   $('set-keypad').checked = settings.keypad;
-  $('set-drag').checked = settings.dragMoves !== false;
-  $('set-click').checked = settings.clickMoves !== false;
+  $('set-drag').checked = !!settings.dragMoves;
+  $('set-click').checked = !!settings.clickMoves;
   $('set-offline').checked = !!settings.offline;
   $('set-arrows').checked = !!settings.drawArrows;
   $('set-autoq').checked = !!settings.autoQueen;

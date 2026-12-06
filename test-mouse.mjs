@@ -28,7 +28,8 @@ const check = (ok, what, extra = '') => { console.log(`${ok ? 'ok  ' : 'FAIL'} $
 
 const b = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome', headless: 'new', args: ['--no-sandbox'] });
 const page = await b.newPage();
-await page.evaluateOnNewDocument(() => { try { localStorage.setItem('bt.v1.tab', 'train'); } catch { /* */ } });
+// dragging and clicking are off by default (test-vote.mjs checks that); this test starts with both on
+await page.evaluateOnNewDocument(() => { try { localStorage.setItem('bt.v1.tab', 'train'); if (!localStorage.getItem('bt.v1.settings')) localStorage.setItem('bt.v1.settings', JSON.stringify({ dragMoves: true, clickMoves: true })); } catch { /* */ } });
 await page.setViewport({ width: 1280, height: 900 });
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));

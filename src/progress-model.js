@@ -10,6 +10,9 @@
 //                 that its puzzles start over and are rated once more (see deriveRatings)
 //   games{}       miniature practice per game: best score, mastered, last time, runs per device,
 //                 tag/untag = when it was added to / removed from "Memorised" (latest wins)
+//   votes[]       thumbs up/down: { u, id, v: 1 | -1, t } after a puzzle (Tactics and Opening, id =
+//                 the Lichess puzzle id) or an endgame position (id = its key, e.g. "pz:abc12" or
+//                 "drill:kq", plus its fen); an item's vote is its latest one (voteOf)
 //   del[]         ids of results removed afterwards (e.g. a retried endgame), so they stay removed
 //   clearedAt     time of the last "Reset", so a reset also applies to older copies
 // Every result has a unique id `u`. mergeProgress(a, b) keeps the union, and gives the same
@@ -69,6 +72,7 @@ export function normaliseProgress(p) {
       .map((a) => (OLD_SHORT.test(String(a.h)) ? { ...a, h: fixTrack(a.h) } : a)),
     rounds: arr(p.rounds).filter((x) => hasTime(x) && x.h != null).map((x) => withId(x, 'r', [x.h, x.t])),
     endgames: arr(p.endgames).filter(hasTime).map((e) => withId(e, 'e', [e.key, e.mode, !!e.ok])),
+    votes: arr(p.votes).filter((x) => hasTime(x) && x.id != null && (x.v === 1 || x.v === -1)).map((x) => withId(x, 'v', [x.id, x.v, x.t])),
     games: {},
     del: arr(p.del).filter((u) => typeof u === 'string'),
     clearedAt: Number.isFinite(p.clearedAt) ? p.clearedAt : 0,
@@ -84,6 +88,12 @@ export function normaliseProgress(p) {
   return out;
 }
 const sum = (o) => Object.values(o).reduce((s, x) => s + (Number(x) || 0), 0);
+/** A puzzle's thumbs up (1) or down (-1): its latest vote, or 0. */
+export function voteOf(p, id) {
+  let best = null;
+  for (const x of p.votes || []) if (x.id === id && (!best || byTime(best, x) < 0)) best = x;
+  return best ? best.v : 0;
+}
 
 /** Count one finished practice run of a miniature, per device, so merging can't double-count. */
 export function countRun(entry, deviceId) {
@@ -132,7 +142,8 @@ export function mergeProgress(a, b, opts = {}) {
   const gone = new Set(del);
   const keep = (x) => x.t > clearedAt && !gone.has(x.u);
   const out = { v: FORMAT, ratings: {}, attempts: unionLog(a.attempts, b.attempts, keep),
-    endgames: unionLog(a.endgames, b.endgames, keep), rounds: unionLog(a.rounds, b.rounds, keep), games: {}, del, clearedAt };
+    endgames: unionLog(a.endgames, b.endgames, keep), rounds: unionLog(a.rounds, b.rounds, keep),
+    votes: unionLog(a.votes, b.votes, keep), games: {}, del, clearedAt };
   for (const id of new Set([...Object.keys(a.games), ...Object.keys(b.games)])) {
     const g = mergeGame(a.games[id], b.games[id]);
     if (!clearedAt || Math.max(g.last || 0, g.tag || 0, g.untag || 0) > clearedAt) out.games[id] = g;

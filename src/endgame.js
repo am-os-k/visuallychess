@@ -661,6 +661,7 @@ export function initEndgames(ctx) {
     const tbk = (g.done || g.alert) && canTakeBack();
     $('eg-takeback').hidden = !tbk; $('eg-best').hidden = !tbk;
     $('eg-retry').hidden = !(g.done || g.alert);
+    $('eg-vote').hidden = !g.done;
     $('eg-move-form').hidden = !(g.blind && !g.done);
   }
 
@@ -869,6 +870,17 @@ export function initEndgames(ctx) {
       if (/^[a-hKQRBNOo0-8xX=]$/.test(e.key)) $('eg-move').focus();
     });
     $('eg-giveup').onclick = () => g && !g.done && finish(false, 'Gave up');
+    // thumbs up/down once the position is over: the vote is saved (progress.votes, under the
+    // position's key, with its FEN) and the next position starts
+    const vote = (v) => {
+      if (!g || !g.done) return;
+      const now = Date.now();
+      (ctx.progress.votes ||= []).push({ u: newId(now), id: g.pos.key, v, t: now, fen: g.pos.fen });
+      ctx.saveProgress();
+      $('eg-next').click();
+    };
+    $('eg-vote-up').onclick = () => vote(1);
+    $('eg-vote-down').onclick = () => vote(-1);
     $('eg-next').onclick = () => {
       if (!g) return;
       if (g.pos.drill) { makeDrill(g.pos.drill).then((p) => p && startGame(p)); return; }
