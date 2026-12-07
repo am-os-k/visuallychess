@@ -896,27 +896,35 @@ function bindSettings() {
 }
 
 // ------------------------------------------------------------------ keypad --
+// One on-screen keypad per move box (tactics/openings, endgames, games vs Maia). With the keypad on,
+// the box gets inputmode="none" so phones don't open their own keyboard. "Play" submits the box's
+// form, so each section handles the move exactly as if Enter was pressed. A keypad right after a
+// hidden form is hidden too (CSS).
+const KEYPADS = [['keypad', 'move-in'], ['eg-keypad', 'eg-move'], ['pl-keypad', 'pl-move']];
 function applyKeypad() {
-  const k = $('keypad'), inp = $('move-in');
-  k.hidden = !settings.keypad;
-  inp.setAttribute('inputmode', settings.keypad ? 'none' : 'text');
-  if (!settings.keypad || k.childElementCount) return;
-  const piece = (l, s) => `<button type="button" class="pc" data-k="${l}" aria-label="${l}">${s}</button>`;
-  k.innerHTML = piece('K', '♔') + piece('Q', '♕') + piece('R', '♖') + piece('B', '♗') + piece('N', '♘')
-    + `<button type="button" data-k="x">x</button><button type="button" data-k="=">=</button><button type="button" data-k="back" aria-label="Delete">⌫</button>`
-    + 'abcdefgh'.split('').map((c) => `<button type="button" data-k="${c}">${c}</button>`).join('')
-    + '12345678'.split('').map((c) => `<button type="button" data-k="${c}">${c}</button>`).join('')
-    + `<button type="button" class="wide2" data-k="O-O">O-O</button><button type="button" class="wide2" data-k="O-O-O">O-O-O</button>`
-    + `<button type="button" class="wide2" data-k="clear">Clear</button><button type="button" class="wide2 go" data-k="go">Play ⏎</button>`;
-  k.onclick = (e) => {
-    const b = e.target.closest('button'); if (!b) return;
-    const v = b.dataset.k;
-    if (v === 'back') inp.value = inp.value.slice(0, -1);
-    else if (v === 'clear') inp.value = '';
-    else if (v === 'go') submitMove(inp.value);
-    else if (v === 'O-O' || v === 'O-O-O') inp.value = v;
-    else inp.value += v;
-  };
+  for (const [kid, iid] of KEYPADS) {
+    const k = $(kid), inp = $(iid);
+    if (!k || !inp) continue;
+    k.hidden = !settings.keypad;
+    inp.setAttribute('inputmode', settings.keypad ? 'none' : 'text');
+    if (!settings.keypad || k.childElementCount) continue;
+    const piece = (l, s) => `<button type="button" class="pc" data-k="${l}" aria-label="${l}">${s}</button>`;
+    k.innerHTML = piece('K', '♔') + piece('Q', '♕') + piece('R', '♖') + piece('B', '♗') + piece('N', '♘')
+      + `<button type="button" data-k="x">x</button><button type="button" data-k="=">=</button><button type="button" data-k="back" aria-label="Delete">⌫</button>`
+      + 'abcdefgh'.split('').map((c) => `<button type="button" data-k="${c}">${c}</button>`).join('')
+      + '12345678'.split('').map((c) => `<button type="button" data-k="${c}">${c}</button>`).join('')
+      + `<button type="button" class="wide2" data-k="O-O">O-O</button><button type="button" class="wide2" data-k="O-O-O">O-O-O</button>`
+      + `<button type="button" class="wide2" data-k="clear">Clear</button><button type="button" class="wide2 go" data-k="go">Play ⏎</button>`;
+    k.onclick = (e) => {
+      const b = e.target.closest('button'); if (!b) return;
+      const v = b.dataset.k;
+      if (v === 'back') inp.value = inp.value.slice(0, -1);
+      else if (v === 'clear') inp.value = '';
+      else if (v === 'go') inp.form?.querySelector('[type=submit]')?.click();
+      else if (v === 'O-O' || v === 'O-O-O') inp.value = v;
+      else inp.value += v;
+    };
+  }
 }
 
 // ------------------------------------------------------------------- stats --

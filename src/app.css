@@ -141,6 +141,7 @@ textarea{width:100%;margin-top:10px;border:1px solid var(--line);border-radius:4
 .keypad .pc{font-size:22px}
 .keypad .wide2{grid-column:span 2}.keypad .wide3{grid-column:span 3}
 .keypad .go{background:var(--accent);color:#fff;border-color:var(--accent);font-weight:600}
+.move-form[hidden] + .keypad{display:none}
 
 .rtable button.practice{min-height:34px;padding:0 10px;border-radius:4px;border:1px solid var(--line);background:var(--box2);cursor:pointer;font-size:13px}
 #th-table td:first-child{white-space:normal}
