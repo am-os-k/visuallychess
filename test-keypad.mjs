@@ -1,6 +1,6 @@
 // The on-screen keypad (general setting) works in every move box: tactics/openings, endgames and
 // games vs Maia. With it on, the boxes get inputmode="none" (no phone keyboard) and "Play" plays the
-// move like Enter; a keypad is hidden while its move box is.
+// move like Enter; a keypad is hidden while its move box is. On by default on phones (December 2026).
 // Needs dist/ on :8765.   node test-keypad.mjs
 import puppeteer from 'puppeteer-core';
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -86,6 +86,35 @@ await page.$eval('#set-keypad', (e) => e.click()); await wait(200);
 const off = await page.evaluate(() => ['keypad', 'eg-keypad', 'pl-keypad'].map((id) => document.getElementById(id).hidden)
   .concat(['move-in', 'eg-move', 'pl-move'].map((id) => document.getElementById(id).getAttribute('inputmode') === 'text')));
 check(off.every(Boolean), 'keypad off: all keypads hidden, phone keyboard back in all boxes', JSON.stringify(off));
+// a turned-off keypad stays off after a reload
+await page.reload({ waitUntil: 'networkidle0' }); await ready();
+check(await page.evaluate(() => { const s = JSON.parse(localStorage.getItem('bt.v1.settings')); return s.keypad === false && s.keypadSet === true; })
+  && await page.$eval('#keypad', (e) => e.hidden), 'phone: switched off by hand stays off');
+
+// default: on for phones, off for computers (fresh storage); an old saved "off" on a phone becomes on
+async function fresh(vp, saved) {
+  const p = await b.newPage(); await p.setViewport(vp);
+  p.on('pageerror', (e) => errors.push(String(e)));
+  await p.goto('http://localhost:8765/', { waitUntil: 'networkidle0' });
+  await p.evaluate((saved) => { localStorage.clear(); if (saved) localStorage.setItem('bt.v1.settings', JSON.stringify(saved)); }, saved);
+  await p.reload({ waitUntil: 'networkidle0' });
+  await p.waitForFunction(() => window.__bt && window.__bt.cur, { timeout: 60000 });
+  const on = await p.evaluate(() => !document.getElementById('keypad').hidden);
+  await p.evaluate(() => window.__bt.showTab('settings')); await wait(300);
+  const r = await p.evaluate((on) => ({ on, box: document.getElementById('set-keypad').checked, coarse: matchMedia('(pointer: coarse)').matches, w: screen.width }), on);
+  await p.close(); return r;
+}
+const PHONE = { width: 390, height: 844, isMobile: true, hasTouch: true, deviceScaleFactor: 2 };
+let r = await fresh(PHONE);
+check(r.on && r.box, 'phone, first visit: keypad on by default', JSON.stringify(r));
+r = await fresh({ width: 1280, height: 900 });
+check(!r.on && !r.box, 'computer, first visit: keypad off', JSON.stringify(r));
+r = await fresh({ width: 1024, height: 1366, isMobile: true, hasTouch: true });
+check(!r.on, 'tablet (iPad size): keypad off', JSON.stringify(r));
+r = await fresh(PHONE, { keypad: false, board: 'brown' });
+check(r.on, 'phone with an older saved "off" (never chosen by hand): on', JSON.stringify(r));
+r = await fresh({ width: 1280, height: 900 }, { keypad: true });
+check(r.on, 'computer where it was switched on before: stays on', JSON.stringify(r));
 check(!errors.length, 'no page errors', errors.join(' | '));
 await b.close();
 console.log(failures ? `${failures} FAILED` : 'ALL PASS');

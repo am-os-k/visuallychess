@@ -39,6 +39,14 @@ parkFeatures();   // hide the parts of parked features (src/features.js)
 
 // ------------------------------------------------------------------ storage --
 const KEY_S = 'bt.v1.settings', KEY_P = 'bt.v1.progress';
+// A phone: a touch screen whose short side is under 600 px. If the browser can't tell, count it as
+// one (the on-screen keypad is then on by default everywhere until switched off).
+const isPhone = () => {
+  try {
+    if (!window.matchMedia || !window.screen?.width) return true;
+    return matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 600;
+  } catch { return true; }
+};
 const DEFAULTS = { plies: 6, diff: '0', rmin: 1000, rmax: 2000, bmin: 1500, bmax: 3200, close: false,
   themes: [], board: 'brown', coords: true, keypad: false, moveRows: 'pairs',
   side: 'any', openFilter: null, savedLines: [], rep: null, opView: 'board', offline: false,
@@ -88,6 +96,13 @@ if (!settings.opSplit2) {   // the opening mode's own blunderer range, taken ove
   settings.opSplit2 = 1;
 }
 settings.close = false;
+// December 2026: the on-screen keypad is on by default on phones (a touch screen whose short side is
+// under 600 px, so not tablets or laptops) until it's switched off. keypadSet = chosen by hand; a
+// keypad already switched on before counts as chosen.
+if (!settings.keypadSet) {
+  if (settings.keypad) settings.keypadSet = true;
+  else settings.keypad = isPhone();
+}
 if (typeof settings.opening === 'string') {   // v0.2 stored a family name here
   if (settings.opening) settings.openFilter = { kind: 'family', name: settings.opening };
   delete settings.opening;
@@ -875,7 +890,7 @@ function bindSettings() {
   $('set-moverows').onchange = (e) => { settings.moveRows = e.target.value; saveSettings(); applyBoardLook(); };
   $('set-lines').oninput = (e) => { $('set-lines-val').textContent = e.target.value; };
   $('set-lines').onchange = (e) => { settings.engineLines = Number(e.target.value); saveSettings(); document.dispatchEvent(new Event('vc:engine')); };
-  $('set-keypad').onchange = (e) => { settings.keypad = e.target.checked; changed(false); };
+  $('set-keypad').onchange = (e) => { settings.keypad = e.target.checked; settings.keypadSet = true; changed(false); };
   $('set-drag').onchange = (e) => {
     settings.dragMoves = e.target.checked; saveSettings(); applyInputPrefs();
     // touch screens, once: with dragging on the board doesn't scroll, and a swipe on it is a move
@@ -1213,6 +1228,7 @@ function applyBackup() {
     // update in place: the opening, endgame and play panels hold this object
     for (const k of Object.keys(settings)) delete settings[k];
     Object.assign(settings, DEFAULTS, b.settings, { savedLines: lines });
+    if (!settings.keypadSet) settings.keypad = isPhone();   // never chosen by hand: this device's default
     net.offline = !!settings.offline;
     saveSettings();
     renderSettings(); applyBoardLook(); applyKeypad();

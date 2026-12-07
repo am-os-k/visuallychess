@@ -35,7 +35,8 @@ async function solve(page, wrong = false) {
   else for (let i = 0; i < sol.length; i += 2) await type(sol[i].replace(/[+#]/g, ''));
   await page.click('#btn-next'); await wait(300);
 }
-async function openSettings(page) { await page.click('[data-tab=settings]'); await wait(300); }
+// ($eval: on phone width the top bar may be hidden after a scroll; the phone emulation reloads the page)
+async function openSettings(page) { await page.$eval('[data-tab=settings]', (e) => e.click()); await wait(300); }
 async function saveBackup(d) {
   const before = new Set(readdirSync(d.dir));
   await openSettings(d.page); await d.page.click('#bk-save');
