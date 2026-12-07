@@ -108,6 +108,14 @@ check(!st.recent && !st.thcur && !st.perf && !st.data && !st.untimed, 'Stats tri
 await page.click('[data-tab=endgames]');
 await page.waitForFunction(() => window.__bt.eg && !window.__bt.eg.thinking, { timeout: 30000 });
 check((await S()).eg.opp === 'stockfish' && !(await page.$('#eg-tb')), 'endgame: Stockfish, no tablebase option');
+// Give up shows only after your first move: play one legal move that doesn't end the game, wait for the reply
+const egFirstMove = async (pg) => {
+  const san = await pg.evaluate(() => { const ch = window.__bt.eg.ch;
+    return ch.moves().find((m) => { ch.move(m); const over = ch.isGameOver(); ch.undo(); return !over; }); });
+  await pg.$eval('#eg-move', (e, v) => { e.value = v; e.form.requestSubmit(); }, san);
+  await pg.waitForFunction(() => window.__bt.eg.moves > 0 && !window.__bt.eg.thinking, { timeout: 20000 });
+  if (await pg.evaluate(() => window.__bt.eg.alert)) await pg.$eval('#eg-continue', (e) => e.click());   // the move gave away the win
+};
 await page.type('#eg-move', 'Ka1a1'); await page.keyboard.press('Enter'); await wait(100);
 await page.$eval('#eg-move', (e) => { e.value = ''; });
 const bad = await page.evaluate(() => { const g = window.__bt.eg; const ch = g.ch;
@@ -116,6 +124,9 @@ const bad = await page.evaluate(() => { const g = window.__bt.eg; const ch = g.c
 await page.type('#eg-move', `K${bad.t}`); await page.keyboard.press('Enter'); await wait(150);
 const g1 = await page.evaluate(() => ({ bad: window.__bt.eg.bad, note: document.getElementById('eg-note').textContent }));
 check(g1.bad >= 1 && /illegal moves: \d/.test(g1.note), 'an illegal move is counted', JSON.stringify(g1));
+check(await page.$eval('#eg-giveup', (e) => e.hidden), 'endgame: no Give up before your first legal move');
+await egFirstMove(page);
+check(!(await page.$eval('#eg-giveup', (e) => e.hidden)), 'endgame: Give up shows after your first move');
 await page.click('#eg-giveup'); await wait(300);
 check(/illegal move/.test(await txt('#eg-result')), 'the result names the illegal moves', await txt('#eg-result'));
 

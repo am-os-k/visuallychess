@@ -82,11 +82,20 @@ const sv = await page.evaluate(() => { const c = window.__bt.cur, i = c.line.fin
 check(sv.view === sv.first && sv.curText === sv.san && sv.view < sv.n, 'Show solution goes to the first solution move', JSON.stringify(sv));
 await page.click('#btn-next'); await wait(400);
 
+// Give up shows only after your first move: play one legal move that doesn't end the game, wait for the reply
+const egFirstMove = async (pg) => {
+  const san = await pg.evaluate(() => { const ch = window.__bt.eg.ch;
+    return ch.moves().find((m) => { ch.move(m); const over = ch.isGameOver(); ch.undo(); return !over; }); });
+  await pg.$eval('#eg-move', (e, v) => { e.value = v; e.form.requestSubmit(); }, san);
+  await pg.waitForFunction(() => window.__bt.eg.moves > 0 && !window.__bt.eg.thinking, { timeout: 20000 });
+  if (await pg.evaluate(() => window.__bt.eg.alert)) await pg.$eval('#eg-continue', (e) => e.click());   // the move gave away the win
+};
 // ---------------------------------------------------------------- endgame ---
 step = 'endgame';
 await page.click('[data-tab=endgames]'); await wait(400);
 await page.evaluate(() => document.querySelector('#eg-mode [data-v=blind]')?.click()); await wait(300);   // (the switch is parked when speed endgames are off)
 await page.$eval('#eb-start', (e) => e.click()); await page.waitForFunction(() => window.__bt.eg && !window.__bt.eg.thinking, { timeout: 20000 });
+await egFirstMove(page);
 await page.click('#eg-giveup'); await wait(400);
 await page.click('#eg-pop-x').catch(() => {}); await wait(200);
 s = await anState('#eg-an');

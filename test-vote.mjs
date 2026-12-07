@@ -83,12 +83,21 @@ await desk.click('#pz-vote .vote-down'); await wait(700);
 v = await votes(desk);
 check(v.length === 1 && v[0].id === id && v[0].v === -1, 'desktop: vote saved', JSON.stringify(v));
 
+// Give up shows only after your first move: play one legal move that doesn't end the game, wait for the reply
+const egFirstMove = async (pg) => {
+  const san = await pg.evaluate(() => { const ch = window.__bt.eg.ch;
+    return ch.moves().find((m) => { ch.move(m); const over = ch.isGameOver(); ch.undo(); return !over; }); });
+  await pg.$eval('#eg-move', (e, v) => { e.value = v; e.form.requestSubmit(); }, san);
+  await pg.waitForFunction(() => window.__bt.eg.moves > 0 && !window.__bt.eg.thinking, { timeout: 20000 });
+  if (await pg.evaluate(() => window.__bt.eg.alert)) await pg.$eval('#eg-continue', (e) => e.click());   // the move gave away the win
+};
 // endgame
 await desk.click('[data-tab=endgames]');
 await desk.waitForFunction(() => window.__bt.eg && window.__bt.eg.pos, { timeout: 20000 });
 await wait(800);
 check(!(await vis(desk, '#eg-vote')), 'endgame: no thumbs while playing');
 const key = await desk.evaluate(() => window.__bt.eg.pos.key);
+await egFirstMove(desk);
 await desk.$eval('#eg-giveup', (e) => e.click()); await wait(500);
 await desk.evaluate(() => { const p = document.getElementById('eg-pop'); if (p) p.hidden = true; });
 check(await vis(desk, '#eg-vote .vote-up') && await vis(desk, '#eg-vote .vote-down'), 'endgame over: thumbs beside Next position');

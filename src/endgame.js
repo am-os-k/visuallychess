@@ -654,7 +654,7 @@ export function initEndgames(ctx) {
     if (S.eg.info || g.done) html += `<p class="muted small">Opponent: ${opp}.${g.optimal ? ` Fastest mate from here: ${g.optimal} moves.` : ''}</p>`;
     box.innerHTML = html;
     $('eg-actions').hidden = false;
-    $('eg-giveup').hidden = g.done || g.alert;
+    $('eg-giveup').hidden = g.done || g.alert || !g.moves;   // only once you've made a move
     $('eg-peek').hidden = !(g.blind && g.hidden && !g.done);
     $('eg-peek').textContent = g.peeking ? 'Hide pieces' : 'Show pieces';
     $('eg-continue').hidden = !(g.alert && !g.done);
@@ -869,7 +869,7 @@ export function initEndgames(ctx) {
       if (['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName) || e.metaKey || e.ctrlKey || e.altKey) return;
       if (/^[a-hKQRBNOo0-8xX=]$/.test(e.key)) $('eg-move').focus();
     });
-    $('eg-giveup').onclick = () => g && !g.done && finish(false, 'Gave up');
+    $('eg-giveup').onclick = () => g && !g.done && g.moves && finish(false, 'Gave up');
     // thumbs up/down once the position is over: the vote is saved (progress.votes, under the
     // position's key, with its FEN) and the next position starts
     const vote = (v) => {
