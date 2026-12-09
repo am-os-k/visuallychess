@@ -114,17 +114,16 @@ export function initDrills(ctx) {
   const cg = makeBoard(boardEl, { viewOnly: true, coordinates: false, fen: EMPTY_FEN, orientation: 'white',
     animation: { enabled: false }, drawable: { enabled: false } });
   ctx.boardLook(boardEl);
-  // the side you play: chosen before the run (a random one too), so the board and the line under it
-  // already show it on the start screen
-  let pending = null;
-  const nextSide = () => (opts().side !== 'random' ? opts().side : (pending ||= pick(['white', 'black'])));
-  const side = () => R?.side || nextSide();
+  // the side you play: a random one is picked when the run starts; the line under the board says
+  // which once you've started (not on the start screen)
+  const side = () => R?.side || (opts().side === 'black' ? 'black' : 'white');
   function setBoard() {
     if (cur() !== 'coord') return;
     const s = side();
     cg.set({ orientation: s, fen: opts().pieces ? START_FEN : EMPTY_FEN });
     // the board's own king (white or black), so it looks the same in light and dark mode
     $('dr-side').innerHTML = `<span class="cg-wrap dr-king" aria-hidden="true"><piece class="king ${s}"></piece></span>You play the ${s} pieces`;
+    $('dr-side').parentElement.hidden = !R;
   }
   // where a square is on the board, in % of its size
   const place = (s) => {
@@ -184,7 +183,7 @@ export function initDrills(ctx) {
     const t0 = Date.now();
     R = { id, o, key: scoreKey(id, o), timed: timedOpts(id, o), t0, end: t0 + RUN_MS, right: 0, bad: 0, buf: '', lock: false };
     if (id === 'coord') {
-      R.side = nextSide(); pending = null;   // a random side is picked again for the next run
+      R.side = o.side === 'random' ? pick(['white', 'black']) : o.side;
       R.next = pick(ALL);
     }
     showPhase('run');

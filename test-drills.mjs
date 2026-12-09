@@ -75,12 +75,11 @@ await page.click('#dr-pieces'); await wait(100);
 check(await page.$$eval('#dr-board piece', (p) => p.length) === 32, 'Show pieces puts the pieces on');
 await page.click('#dr-pieces'); await wait(50);
 check((await S(page)).opts.side === 'random', 'the side is Random by default');
-const sideBefore = await page.evaluate(() => window.__bt.board && document.querySelector('#dr-board').classList.contains('orientation-black') ? 'black' : 'white');
-const label0 = await page.$eval('#dr-side', (e) => e.textContent);
-check(await vis(page, '#dr-side') && label0.includes(`You play the ${sideBefore} pieces`), 'the start screen already says which side you play, matching the board', `${label0} / ${sideBefore}`);
+check(!(await vis(page, '#dr-side')), 'the start screen does not say which side you play');
 await page.click('#dr-start'); await wait(100);
 let s = await S(page);
-check(s.run.side === sideBefore && (await page.$eval('#dr-side', (e) => e.textContent)).includes(s.run.side), 'the run keeps that side, and says so under the board');
+const orient = await page.$eval('#dr-board', (e) => (e.classList.contains('orientation-black') ? 'black' : 'white'));
+check(await vis(page, '#dr-side') && orient === s.run.side && (await page.$eval('#dr-side', (e) => e.textContent)).includes(`You play the ${s.run.side} pieces`), 'after Start the board turns to your side and the line under it says which', `${s.run.side} / ${orient}`);
 const SIDE = s.run.side;
 check(s.phase === 'run' && await vis(page, '.dr-big'), 'find: the square to find shows on the board', await page.$eval('#dr-ov', (e) => e.textContent));
 await page.screenshot({ path: '/tmp/drills-coord-find.png' });
@@ -125,6 +124,7 @@ await page.click('#dr-stop'); await wait(50);
 check((await S(page)).phase === 'done' && /not counted/.test(await page.$eval('#dr-res-note', (e) => e.textContent)), 'Stop ends a run without counting it');
 check((await page.evaluate(() => window.__bt.progress.drills)).length === 1, 'a stopped run is not saved');
 await page.click('#dr-options');
+check(!(await vis(page, '#dr-side')), 'back on the start screen the side line is gone');
 
 // Square colours: no board; ← light, → dark; a wrong answer costs a point
 await openDrill(page, 'colour');
