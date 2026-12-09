@@ -69,12 +69,14 @@ function fnv(s) {
 // same old result on two devices gets the same id and is counted once.
 const withId = (x, kind, fields) => (typeof x.u === 'string' ? x : { ...x, u: `L${x.t.toString(36)}${kind}${fnv(JSON.stringify(fields))}` });
 
-// Opening ratings: one per board view and game length from 9 plies on; the short games (5–8
-// plies, and the 4-ply ones of 2026) share one warm-up rating, "o:board:w".
-export const OP_WARMUP_MAX = 8;
-export const opTrack = (view, ply) => `o:${view}:${ply <= OP_WARMUP_MAX ? 'w' : ply}`;
-const OLD_SHORT = /^o:([a-z]+):([1-8])$/;
+// Opening ratings: one per board view and game length, "o:board:12" (5 to 20 plies).
+// From early to 9 December 2026 the short games (5–8 plies) shared one warm-up rating, "o:board:w".
+// Those results go back to the rating of their own length when the puzzle is known (deriveRatings
+// with puzzlePly); the rest (e.g. the 4-ply puzzles of early 2026) stay on "o:board:w".
+export const opTrack = (view, ply) => `o:${view}:${ply}`;
+const OLD_SHORT = /^o:([a-z]+):([1-4])$/;
 const fixTrack = (h) => { const m = OLD_SHORT.exec(String(h)); return m ? `o:${m[1]}:w` : h; };
+const WARMUP = /^o:([a-z]+):w$/;
 /** Maia rating key: untimed games keep the view alone ("blind"), timed ones add the clock ("blind:3+2"). */
 export const maiaKey = (view, tc) => (tc && tc !== 'untimed' ? `${view}:${tc}` : view);
 
@@ -213,7 +215,14 @@ export function isRated(p, a, seen, played) {
  * decay, exactly as when they were played). Rated: see isRated.
  * opts.puzzleRd(id) gives a puzzle's RD for old results that didn't store it.
  */
-export function deriveRatings(p, { puzzleRd } = {}) {
+export function deriveRatings(p, { puzzleRd, puzzlePly } = {}) {
+  // warm-up results back to their own length (see opTrack)
+  if (puzzlePly) {
+    for (const a of p.attempts) {
+      const m = WARMUP.exec(String(a.h)), ply = m && puzzlePly(a.id);
+      if (ply >= 5 && ply <= 8) a.h = `o:${m[1]}:${ply}`;
+    }
+  }
   const tracks = {}, seen = new Set(), byTrack = new Map();   // track → [[t, id]] so far
   const played = (h, since) => new Set((byTrack.get(String(h)) || []).filter(([t]) => t > since).map(([, id]) => id));
   for (const a of [...p.attempts].sort(byTime)) {

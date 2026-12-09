@@ -1,4 +1,4 @@
-// Opening lengths (warm-up, single lengths, White+Black pairs, custom range), Tactics range,
+// Opening lengths (single lengths 5–20, White+Black pairs, custom range; the old warm-up results), Tactics range,
 // "bin played through" popups with rounds, Stats sections, Maia time controls and clocks.
 // Needs dist/ on :8765.   node test-bins.mjs
 import puppeteer from 'puppeteer-core';
@@ -20,37 +20,40 @@ const setStop = (i) => page.$eval('#op-plies', (e, v) => { e.value = String(v); 
 const tap = (sel) => page.$eval(sel, (e) => e.click());
 const giveUp = async () => { await page.click('#btn-solution'); await wait(120); await page.click('#btn-next'); await wait(200); };
 
-// --- Opening: default 12 plies; slider stops Warm-up, 9 … 20
+// --- Opening: default 12 plies; slider stops 5 … 20, each its own rating (no warm-up since 9 Dec 2026)
 await page.click('[data-tab=opening]'); await wait(500);
 let s = await st();
 check(s.ply === 12 && s.track === 'o:board:12' && /^12 plies/.test(s.label) && /of this length/.test(s.count) && /left in round 1/.test(s.count), 'default: 12 plies, own rating, round count', JSON.stringify(s));
-check(await page.$eval('#op-plies', (e) => e.max) === '12', 'slider: 13 stops (warm-up, 9–20)');
-await setStop(0); await wait(400);
-s = await st();
-check(s.ply >= 5 && s.ply <= 8 && s.track === 'o:board:w' && /^Warm-up/.test(s.label) && /from 5 to 8 plies/.test(s.count), 'warm-up: 5–8 plies, one rating', JSON.stringify(s));
-const wl = new Set();
-for (let i = 0; i < 8; i++) { await giveUp(); const x = await st(); wl.add(x.ply); if (x.track !== 'o:board:w') check(false, 'warm-up track', x.track); }
-check([...wl].every((n) => n >= 5 && n <= 8) && wl.size >= 2, 'warm-up picks different lengths', [...wl].join(','));
-check(await page.evaluate(() => window.__bt.progress.attempts.slice(-8).every((a) => a.h === 'o:board:w')), 'warm-up results go to the warm-up rating');
-check(await page.$eval('#r-plies', (e) => e.textContent) === 'warm-up (5–8 plies)', 'rating label for the warm-up');
+check(await page.$eval('#op-plies', (e) => e.max) === '15', 'slider: 16 stops (5–20)');
+for (const [i, n] of [[0, 5], [3, 8], [4, 9]]) {
+  await setStop(i); await wait(300);
+  s = await st();
+  check(s.ply === n && s.track === `o:board:${n}` && new RegExp(`^${n} plies`).test(s.label) && /of this length/.test(s.count), `stop ${i}: ${n} plies, own rating`, JSON.stringify(s));
+}
+await giveUp();
+check(await page.evaluate(() => window.__bt.progress.attempts.at(-1).h === 'o:board:9'), 'a 9-ply result counts for 9 plies');
+// results from the old warm-up (5–8 plies together) go back to their own length
 await page.evaluate(() => {
-  const short = window.__bt.pool().filter((p) => p.ply <= 6).map((p) => p.id);
+  const short = window.__bt.pool(undefined, null, false, [5, 6, 7, 8]).slice(0, 40).map((p) => p.id);
   const prog = JSON.parse(localStorage.getItem('bt.v1.progress'));
   let t = Date.now() - 50000;
   for (const id of short) prog.attempts.push({ u: `s${t}`, id, h: 'o:board:w', ok: true, t: t++, d: 1, pr: 1500, prd: 80 });
+  prog.ratings['o:board:w'] = { r: 1600, rd: 100, vol: 0.06, n: 40, w: 40, best: null, hist: [] };
   localStorage.setItem('bt.v1.progress', JSON.stringify(prog));
 });
 await page.reload({ waitUntil: 'networkidle0' }); await ready();
+const split = await page.evaluate(() => { const p = window.__bt.progress; return { w: p.attempts.filter((a) => a.h === 'o:board:w').length,
+  lens: [...new Set(p.attempts.filter((a) => /^s/.test(a.u)).map((a) => a.h))].sort(), wRating: !!p.ratings['o:board:w'],
+  ok: p.attempts.filter((a) => /^s/.test(a.u)).every((a) => a.h === `o:board:${window.__bt.pool(undefined, null, false, [5, 6, 7, 8]).find((x) => x.id === a.id)?.ply}`) }; });
+check(split.w === 0 && !split.wRating && split.lens.length >= 2 && split.ok, 'old warm-up results moved to their own lengths', JSON.stringify(split));
+check(await page.evaluate(() => JSON.parse(localStorage.getItem('bt.v1.progress')).attempts.every((a) => a.h !== 'o:board:w')), '… and saved that way');
 await page.click('[data-tab=opening]'); await wait(400);
-const seenIds = new Set(); let repeats = 0, shortOnes = 0;
-for (let i = 0; i < 15; i++) { const x = await page.evaluate(() => ({ id: window.__bt.cur.p.id, ply: window.__bt.cur.p.ply })); if (seenIds.has(x.id)) repeats++; seenIds.add(x.id); if (x.ply <= 6) shortOnes++; await giveUp(); }
-check(repeats === 0 && shortOnes === 0, 'warm-up: a length that is played through is not repeated before the whole warm-up is', `repeats ${repeats}, 5–6 plies ${shortOnes}`);
-check(await page.$eval('#round-pop', (e) => e.hidden), 'no popup while 7–8 plies are left');
+await setStop(7); await wait(300);   // 12 again
 
-// --- Combine White and Black: 9–10 … 19–20, each puzzle rated on its own length
+// --- Combine White and Black: 5–6 … 19–20, each puzzle rated on its own length
 await tap('#op-pairs'); await wait(400);
-check(await page.$eval('#op-plies', (e) => e.max) === '6', 'pairs: 7 stops');
-await setStop(2); await wait(400);   // 11–12
+check(await page.$eval('#op-plies', (e) => e.max) === '7', 'pairs: 8 stops (5–6 … 19–20)');
+await setStop(3); await wait(400);   // 11–12
 s = await st();
 check(/^11–12 plies/.test(s.label), 'pairs label', s.label);
 const pl = new Set();
@@ -82,17 +85,17 @@ for (let i = 0; i < 12; i++) { const x = await st(); tn.add(x.N); check(x.N >= 3
 check(tn.size >= 2, 'tactics range uses several numbers of hidden plies', [...tn].join(','));
 await tap('#set-trange'); await wait(200);
 
-// --- Rounds: warm-up bin played through (all but two marked as played), then a second round
+// --- Rounds: the 5-ply bin played through (all but two marked as played), then a second round
 await page.click('[data-tab=opening]'); await wait(300);
 await setStop(0); await wait(400);
 async function markAllBut(k, since) {
   await page.evaluate((k, since) => {
     const ids = window.__bt.pool().map((p) => p.id);
     const prog = JSON.parse(localStorage.getItem('bt.v1.progress'));
-    const done = new Set(prog.attempts.filter((a) => a.h === 'o:board:w' && a.t > since).map((a) => a.id));
+    const done = new Set(prog.attempts.filter((a) => a.h === 'o:board:5' && a.t > since).map((a) => a.id));
     let t = since ? since + 1 : Date.now() - 100000;
     const left = ids.filter((id) => !done.has(id));
-    for (const id of left.slice(k)) prog.attempts.push({ u: `x${t}-${id}`, id, h: 'o:board:w', ok: Math.random() < 0.7, t: t++, d: 1, pr: 1500, prd: 80 });
+    for (const id of left.slice(k)) prog.attempts.push({ u: `x${t}-${id}`, id, h: 'o:board:5', ok: Math.random() < 0.7, t: t++, d: 1, pr: 1500, prd: 80 });
     localStorage.setItem('bt.v1.progress', JSON.stringify(prog));
   }, k, since);
   await page.reload({ waitUntil: 'networkidle0' }); await ready();
@@ -104,10 +107,10 @@ await giveUp();
 check(await page.$eval('#round-pop', (e) => e.hidden), 'no popup with one left');
 await page.click('#btn-solution'); await wait(300);
 const pop1 = await page.evaluate(() => ({ hidden: document.getElementById('round-pop').hidden, title: document.getElementById('round-pop-title').textContent, text: document.getElementById('round-pop-text').textContent, go: document.getElementById('round-pop-go').textContent }));
-check(!pop1.hidden && pop1.title === 'Bin complete!' && /starts over in a new random order/.test(pop1.text) && /compares/.test(pop1.text) && pop1.go === 'Start round 2', 'popup after the warm-up is played through', JSON.stringify(pop1));
+check(!pop1.hidden && pop1.title === 'Bin complete!' && /starts over in a new random order/.test(pop1.text) && /compares/.test(pop1.text) && pop1.go === 'Start round 2', 'popup after the 5-ply bin is played through', JSON.stringify(pop1));
 await page.screenshot({ path: '/home/claude/shots/round1.png' });
 const r1 = await page.evaluate(() => window.__bt.progress.rounds.at(-1));
-check(r1 && r1.h === 'o:board:w' && r1.size > 50, 'round saved', JSON.stringify(r1));
+check(r1 && r1.h === 'o:board:5' && r1.size > 5, 'round saved', JSON.stringify(r1));
 await page.click('#round-pop-go'); await wait(400);
 s = await st();
 check(/left in round 2/.test(s.count), 'round 2 started', s.count);
@@ -120,7 +123,7 @@ const pop2 = await page.evaluate(() => ({ title: document.getElementById('round-
 check(pop2.title === 'Round 2 complete!' && /round 1 ended at \d+/.test(pop2.text) && /round 2 at \d+/.test(pop2.text), 'second popup compares the rounds', JSON.stringify(pop2));
 await page.click('#round-pop-x'); await wait(200);
 // pairs and ranges never get a popup: no binTrack
-check(await page.evaluate(() => { const s = JSON.parse(localStorage.getItem('bt.v1.settings')); return s.opBin === 'w'; }), 'settings kept');
+check(await page.evaluate(() => { const s = JSON.parse(localStorage.getItem('bt.v1.settings')); return s.opBin === 5; }), 'settings kept');
 
 // --- Stats: three sections; view switch starts on the most used view of the last 3 days
 await page.evaluate(() => {
@@ -137,7 +140,7 @@ check(sv.op === 'empty', 'Openings view starts on the most used view (empty boar
 check(sv.tRows >= 3, 'Tactics table lists the hidden plies played');
 await page.click('#st-op-view [data-v=board]'); await wait(300);
 const ob = await page.evaluate(() => ({ rows: [...document.querySelectorAll('#rt-o tr')].map((r) => r.cells[0].textContent), legend: [...document.querySelectorAll('#legend-o span')].map((x) => [x.textContent, x.querySelector('i').style.background]) }));
-check(ob.rows[0] === 'Warm-up (5–8)' && ob.rows.some((r) => r === '12 plies'), 'board view: warm-up first, then lengths', ob.rows.join(' | '));
+check(ob.rows[0] === '5 plies' && ob.rows.some((r) => r === '12 plies') && !ob.rows.some((r) => /Warm-up/.test(r)), 'board view: lengths from 5 up, no warm-up', ob.rows.join(' | '));
 const hue = (c) => Number((/hsl\((\d+)/.exec(c) || /rgb/.exec(c)) ? c : 0);
 check(ob.legend.length >= 3 && ob.legend.every(([, c]) => /rgb|hsl/.test(c)), 'legend colours', JSON.stringify(ob.legend.slice(0, 4)));
 await page.screenshot({ path: '/home/claude/shots/stats.png', fullPage: true });

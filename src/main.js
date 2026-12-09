@@ -50,7 +50,7 @@ const isPhone = () => {
 const DEFAULTS = { plies: 6, diff: '0', rmin: 1000, rmax: 2000, bmin: 1500, bmax: 3200, close: false,
   themes: [], board: 'brown', coords: true, keypad: false, moveRows: 'pairs',
   side: 'any', openFilter: null, savedLines: [], rep: null, opView: 'board', offline: false,
-  opBin: 12,          // Opening game length: 'w' = warm-up (5–8 plies) or 9…20 (with opPairs: 9, 11 … 19 = 9–10 …)
+  opBin: 12,          // Opening game length: 5…20 plies (with opPairs: 5, 7 … 19 = 5–6, 7–8 …)
   opPairs: false,     // "Combine White and Black": lengths in pairs, 9–10, 11–12 …
   opRange: { on: false, lo: 9, hi: 14 },   // Opening "Custom range" of game lengths
   tRange: { on: false, lo: 4, hi: 8 },     // Tactics "Custom range" of hidden plies
@@ -92,7 +92,9 @@ let settings = { ...defaults(), ...load(KEY_S, {}) };
 // settings of a backup file are applied (that file may be older than this browser's settings).
 function migrateSettings() {
   // Before December 2026 the Opening length was one number, opPlies (4–20).
-  if (settings.opPlies !== undefined) { const n = Number(settings.opPlies) || 12; settings.opBin = n <= 8 ? 'w' : n; delete settings.opPlies; }
+  if (settings.opPlies !== undefined) { const n = Number(settings.opPlies) || 12; settings.opBin = Math.max(5, n); delete settings.opPlies; }
+  // 9 December 2026: no more warm-up bin (5–8 plies together): it becomes 5 plies
+  if (settings.opBin === 'w') settings.opBin = 5;
   for (const k of ['opRange', 'tRange']) settings[k] = { ...DEFAULTS[k], ...(settings[k] || {}) };
   // December 2026: each section has its own settings. Opening training gets its own difficulty (taken
   // over from the shared one once) and no side filter (the game length already decides who is to move:
@@ -147,7 +149,7 @@ const sync = createSync({
   apply(data, lines) {
     let got = null;
     if (data) {
-      const merged = mergeProgress(progress, normaliseProgress(data), { puzzleRd });
+      const merged = mergeProgress(progress, normaliseProgress(data), { puzzleRd, puzzlePly });
       const c = compare(progress, merged);
       if (c.changed) { applyingSync = true; try { setProgress(merged); } finally { applyingSync = false; } got = c; }
     }
@@ -162,7 +164,7 @@ window.addEventListener('storage', (e) => {
   if (e.key !== KEY_P || !e.newValue) return;
   try {
     const theirs = normaliseProgress(JSON.parse(e.newValue));
-    const merged = mergeProgress(progress, theirs, { puzzleRd });
+    const merged = mergeProgress(progress, theirs, { puzzleRd, puzzlePly });
     const missingThere = compare(theirs, merged).changed;
     if (compare(progress, merged).changed) setProgress(merged, false);
     if (missingThere) save(KEY_P, progress);
@@ -177,39 +179,37 @@ const curByMode = { tactics: null, opening: null };
 const OP_VIEWS = { board: 'starting position', empty: 'empty board', none: 'no board' };
 const OP_MAX = 20, OP_MIN = 5;   // opening puzzles: 5 to 20 plies from move 1
 // Opening ratings are kept per board view and per game length (like Tactics per hidden plies):
-// "o:board:12"; 5–8 plies share the warm-up rating "o:board:w" (progress-model.js opTrack).
+// "o:board:12" (progress-model.js opTrack; the warm-up "o:board:w" of 5–8 plies is gone since 9 Dec 2026).
 // Ratings from before December 2026 may have no length ("o:board", all lengths mixed).
 // Every puzzle counts for the rating of its own length, whatever bin, pair or range it came from.
 const rangeOf = (r, min, max) => { const lo = Math.max(min, Math.min(r.lo, r.hi)), hi = Math.min(max, Math.max(r.lo, r.hi)); return Array.from({ length: Math.max(0, hi - lo + 1) }, (_, i) => lo + i); };
-const opStops = () => ['w', ...Array.from({ length: OP_MAX - 8 }, (_, i) => 9 + i).filter((n) => !settings.opPairs || n % 2)];
-const opBinLengths = (b = settings.opBin) => (b === 'w' ? [5, 6, 7, 8] : settings.opPairs ? [b, b + 1].filter((n) => n <= OP_MAX) : [b]);
+const opStops = () => Array.from({ length: OP_MAX - OP_MIN + 1 }, (_, i) => OP_MIN + i).filter((n) => !settings.opPairs || n % 2);
+const opBinLengths = (b = settings.opBin) => (settings.opPairs ? [b, b + 1].filter((n) => n <= OP_MAX) : [b]);
 const opLengths = () => (settings.opRange.on ? rangeOf(settings.opRange, OP_MIN, OP_MAX) : opBinLengths());
 const tacticsNs = () => (settings.tRange.on ? rangeOf(settings.tRange, 2, 20) : [settings.plies]);
 function fixOpBin() {   // keep opBin on a stop of the slider (pairs start at an odd length)
-  if (settings.opBin !== 'w') {
-    let n = Math.max(9, Math.min(OP_MAX, Number(settings.opBin) || 12));
-    if (settings.opPairs && n % 2 === 0) n--;
-    settings.opBin = n;
-  }
+  let n = Math.max(OP_MIN, Math.min(OP_MAX, Number(settings.opBin) || 12));
+  if (settings.opPairs && n % 2 === 0) n--;
+  settings.opBin = n;
 }
 fixOpBin();
 // The rating track a puzzle counts for: Opening by its own length, Tactics by the hidden plies shown.
 const trackOf = (p, N) => (trainMode === 'opening' ? opTrack(settings.opView, p.ply) : N);
 // The track shown when no puzzle is on (and highlighted in Stats).
 const trackKey = () => (trainMode === 'opening'
-  ? opTrack(settings.opView, settings.opRange.on ? opLengths()[0] ?? 9 : settings.opBin === 'w' ? 5 : settings.opBin)
+  ? opTrack(settings.opView, settings.opRange.on ? opLengths()[0] ?? 9 : settings.opBin)
   : tacticsNs()[0]);
-// The bin you are working through, if it gets a "played through" popup: a single length (or the
-// warm-up) in Opening, a single number of hidden plies in Tactics. Ranges and pairs don't.
+// The bin you are working through, if it gets a "played through" popup: a single length in
+// Opening, a single number of hidden plies in Tactics. Ranges and pairs don't.
 function binTrack() {
-  if (trainMode === 'opening') return settings.opRange.on || (settings.opPairs && settings.opBin !== 'w') ? null : trackKey();
+  if (trainMode === 'opening') return settings.opRange.on || settings.opPairs ? null : trackKey();
   return settings.tRange.on ? null : settings.plies;
 }
-const binLabel = (b) => (b === 'w' ? 'Warm-up (5–8 plies)' : settings.opPairs ? `${b}–${Math.min(OP_MAX, b + 1)} plies` : `${b} plies (${pliesText(b)})`);
+const binLabel = (b) => (settings.opPairs ? `${b}–${Math.min(OP_MAX, b + 1)} plies` : `${b} plies (${pliesText(b)})`);
 function trackLabel(k) {
   const [o, view, n] = String(k).split(':');
   if (o !== 'o' || !view) return `${k} plies`;
-  return `Opening · ${OP_VIEWS[view] || view} · ${n === 'w' ? 'warm-up (5–8 plies)' : n ? `${n} plies` : 'mixed lengths'}`;
+  return `Opening · ${OP_VIEWS[view] || view} · ${n === 'w' ? 'warm-up (older, 5–8 plies)' : n ? `${n} plies` : 'mixed lengths'}`;
 }
 // Ids played on a track since its current round started (round 0: null = use `seen`).
 function playedInRound(h) {
@@ -376,7 +376,7 @@ function choosePuzzle() {
       if (a.length) { P = a; break; }
     }
   }
-  // Opening with several lengths (warm-up, pairs, range): a random length first, so short and long
+  // Opening with several lengths (pairs, range): a random length first, so short and long
   // games alternate however many puzzles each length has
   if (trainMode === 'opening') { const L = pick([...new Set(P.map((p) => p.ply))]); P = P.filter((p) => p.ply === L); }
   if (diffOf() === 'custom') return { p: pick(P), N };
@@ -516,8 +516,8 @@ function showOpBin(b, preview = null) {
   const what = lens.length === 1 ? 'of this length' : `from ${lens[0]} to ${lens[lens.length - 1]} plies`;
   let txt = `${n.toLocaleString()} puzzle${n === 1 ? '' : 's'} ${what} with your filters`;
   // a single bin: how many are still to play in this round
-  if (!range && (b === 'w' || !settings.opPairs) && b === settings.opBin && PUZZLES.length) {
-    const h = opTrack(settings.opView, b === 'w' ? 5 : b), since = roundStart(progress, h);
+  if (!range && !settings.opPairs && b === settings.opBin && PUZZLES.length) {
+    const h = opTrack(settings.opView, b), since = roundStart(progress, h);
     const done = since ? playedSince(h, since) : seen;
     const left = pool().filter((p) => !done.has(p.id)).length;
     const k = roundsOf(progress, h).length;
@@ -649,7 +649,7 @@ function finish(solved) {
 }
 
 // ------------------------------------------------------------ rounds --
-// A bin (one length in Opening, the warm-up, or one number of hidden plies in Tactics) is played
+// A bin (one length in Opening, or one number of hidden plies in Tactics) is played
 // through once every puzzle of it, with the current filters, has been played in this round. Then
 // a popup, and the bin starts over: each of its puzzles is rated once more (progress-model.js).
 function checkRound() {
@@ -1005,8 +1005,8 @@ function applyKeypad() {
 }
 
 // ------------------------------------------------------------------- stats --
-// Three sections: Tactics (one rating per number of hidden plies), Openings (per game length; the
-// warm-up shares one) and games vs Maia (per time control). Lines go from blue (short / fast) to
+// Three sections: Tactics (one rating per number of hidden plies), Openings (per game length)
+// and games vs Maia (per time control). Lines go from blue (short / fast) to
 // red (long / slow). Openings and Maia show one view at a time: on opening the Stats tab, the view
 // used most in the last 3 days (else the one used last).
 // neighbours alternate darker / lighter so that 11 and 12 plies can be told apart
@@ -1094,7 +1094,7 @@ function renderStats() {
   const V = stView.op;
   $('st-op-view').innerHTML = Object.entries(OP_VIEWS).map(([v, l]) => `<button type="button" data-v="${v}" aria-pressed="${v === V}">${l[0].toUpperCase() + l.slice(1)}</button>`).join('');
   const curO = trainMode === 'opening' && cur ? cur.track : trackKeyFor('opening');
-  const order = (k) => { const n = String(k).split(':')[2]; return n === 'w' ? 0 : Number(n) || 99; };
+  const order = (k) => { const n = String(k).split(':')[2]; return n === 'w' ? 98 : Number(n) || 99; };   // the old warm-up last
   const oKeys = Object.keys(progress.ratings).filter((k) => k.startsWith(`o:${V}`));
   if (String(curO).startsWith(`o:${V}:`) && !oKeys.includes(curO)) oKeys.push(curO);
   oKeys.sort((a, b) => order(a) - order(b));
@@ -1102,9 +1102,9 @@ function renderStats() {
   const oSeries = [];
   for (const k of oKeys) {
     const x = ratingFor(k), n = String(k).split(':')[2];
-    const label = n === 'w' ? 'Warm-up (5–8)' : n ? `${n} plies` : 'mixed lengths';
+    const label = n === 'w' ? 'Warm-up (older)' : n ? `${n} plies` : 'mixed lengths';
     rows += rowHtml(label, x, k === curO, ratingCells(x));
-    const col = n === 'w' ? ramp(0) : Number(n) >= 9 ? ramp((Number(n) - 8) / 12, Number(n)) : GREY;
+    const col = n === 'w' ? GREY : Number(n) >= OP_MIN ? ramp((Number(n) - OP_MIN) / (OP_MAX - OP_MIN), Number(n)) : GREY;
     if (progress.ratings[k]?.hist?.length) oSeries.push({ key: k, label: n === 'w' ? 'warm-up' : n || 'mixed', tag: n === 'w' ? '5–8' : undefined, color: col, pts: progress.ratings[k].hist, bold: k === curO });
   }
   $('rt-o').innerHTML = rows || '<tr><td colspan="5" class="muted">No opening puzzles in this view yet.</td></tr>';
@@ -1230,6 +1230,8 @@ function puzzleById(id) {
   return PUZZLE_BY_ID?.get(id);
 }
 function puzzleRd(id) { return puzzleById(id)?.rd; }
+// an opening puzzle's game length (plies from move 1), for the old warm-up results (deriveRatings)
+function puzzlePly(id) { return puzzleById(id)?.ply; }
 function setProgress(p, persist = true) {
   progress = p;
   seen = new Set(progress.attempts.map((a) => a.id));
@@ -1308,8 +1310,8 @@ let pending = null;   // an opened backup waiting for Merge / Replace
 function previewBackup(text) {
   let b;
   try { b = readBackup(text); } catch (e) { bkMsg(`Couldn't open it: ${e.message}.`, 'bad'); return; }
-  const merged = mergeProgress(progress, b.progress, { puzzleRd });
-  const replaced = deriveRatings(normaliseProgress(b.progress), { puzzleRd });
+  const merged = mergeProgress(progress, b.progress, { puzzleRd, puzzlePly });
+  const replaced = deriveRatings(normaliseProgress(b.progress), { puzzleRd, puzzlePly });
   pending = { b, merged, replaced, add: compare(progress, merged), lose: compare(progress, replaced) };
   const mine = b.device?.id && b.device.id === meta.device.id;
   $('bk-pv-title').innerHTML = `<b>Backup from ${esc(b.exported ? fmtWhen(b.exported) : 'an unknown date')}</b>`
@@ -1839,9 +1841,10 @@ async function init() {
 function upgradeStoredProgress() {
   let changed = load(KEY_P, null)?.v !== progress.v && progress.attempts.length + progress.endgames.length > 0;
   for (const a of progress.attempts) if (a.prd == null) { a.prd = puzzleRd(a.id) || PUZZLE_RD; changed = true; }
-  // December 2026: opening results of 4–8 plies now count for one warm-up rating (normaliseProgress
-  // renamed their track); recalculate the ratings once.
-  if (Object.keys(progress.ratings).some((k) => /^o:[a-z]+:[1-8]$/.test(k))) { progress = deriveRatings(progress, { puzzleRd }); changed = true; }
+  // 9 December 2026: no more warm-up rating; its results (5–8 plies) go back to their own length,
+  // known from the puzzle. Old 1–4 ply tracks were renamed by normaliseProgress. Recalculate once.
+  if (progress.attempts.some((a) => /^o:[a-z]+:w$/.test(a.h) && puzzlePly(a.id) >= 5)
+    || Object.keys(progress.ratings).some((k) => /^o:[a-z]+:[1-4]$/.test(k))) { progress = deriveRatings(progress, { puzzleRd, puzzlePly }); changed = true; }
   if (changed) save(KEY_P, progress);
   renderBackupNotice();
   if (isOn('lichessLogin')) syncAndSay();   // what the other devices added while this one was closed

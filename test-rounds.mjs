@@ -4,12 +4,21 @@ import assert from 'node:assert/strict';
 import { normaliseProgress, mergeProgress, deriveRatings, opTrack, maiaKey, roundStart, roundsOf } from './src/progress-model.js';
 import { maiaThinkMs, parseTc, tcSpeed } from './src/timecontrol.js';
 
-// warm-up: lengths up to 8 share a track; old 4–8 ply results move there
-assert.equal(opTrack('board', 5), 'o:board:w');
-assert.equal(opTrack('none', 8), 'o:none:w');
+// every opening length has its own track (the warm-up of 5–8 plies is gone since 9 Dec 2026)
+assert.equal(opTrack('board', 5), 'o:board:5');
+assert.equal(opTrack('none', 8), 'o:none:8');
 assert.equal(opTrack('empty', 9), 'o:empty:9');
-const old = normaliseProgress({ attempts: [{ id: 'A', h: 'o:board:6', ok: true, t: 1, pr: 1500 }, { id: 'B', h: 'o:board:12', ok: true, t: 2, pr: 1500 }, { id: 'C', h: 6, ok: true, t: 3, pr: 1500 }] });
-assert.deepEqual(old.attempts.map((a) => a.h), ['o:board:w', 'o:board:12', 6]);
+// old 1–4 ply tracks still go to the old warm-up; 5–8 stay as they are
+const old = normaliseProgress({ attempts: [{ id: 'A', h: 'o:board:6', ok: true, t: 1, pr: 1500 }, { id: 'B', h: 'o:board:12', ok: true, t: 2, pr: 1500 }, { id: 'C', h: 6, ok: true, t: 3, pr: 1500 }, { id: 'D', h: 'o:none:4', ok: true, t: 4, pr: 1500 }] });
+assert.deepEqual(old.attempts.map((a) => a.h), ['o:board:6', 'o:board:12', 6, 'o:none:w']);
+// warm-up results go back to their own length when the puzzle is known; unknown ones (and 4-ply) stay
+const ply = { W5: 5, W8: 8, W4: 4 };
+const wp = deriveRatings(normaliseProgress({ attempts: ['W5', 'W8', 'W4', 'Wx'].map((id, i) => ({ u: `w${i}`, id, h: 'o:board:w', ok: true, t: 10 + i, pr: 1500, prd: 80 })) }), { puzzlePly: (id) => ply[id] });
+assert.deepEqual(wp.attempts.map((a) => a.h), ['o:board:5', 'o:board:8', 'o:board:w', 'o:board:w']);
+assert.ok(wp.ratings['o:board:5'] && wp.ratings['o:board:8'] && wp.ratings['o:board:w'].n === 2);
+// … also in a merge (a device that still has them as warm-up)
+const wm = mergeProgress(normaliseProgress({}), normaliseProgress({ attempts: [{ u: 'z1', id: 'W5', h: 'o:empty:w', ok: false, t: 5, pr: 1500, prd: 80 }] }), { puzzlePly: (id) => ply[id] });
+assert.equal(wm.attempts[0].h, 'o:empty:5');
 
 // rated: first attempt ever; after a round of its track, once more per round
 const at = (id, h, t, ok = true) => ({ u: `u${t}`, id, h, ok, t, pr: 1500, prd: 80 });

@@ -195,7 +195,7 @@
           </div>
           <div class="row col op-len-row" id="op-view">
             <div class="op-len"><span>Game length</span>
-              <span class="plies-pick" id="op-bin-pick"><input id="op-plies" type="range" min="0" max="12" step="1" aria-label="Game length (plies from move 1 to the puzzle)"><output id="op-plies-val"></output></span>
+              <span class="plies-pick" id="op-bin-pick"><input id="op-plies" type="range" min="0" max="15" step="1" aria-label="Game length (plies from move 1 to the puzzle)"><output id="op-plies-val"></output></span>
               <span class="plies-pick" id="op-range-pick" hidden><span class="dual" id="op-dual"><span class="dual-fill" id="op-fill"></span><input id="op-lo" type="range" min="5" max="20" step="1" aria-label="Shortest game (plies)"><input id="op-hi" type="range" min="5" max="20" step="1" aria-label="Longest game (plies)"></span><output id="op-range-val"></output></span>
             </div>
             <div class="op-opts">
@@ -603,7 +603,7 @@
       <div class="box" id="st-opening">
         <h2>Openings</h2>
         <div class="seg st-view" id="st-op-view" role="group" aria-label="Board view"></div>
-        <p class="muted small">One rating per game length, from blue (short) to red (long); the warm-up (5–8 plies) has one rating for all four lengths. Each board view (starting position, empty board, no board) has its own ratings.</p>
+        <p class="muted small">One rating per game length, from blue (short) to red (long). Each board view (starting position, empty board, no board) has its own ratings.</p>
         <table class="rtable">
           <thead><tr><th>Game length</th><th>Rating</th><th>Puzzles</th><th>Solved</th><th>Best</th></tr></thead>
           <tbody id="rt-o"></tbody>
