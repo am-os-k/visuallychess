@@ -99,7 +99,12 @@ s = await S(page);
 check(s.phase === 'done' && await page.$eval('#dr-res-score', (e) => e.textContent) === '3', 'after 1:00 the result shows');
 check(/first high score/i.test(await page.$eval('#dr-res-note', (e) => e.textContent)), 'the first run is the first high score');
 const saved = await page.evaluate(() => window.__bt.progress.drills);
-check(saved.length === 1 && saved[0].d === 'coord:find' && saved[0].s === 3 && saved[0].m === 1, 'the run is saved', JSON.stringify(saved));
+check(saved.length === 1 && saved[0].d === `coord:find:${SIDE}` && saved[0].s === 3 && saved[0].m === 1, 'the run is saved, with its side', JSON.stringify(saved));
+await page.click('#dr-options'); await wait(50);
+check(new RegExp(`High scores: White ${SIDE === 'white' ? 3 : '—'} · Black ${SIDE === 'black' ? 3 : '—'}`).test(await page.$eval('#dr-best', (e) => e.textContent)), 'Random: the start screen shows the high score of each side', await page.$eval('#dr-best', (e) => e.textContent));
+await seg(page, 'side', SIDE === 'white' ? 'black' : 'white');
+check(/No high score yet/.test(await page.$eval('#dr-best', (e) => e.textContent)), 'the other side has its own high score');
+await seg(page, 'side', 'random');
 await page.reload({ waitUntil: 'networkidle0' }); await page.waitForFunction(() => window.__bt && window.__bt.drills);
 check(await page.evaluate(() => window.__bt.tab) === 'drills' && (await S(page)).cur === 'coord', 'the app reopens on the drill used last');
 
@@ -129,7 +134,8 @@ check(!(await vis(page, '#dr-side')), 'back on the start screen the side line is
 // Square colours: no board; ← light, → dark; a wrong answer costs a point
 await openDrill(page, 'colour');
 check(await page.$eval('#layout', (e) => e.classList.contains('noboard')) && !(await vis(page, '#dr-board')), 'colours: no board');
-check(await page.$$eval('#dr-opts .dr-seg', (x) => x.length) === 0, 'colours: no options (always 1:00)');
+check((await page.$$eval('#dr-opts .dr-seg', (x) => x.map((e) => e.dataset.k))).join() === 'time', 'colours: 1:00 or ∞');
+check(await page.$eval('#dr-light', (e) => getComputedStyle(e).backgroundColor) === 'rgb(255, 255, 255)' && await page.$eval('#dr-dark', (e) => getComputedStyle(e).backgroundColor) === 'rgb(0, 0, 0)', 'colours: plain white and black boxes');
 await page.keyboard.press('Enter'); await wait(80);
 check((await S(page)).phase === 'run' && await vis(page, '#dr-colours'), 'Enter starts; two colour boxes');
 await page.screenshot({ path: '/tmp/drills-colour.png' });
@@ -146,9 +152,15 @@ check((await S(page)).phase === 'run', 'Enter starts again');
 await timeBack(page);
 await page.click('#dr-stop');
 
-// Diagonals
+// Diagonals, first without a clock
 await openDrill(page, 'diag');
+await seg(page, 'time', 0);
+await page.click('#dr-start'); await wait(250);
+check(!(await vis(page, '#dr-time')) && !(await vis(page, '#dr-bar')) && await vis(page, '#dr-stop') && await vis(page, '#dr-score'), '∞: no clock at all, only the score and Stop');
+await page.click('#dr-stop'); await page.click('#dr-options');
+await seg(page, 'time', 60);
 await page.click('#dr-start'); await wait(80);
+check(await vis(page, '#dr-time') && await vis(page, '#dr-bar'), '1:00: the clock is back');
 check(await vis(page, '#dr-q') && (await page.$$('#dr-slots .dr-slot')).length === 4, 'diagonals: the square and four boxes');
 let D = await ans(page);
 await page.screenshot({ path: '/tmp/drills-diag.png' });
@@ -243,8 +255,12 @@ await page.click('.tabs [data-tab="train"]'); await wait(50);
 check((await S(page)).phase === 'intro', 'leaving the page stops a run');
 await page.click('.tabs [data-tab="stats"]'); await wait(100);
 const rows = await page.$$eval('#dr-stats tr', (tr) => tr.map((r) => [...r.cells].map((c) => c.textContent)));
-check(rows.length === 7 && rows[0].join('|') === 'Coordinates: find|3|3|1' && rows[2].join('|') === 'Square colours|4|4|1' && rows[6][0] === 'Knight: journey' && rows[6][1] === '1' && rows[3][1] === '—',
-  'Stats → Drills: best, average and runs per drill', JSON.stringify(rows));
+const fi = SIDE === 'white' ? 0 : 1;
+check(rows.length === 9 && rows[fi].join('|') === `Coordinates: find, ${SIDE === 'white' ? 'White' : 'Black'}|3|3|1` && rows[1 - fi][1] === '—' && rows[4].join('|') === 'Square colours|4|4|1' && rows[8][0] === 'Knight: journey' && rows[8][1] === '1' && rows[5][1] === '—',
+  'Stats → Drills: best, average and runs per drill, Coordinates per side', JSON.stringify(rows));
+await page.evaluate(() => { window.__bt.progress.drills.push({ u: 'old1', t: Date.now() - 1e6, d: 'coord:find', s: 7, m: 0 }); window.__bt.showTab('home'); window.__bt.showTab('stats'); });
+const rows2 = await page.$$eval('#dr-stats tr', (tr) => tr.map((r) => r.cells[0].textContent + '|' + r.cells[1].textContent));
+check(rows2.length === 10 && rows2.includes('Coordinates: find, either side|7'), 'runs saved before sides counted show as "either side"', JSON.stringify(rows2));
 check(await page.$eval('#st-drills', (e) => !e.nextElementSibling), 'the Drills box is at the bottom of Stats');
 await page.screenshot({ path: '/tmp/drills-stats.png', fullPage: false, clip: await page.$eval('#st-drills', (e) => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y + window.scrollY, width: r.width, height: r.height }; }) }).catch(() => {});
 await page.close();

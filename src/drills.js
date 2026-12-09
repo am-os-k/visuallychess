@@ -63,17 +63,20 @@ export function knightDist(a, b) {
 // ----------------------------------------------------------------- drills ---
 const DEFS = {
   coord: { name: 'Coordinates', board: true, defaults: { mode: 'find', side: 'random', pieces: false, time: 60 } },
-  colour: { name: 'Square colours', defaults: {} },          // always 1:00
+  colour: { name: 'Square colours', defaults: { time: 60 } },
   diag: { name: 'Diagonals', defaults: { time: 60 } },
   bishop: { name: 'Bishop moves', defaults: { time: 60 } },
   knight: { name: 'Knight moves', defaults: { mode: 'moves', time: 60 } },
 };
 export const DRILLS = Object.keys(DEFS);
-/** Rows of Stats → Drills: one high score per drill (and per mode of Coordinates and Knight moves). */
-export const DRILL_ROWS = [['coord:find', 'Coordinates: find'], ['coord:name', 'Coordinates: name'],
+/** Rows of Stats → Drills: one high score per drill, per mode of Coordinates and Knight moves, and per
+ *  side for Coordinates. Runs from the first day (9 Dec 2026) didn't save their side: "either side". */
+export const DRILL_ROWS = [['coord:find:white', 'Coordinates: find, White'], ['coord:find:black', 'Coordinates: find, Black'],
+  ['coord:name:white', 'Coordinates: name, White'], ['coord:name:black', 'Coordinates: name, Black'],
+  ['coord:find', 'Coordinates: find, either side', true], ['coord:name', 'Coordinates: name, either side', true],
   ['colour', 'Square colours'], ['diag', 'Diagonals'], ['bishop', 'Bishop moves'],
   ['knight:moves', 'Knight: all squares'], ['knight:path', 'Knight: journey']];
-const scoreKey = (id, o) => (o.mode ? `${id}:${o.mode}` : id);
+const scoreKey = (id, o, side) => [id, o.mode, id === 'coord' ? side : null].filter(Boolean).join(':');
 const RUN_MS = 60e3;
 const MODES = {
   coord: [['find', 'Find square'], ['name', 'Name square']],
@@ -83,15 +86,13 @@ function describe(id, o) {
   if (id === 'coord') return o.mode === 'find'
     ? 'A square is named on the board: click it. The board shows no coordinates.'
     : 'A square lights up on the board: type its name, or tap its letter and number.';
-  if (id === 'colour') return 'A square is named: is it light or dark? Tap the box, or press ← for light and → for dark. A wrong answer costs a point. No board.';
+  if (id === 'colour') return 'A square is named: is it light or dark? Tap the white or black box, or press ← for light and → for dark. A wrong answer costs a point. No board.';
   if (id === 'diag') return 'A square is named: give both diagonals through it, end to end, in any order. For e3: c1 to h6 and a7 to g1. No board.';
   if (id === 'bishop') return 'Two squares of one colour: through which square can a bishop go from one to the other in two moves? Give both; if there is only one, leave the second box empty. One time in ten the squares differ in colour: then press Impossible! No board.';
   return o.mode === 'moves'
     ? 'A knight stands on a square: enter every square it can jump to, in any order, then press Next. No board.'
     : 'Take a knight from the first square to the second, one jump at a time. Any route counts. No board.';
 }
-// light and dark squares of the board colours (Settings → Board colours), for the colour drill
-const SHADES = { brown: ['#f0d9b5', '#b58863'], blue: ['#dee3e6', '#8ca2ad'], green: ['#ffffdd', '#86a666'], grey: ['#dcdcdc', '#ababab'] };
 const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR', EMPTY_FEN = '8/8/8/8/8/8/8/8';
 const fmtTime = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
@@ -107,7 +108,7 @@ export function initDrills(ctx) {
   let R = null;          // the run: { id, o, key, timed, t0, end, right, bad, … the question }
   let timer = 0, lockTimer = 0, shown = false;
   const cur = () => S.dr.cur, opts = () => S.dr[cur()];
-  const timedOpts = (id, o) => id === 'colour' || o.time > 0;
+  const timedOpts = (id, o) => o.time > 0;
 
   // the board of the coordinates drill (no coordinates on it, ever)
   const boardEl = $('dr-board'), ov = $('dr-ov');
@@ -156,13 +157,19 @@ export function initDrills(ctx) {
       h += seg('side', [['white', 'White'], ['random', 'Random'], ['black', 'Black']], 'Board side');
       h += `<label class="row check dr-check"><input type="checkbox" id="dr-pieces"${o.pieces ? ' checked' : ''}> Show pieces</label>`;
     }
-    if (id !== 'colour') h += seg('time', [[60, '1:00'], [0, '∞']], 'Time');
+    h += seg('time', [[60, '1:00'], [0, '∞']], 'Time');
     $('dr-opts').innerHTML = h;
-    $('dr-opts').hidden = !h;
-    const st = drillStats(ctx.progress, scoreKey(id, o));
-    $('dr-best').textContent = timedOpts(id, o)
-      ? (st ? `High score: ${st.best} · ${plural(st.n, 'run')}` : 'No high score yet.')
-      : 'Without a clock: practice, not counted for the high score.';
+    const best = (side) => drillStats(ctx.progress, scoreKey(id, o, side));
+    let line;
+    if (!timedOpts(id, o)) line = 'Without a clock: practice, not counted for the high score.';
+    else if (id === 'coord' && o.side === 'random') {   // the side is picked at Start: both high scores
+      const w = best('white'), b = best('black');
+      line = w || b ? `High scores: White ${w ? w.best : '—'} · Black ${b ? b.best : '—'}` : 'No high score yet.';
+    } else {
+      const st = best(o.side);
+      line = st ? `High score: ${st.best} · ${plural(st.n, 'run')}` : 'No high score yet.';
+    }
+    $('dr-best').textContent = line;
     showPhase('intro');
     setBoard();
     ov.innerHTML = '';
@@ -181,15 +188,18 @@ export function initDrills(ctx) {
     clearTimeout(lockTimer);
     const id = cur(), o = { ...opts() };
     const t0 = Date.now();
-    R = { id, o, key: scoreKey(id, o), timed: timedOpts(id, o), t0, end: t0 + RUN_MS, right: 0, bad: 0, buf: '', lock: false };
+    R = { id, o, timed: timedOpts(id, o), t0, end: t0 + RUN_MS, right: 0, bad: 0, buf: '', lock: false };
     if (id === 'coord') {
       R.side = o.side === 'random' ? pick(['white', 'black']) : o.side;
       R.next = pick(ALL);
     }
+    R.key = scoreKey(id, o, R.side);   // Coordinates: one high score per side
     showPhase('run');
     setBoard();
-    $('dr-time').textContent = R.timed ? fmtTime(RUN_MS) : '0:00';
-    $('dr-bar').hidden = !R.timed;
+    // ∞: no clock at all
+    $('dr-time').textContent = fmtTime(RUN_MS);
+    $('dr-time').hidden = $('dr-bar').hidden = !R.timed;
+    $('dr-time').classList.remove('low');
     $('dr-bar').firstElementChild.style.width = '100%';
     const pad = (id === 'coord' && o.mode === 'name') || ['diag', 'bishop', 'knight'].includes(id);
     $('dr-pad').hidden = !pad;
@@ -197,10 +207,6 @@ export function initDrills(ctx) {
     // ⌫ where a square can be taken back (Backspace works everywhere); a new letter replaces a letter
     $('dr-back').hidden = !(id === 'bishop' || (id === 'knight' && o.mode === 'path'));
     $('dr-colours').hidden = id !== 'colour';
-    if (id === 'colour') {
-      const [l, d] = SHADES[S.board] || SHADES.brown;
-      $('dr-light').style.background = l; $('dr-dark').style.background = d;
-    }
     $('dr-next').hidden = !(id === 'bishop' || (id === 'knight' && o.mode === 'moves'));
     $('dr-impossible').hidden = id !== 'bishop';
     $('dr-acts').hidden = $('dr-back').hidden && $('dr-next').hidden;
@@ -208,14 +214,11 @@ export function initDrills(ctx) {
     if (window.matchMedia?.('(max-width: 899px)').matches) window.scrollTo(0, 0);
     newQuestion();
     clearInterval(timer);
-    timer = setInterval(tick, 100);
-    tick();
+    if (R.timed) { timer = setInterval(tick, 100); tick(); }
   }
   function tick() {
-    if (!R || phase !== 'run') return;
-    const now = Date.now();
-    if (!R.timed) { $('dr-time').textContent = fmtTime(now - R.t0 - 999); return; }
-    const left = R.end - now;
+    if (!R || phase !== 'run' || !R.timed) return;
+    const left = R.end - Date.now();
     $('dr-time').textContent = fmtTime(left);
     $('dr-time').classList.toggle('low', left < 10e3);
     $('dr-bar').firstElementChild.style.width = `${Math.max(0, (100 * left) / RUN_MS)}%`;
@@ -457,8 +460,9 @@ export function initDrills(ctx) {
     name: (id = cur()) => DEFS[id].name,
     /** Stats → Drills: best, average of the last 10 and number of 1:00 runs per drill. */
     renderStats(tbody) {
-      tbody.innerHTML = DRILL_ROWS.map(([k, label]) => {
+      tbody.innerHTML = DRILL_ROWS.map(([k, label, onlyIfPlayed]) => {
         const st = drillStats(ctx.progress, k);
+        if (onlyIfPlayed && !st) return '';
         return `<tr><td>${esc(label)}</td><td>${st ? st.best : '—'}</td><td>${st ? st.avg.toFixed(1).replace(/\.0$/, '') : '—'}</td><td>${st ? st.n : 0}</td></tr>`;
       }).join('');
     },

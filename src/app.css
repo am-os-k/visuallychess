@@ -522,7 +522,8 @@ details.fold .op-pick{border-bottom:0;margin-top:0}
 .dr-acts-r{display:flex;gap:8px;margin-left:auto}
 #dr-back{min-width:52px;font-size:18px}
 .dr-colours{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:4px auto 0;max-width:340px}
-.dr-colours button{aspect-ratio:1;border:1px solid rgba(0,0,0,.3);border-radius:6px;cursor:pointer;touch-action:manipulation}
+.dr-colours button{aspect-ratio:1;border:2px solid var(--line);border-radius:6px;cursor:pointer;touch-action:manipulation}
+#dr-light{background:#fff}#dr-dark{background:#000}
 .dr-colours button:active{filter:brightness(.92)}
 .dr-result{text-align:center}
 .dr-result .pop-title{margin:2px 0 6px}
