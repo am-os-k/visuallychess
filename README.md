@@ -102,9 +102,10 @@ there is no text box, so phones never open their keyboard.
 
 - **Coordinates:** like Lichess's coordinate trainer, on a board without coordinates (show pieces off by
   default). Find square: the square is named on the board (the next one small), click it. Name square: a
-  square lights up, enter its name. White / Random / Black side.
-- **Square colours:** light or dark (← / →, or the two boxes in the board colours). Always 1:00; a wrong
-  answer costs a point so guessing doesn't pay.
+  square lights up, enter its name. White / Random (default) / Black side; a line under the board says which
+  side you play once a run has started. High scores are kept per side (`coord:find:white`, …).
+- **Square colours:** light or dark (← / →, or a white and a black box). A wrong answer costs a point so
+  guessing doesn't pay.
 - **Diagonals:** both diagonals through a square, end to end, either order (corners left out).
 - **Bishop moves:** the square(s) a bishop passes through between two squares of one colour (pairs on one
   diagonal left out; one box stays empty when there is only one); one time in ten the colours differ and
@@ -112,12 +113,11 @@ there is no text box, so phones never open their keyboard.
 - **Knight moves:** All squares (every jump from a square, then Next; a missed one is shown) or Journey (from
   one square to another, any route; ⌫ takes back a jump).
 
-Every drill but colours also has ∞ (untimed practice). Only 1:00 runs that run to the end are saved, as
-`progress.drills` entries `{ u, t, d, s, m }` (drill key such as `coord:find` or `knight:path`, score,
-mistakes); they merge, back up and sync like other results. The best is the drill's high score: Stats →
-Drills (best, average of the last 10, runs). The sync function merges with its own copy of
-`progress-model.js`, so it keeps drill runs only after it has been rebuilt and uploaded again
-(`node sync/build.mjs`); until then each device keeps its own. Test: `test-drills.mjs`.
+Every drill has 1:00 or ∞ (untimed practice: no clock and no bar at all). Only 1:00 runs that run to the
+end are saved, as `progress.drills` entries `{ u, t, d, s, m }` (drill key such as `coord:find:black` or
+`knight:path`, score, mistakes); they merge, back up and sync like other results. The best is the drill's
+high score: Stats → Drills (best, average of the last 10, runs; coordinates runs from before the per-side
+scores show as "either side"). Test: `test-drills.mjs`.
 
 ## Build
 
@@ -208,8 +208,10 @@ How merging works (`src/progress-model.js`, tested by `node test-merge.mjs`):
 ## Sync between devices
 
 For people logged in with Lichess (`lichessLogin`). The app stays local-first: each device keeps its full
-progress, and the server only keeps a merged copy per Lichess account, made with the same `mergeProgress`
-as backup files. Settings stay on each device; saved opening lines travel along (kept from both sides).
+progress. Since protocol 2 (December 2026) the server doesn't merge or even read progress: it keeps what the
+devices send as sealed packages, and the devices merge them with the same `mergeProgress` as backup files.
+So new kinds of results (drills, miniatures, anything later) and deleting single results never need a new
+upload of the function. Settings stay on each device; saved opening lines travel along (kept from both sides).
 
 - **Server:** `sync/handler.js`, a Scaleway Serverless Function (Node, Paris) storing
   `users/<lichess id>.json` in a private Object Storage bucket (`sync/s3.js`: get/put/delete with AWS
@@ -217,14 +219,31 @@ as backup files. Settings stay on each device; saved opening lines travel along 
   handles one request per person at a time, and limits requests per person and body size (5 MB). No tokens or
   progress in its log. Build the upload with `node sync/build.mjs` → `sync/dist/visuallychess-sync.zip`
   (handler `handler.handle`). Settings on the function: `S3_BUCKET`, `S3_REGION` (`fr-par`),
-  `ALLOWED_ORIGINS` (the app's addresses, comma-separated), secrets `S3_ACCESS_KEY`, `S3_SECRET_KEY`.
-- **Protocol:** one POST with a JSON body sent as `text/plain` (a "simple" request: no CORS preflight, and
-  it can travel with `keepalive` while the page is being frozen): `{ token, op: 'sync', epoch, base, full,
-  data, lines }`. `epoch` names the stored copy (new after a delete), `rev` each version of it. A device that
-  knows the current epoch sends only results newer than its last sync (`progressSince`, 10 min margin);
-  otherwise the server answers 409 and the device sends everything. The merged copy comes back only when
-  another device synced in between (`base` ≠ current `rev`), else `data: null`. `op: 'delete'` removes the
-  copy. Ratings are not stored (`withoutRatings`): every device recalculates them from the results.
+  `ALLOWED_ORIGINS` (the app's addresses, comma-separated), secrets `S3_ACCESS_KEY`, `S3_SECRET_KEY`;
+  optional `MAX_BODY`, `COMPACT_PKGS`, `COMPACT_BYTES`. GET answers `{ ok, protocol, … }` (check `protocol`
+  after an upload). Upload a new function before pushing an app that needs it: the function answers old
+  and new apps, but an old function refuses `sync2`.
+- **Protocol 2:** one POST with a JSON body sent as `text/plain` (a "simple" request: no CORS preflight,
+  and it can travel with `keepalive` while the page is being frozen): `{ token, op: 'sync2', epoch, have, fv,
+  full, pkg?, base? }` → `{ epoch, seq, base, pkgs, compact }`. Stored per person: `{ v: 2, epoch, seq,
+  base: { upTo, fv, pkg }, pkgs: [{ n, at, fv, pkg }] }`, where a `pkg` is `{ data, lines }` exactly as a
+  device sent it. `epoch` names the stored copy (new after a delete); `have` is the last package number the
+  device has merged; `fv` is the app build (`__BUILD__`). A device that knows the epoch sends only what is
+  new (`progressSince`, 10 min margin) and gets the base (if it hasn't got it) and the other devices'
+  packages after `have`; otherwise the server answers 409 and the device sends everything (`full`). When
+  there are more than `COMPACT_PKGS` (30) packages or they pass `COMPACT_BYTES` (400 kB), the server asks
+  (`compact`) for a combined copy: the device sends its whole progress as `base: { upTo: have, pkg }`, which
+  replaces the packages up to there. Safety rule: a combined copy is taken only from an app build at least
+  as new as every package it replaces, so an older build can never drop a kind of data it doesn't know.
+  After an app update a device fetches everything once (`have` 0). `op: 'delete'` removes the copy. Ratings
+  are not stored (`withoutRatings`): every device recalculates them from the results. Apps from before
+  protocol 2 (`op: 'sync'`) still work: their results are stored as a package, and they get the merged copy
+  back (merged in the function with its bundled `progress-model.js`). A stored copy from before protocol 2
+  becomes the base, with the same epoch.
+- **Rules for later changes (so the function never needs touching):** new kinds of results are logs
+  (entries with an id `u` and a time `t`); `normaliseProgress` keeps logs it doesn't know and
+  `mergeProgress` unions them, so even older builds carry them along. Deleting a single result = adding
+  its `u` to `del`; a reset = `clearedAt`. Never drop a kind of data from `normaliseProgress`.
 - **App:** `src/sync.js` (state in `bt.v1.sync`, never the login key). Syncs when the app opens or comes to
   the front (if the last sync is older than 30 s), when it goes to the background (only if something is new),
   3 minutes after new results, and with Sync now. Settings → Lichess account: sync switch, status, Sync now,

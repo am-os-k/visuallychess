@@ -9,6 +9,7 @@
 import puppeteer from 'puppeteer-core';
 import { createHash } from 'node:crypto';
 import { fakeS3, fakeLichess, useFakes } from './sync/fakes.mjs';
+import { mergeProgress } from './src/progress-model.js';
 
 const APP = 'http://localhost:8765/', SYNC = 'https://sync.test.invalid/';
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -19,9 +20,16 @@ const check = (ok, msg, extra = '') => { console.log(`${ok ? 'PASS' : 'FAIL'} ${
 const tokens = new Map();   // login keys, shared by the browser-side Lichess and the function's
 const s3 = await fakeS3(9320), li = await fakeLichess(9321, tokens);
 useFakes({ s3, lichess: li });
+process.env.COMPACT_PKGS = '2';   // ask for a combined copy early, to see it happen
 const { handle } = await import('./sync/handler.js');
 const sent = [];            // what the app sent to the sync function
-const stored = () => { const o = s3.objects.get('users/tester.json'); return o ? JSON.parse(o) : null; };
+// the server keeps sealed packages (protocol 2): merge them here to see what a fresh device would get
+const stored = () => {
+  const o = s3.objects.get('users/tester.json'); if (!o) return null;
+  const s = JSON.parse(o);
+  const parts = [s.base?.pkg, ...(s.pkgs || []).map((p) => p.pkg)].filter((p) => p?.data);
+  return { ...s, data: parts.reduce((acc, p) => mergeProgress(acc, p.data), { v: 2, attempts: [] }) };
+};
 
 // ------------------------------------------------------------ fake Lichess ---
 const codes = new Map(), revoked = [];
@@ -55,7 +63,7 @@ async function lichess(req) {
 // the sync function, answered from Node (its address is in the test build's CSP)
 async function syncFn(req) {
   const body = req.postData() || '';
-  try { const j = JSON.parse(body); sent.push({ full: j.full, n: j.data?.attempts?.length, op: j.op, hasToken: !!j.token, ct: req.headers()['content-type'] }); } catch { /* */ }
+  try { const j = JSON.parse(body); sent.push({ full: j.full, n: j.pkg?.data?.attempts?.length, op: j.op, hasToken: !!j.token, ct: req.headers()['content-type'] }); } catch { /* */ }
   const r = await handle({ httpMethod: req.method(), headers: req.headers(), body });
   return req.respond({ status: r.statusCode, headers: r.headers, body: r.body });
 }
@@ -144,6 +152,18 @@ await B.waitForFunction(() => window.__bt.progress.attempts.length === 6, { time
 check(await count(B) === 6, 'device B: gets the puzzle A just solved');
 check(await B.evaluate(() => Object.keys(window.__bt.progress.ratings).length > 0), 'ratings are recalculated from the merged results');
 
+// more than 2 packages stored now: B is asked for a combined copy, and its next sync sends it
+check(await B.evaluate(() => JSON.parse(localStorage.getItem('bt.v1.sync') || '{}').compact === true), 'the server asks B for a combined copy');
+const n1 = sent.length;
+await B.click('#li-sync-now');
+await B.waitForFunction(() => !JSON.parse(localStorage.getItem('bt.v1.sync') || '{}').compact, { timeout: 10000 }).catch(() => {});
+const comb = stored();
+check(sent.length > n1 && comb.base?.upTo >= 3 && comb.pkgs.length <= 1 && comb.data.attempts.length === 6,
+  'B sends it: one combined copy replaces the packages before it, nothing lost', JSON.stringify({ upTo: comb.base?.upTo, pkgs: comb.pkgs.length, n: comb.data.attempts.length }));
+await A.click('#li-sync-now');
+await wait(800);
+check(await count(A) === 6, 'A carries on as before');
+
 // no login key outside its own entry
 const stray = await B.evaluate(() => Object.keys(localStorage).filter((k) => k !== 'bt.v1.lichess' && /lio_/.test(localStorage.getItem(k))));
 check(!stray.length, 'the login key is kept only in its own entry (not in the sync state)', stray.join(','));
@@ -176,7 +196,7 @@ check(stored()?.data.attempts.length === 6 && sent[sent.length - 1].full, 'B swi
 await B.click('#li-logout');
 await B.waitForFunction(() => !document.getElementById('li-out').hidden);
 const st = await B.evaluate(() => JSON.parse(localStorage.getItem('bt.v1.sync') || '{}'));
-check(!st.epoch && !st.rev && revoked.length === 1, 'log out: sync state forgotten, login cancelled at Lichess', JSON.stringify(st));
+check(!st.epoch && !st.have && revoked.length === 1, 'log out: sync state forgotten, login cancelled at Lichess', JSON.stringify(st));
 check(await count(B) === 6, 'and B keeps its progress');
 
 check(s3.log.every((x) => x.ok), 'every storage request was signed correctly', `${s3.log.length} requests`);

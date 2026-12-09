@@ -35,6 +35,11 @@ export const provisional = (r) => r.rd > 110;
 const arr = (x) => (Array.isArray(x) ? x : []);
 const isObj = (x) => !!x && typeof x === 'object' && !Array.isArray(x);
 const hasTime = (x) => isObj(x) && Number.isFinite(x.t);
+// kinds of data this build knows; any other log (entries with u and t) is carried along as it is
+const KNOWN = new Set(['v', 'ratings', 'attempts', 'rounds', 'endgames', 'votes', 'drills', 'games', 'del', 'clearedAt', 'maia']);
+const isLog = (v) => Array.isArray(v) && v.length > 0 && v.every((x) => isObj(x) && typeof x.u === 'string' && hasTime(x));
+/** Names of the logs from newer app versions that this build carries along without knowing them. */
+export const otherLogs = (p) => Object.keys(p).filter((k) => !KNOWN.has(k) && isLog(p[k]));
 const byTime = (a, b) => a.t - b.t || (a.u < b.u ? -1 : a.u > b.u ? 1 : 0);
 
 // ------------------------------------------------------------------- ids ---
@@ -88,8 +93,13 @@ export function normaliseProgress(p) {
   if (isObj(p.maia)) {
     out.maia = { ...p.maia, games: arr(p.maia.games).filter(hasTime).map((g) => withId(g, 'm', [g.view, g.elo, g.score, g.plies])) };
   }
+  // Kinds this build doesn't know yet (added by a newer app version) travel along untouched, as long
+  // as they are logs: lists of entries with an id (u) and a time (t). So a new kind of result never
+  // needs a change in older builds or in the sync function.
+  for (const [k, v] of Object.entries(p)) if (!KNOWN.has(k) && isLog(v)) out[k] = v.map((x) => ({ ...x }));
   return out;
 }
+
 const sum = (o) => Object.values(o).reduce((s, x) => s + (Number(x) || 0), 0);
 /** High score of one drill (timed runs only are stored): { best, n, avg of the last 10, last } or null. */
 export function drillStats(p, d) {
@@ -160,6 +170,11 @@ export function mergeProgress(a, b, opts = {}) {
     if (!clearedAt || Math.max(g.last || 0, g.tag || 0, g.untag || 0) > clearedAt) out.games[id] = g;
   }
   if (a.maia || b.maia) out.maia = { ...(a.maia || {}), ...(b.maia || {}), games: unionLog(a.maia?.games || [], b.maia?.games || [], keep) };
+  for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) {
+    if (KNOWN.has(k)) continue;
+    const log = unionLog(a[k] || [], b[k] || [], keep);
+    if (log.length) out[k] = log;
+  }
   return deriveRatings(out, opts);
 }
 
@@ -294,6 +309,7 @@ export function progressSince(p, since) {
     rounds: p.rounds.filter(recent), votes: (p.votes || []).filter(recent), drills: (p.drills || []).filter(recent), games: {}, del: p.del, clearedAt: p.clearedAt };
   for (const [id, g] of Object.entries(p.games || {})) if (Math.max(g.last || 0, g.tag || 0, g.untag || 0) > since) out.games[id] = g;
   if (p.maia) out.maia = { games: p.maia.games.filter(recent) };
+  for (const k of otherLogs(p)) { const l = p[k].filter(recent); if (l.length) out[k] = l; }
   return out;
 }
 /** Progress without what the app recalculates anyway (ratings and their history): the stored copy. */

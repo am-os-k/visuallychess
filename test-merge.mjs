@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { glicko2 } from './src/glicko2.js';
 import { normaliseProgress, mergeProgress, deriveRatings, newId, countRun, readBackup, makeBackup, compare,
-  NEW_RATING, MAIA_START, MAIA_RD, provisional, unionSavedLines, resultsSince } from './src/progress-model.js';
+  NEW_RATING, MAIA_START, MAIA_RD, provisional, unionSavedLines, resultsSince, progressSince } from './src/progress-model.js';
 
 let seed = 7;
 const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
@@ -147,6 +147,20 @@ assert.equal(unionSavedLines([{ name: 'x', moves: ['e4'] }], [{ name: 'x', moves
 assert.equal(resultsSince(AB, 3_000_000), AB.attempts.length + AB.endgames.length + AB.maia.games.length
   - [...base.attempts, ...base.endgames, ...base.maia.games].length);
 console.log('✓ backup files');
+
+// 6b) Kinds of results from a newer app version (logs of {u, t}) travel through this build untouched.
+{
+  const newer = { v: 2, attempts: [], memo: [{ u: 'm1', t: 10, game: 'x', ok: true }], junk: 5, odd: [{ a: 1 }] };
+  const other = { v: 2, attempts: [], memo: [{ u: 'm2', t: 20 }, { u: 'm3', t: 30 }], del: ['m3'] };
+  const n = normaliseProgress(newer);
+  assert.deepEqual(n.memo, newer.memo, 'unknown log kept');
+  assert.ok(!('junk' in n) && !('odd' in n), 'anything that is not a log is left out');
+  assert.deepEqual(mergeProgress(newer, other).memo.map((x) => x.u), ['m1', 'm2'], 'logs merged, deletions honoured');
+  assert.ok(!('memo' in mergeProgress(newer, { v: 2, clearedAt: 50 })), 'a reset clears them too');
+  assert.deepEqual(progressSince(n, 5).memo.map((x) => x.u), ['m1'], 'and they go out with the next sync');
+  assert.ok(!('memo' in progressSince(n, 15)), 'only when new');
+  console.log('✓ kinds of results from newer app versions are kept');
+}
 
 // 7) Speed: a big history merges quickly.
 const big = session(normaliseProgress(null), 'devA', 1, 20000);

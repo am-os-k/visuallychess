@@ -1,26 +1,41 @@
-// visuallychess sync: a Scaleway Serverless Function (Node). It keeps one copy of each person's
-// progress, keyed by their Lichess account, and merges what each device sends into it with the
-// app's own merge (src/progress-model.js), the same one backup files use. Build the upload with
-// `node sync/build.mjs` (→ sync/dist/visuallychess-sync.zip, handler "handler.handle").
+// visuallychess sync: a Scaleway Serverless Function (Node). It keeps each person's synced progress,
+// keyed by their Lichess account. Build the upload with `node sync/build.mjs`
+// (→ sync/dist/visuallychess-sync.zip, handler "handler.handle").
+//
+// Since December 2026 (protocol 2) the function no longer reads the progress: it stores what each
+// device sends as a sealed package (any JSON), numbered 1, 2, 3 …, and hands every device the
+// packages it hasn't had yet. The app merges them with its own merge (src/progress-model.js, the same
+// as backup files). So new kinds of results, parked features coming back and new ways of deleting
+// things need an app update only, never a new upload of this function. Now and then a device sends
+// one combined copy ("base") that replaces the packages it covers, so the stored copy stays small.
+//   users/<id>.json = { v: 2, epoch, seq, at, base: { upTo, fv, pkg } | null, pkgs: [{ n, at, fv, pkg }] }
 //
 // Requests: POST, body JSON (sent as text/plain, so browsers need no preflight request):
-//   { token, op: 'sync', epoch, base, full, data, lines }   → { epoch, rev, data | null, lines }
-//   { token, op: 'delete' }                                 → { deleted: true }
+//   { token, op: 'sync2', epoch, have, fv, full, pkg?, base? } → { epoch, seq, base | null, pkgs, compact }
+//       have: the last package the device has merged (0 = none); pkg: what's new on the device
+//       (everything with full); fv: the app's build number; base: { upTo, pkg }, a combined copy of
+//       everything up to package upTo (≤ have). Safety: a base is only taken from an app build at
+//       least as new as everything it replaces, so an older app never drops data it doesn't know.
+//       A device that doesn't know the current epoch (new device, copy deleted) must send everything.
+//       compact: true asks the device for a combined copy next time (too many or too big packages).
+//   { token, op: 'sync', epoch, full, data, lines } → { epoch, rev, data, lines }
+//       the protocol of app versions before protocol 2: stored as a package as well, and answered
+//       with the whole copy merged here (with the merge bundled in this file at build time)
+//   { token, op: 'delete' } → { deleted: true }
 // token = the Lichess login key; Lichess tells us whose it is (/api/account, no permissions needed).
-// epoch: id of this stored copy (new after "delete"); rev: id of its latest version. A device sends
-// only what's new since its last sync (full: false) as long as it knows the current epoch; it gets
-// the merged copy back only when another device synced in between (base !== rev), else null.
-// GET answers { ok: true, missing, storage } (to check the function is up and set up right).
+// GET answers { ok: true, protocol, missing, storage } (to check the function is up and set up right).
 //
 // Settings (Scaleway function → Environment variables / Secrets):
 //   S3_BUCKET, S3_REGION (fr-par), ALLOWED_ORIGINS (comma-separated app addresses),
-//   secrets S3_ACCESS_KEY, S3_SECRET_KEY. Tests also use S3_ENDPOINT and LICHESS_URL.
+//   secrets S3_ACCESS_KEY, S3_SECRET_KEY. Optional: MAX_BODY (bytes, default 5 MB), COMPACT_PKGS
+//   (default 30), COMPACT_BYTES (default 400 kB). Tests also use S3_ENDPOINT and LICHESS_URL.
 // Nothing here logs tokens or progress.
 import { createHash } from 'node:crypto';
 import { mergeProgress, normaliseProgress, unionSavedLines, newId, withoutRatings } from '../src/progress-model.js';
 import { bucket } from './s3.js';
 
-const MAX_BODY = 5e6;                       // bytes
+const PROTOCOL = 2;
+const num = (k, d) => (Number(process.env[k]) > 0 ? Number(process.env[k]) : d);
 const TOKEN_TTL = 10 * 60e3;                // remember whose a login key is for 10 minutes
 const RATE = { n: 120, per: 10 * 60e3 };    // requests per person
 const env = (k, d = '') => process.env[k] || d;
@@ -72,25 +87,59 @@ async function oneAtATime(id, fn) {
 }
 
 const keyOf = (id) => `users/${id}.json`;
+const fvOf = (x) => (Number.isFinite(Number(x)) ? Number(x) : 0);
+const blank = () => ({ v: 2, epoch: newId(), seq: 0, base: null, pkgs: [] });
 async function load(id) {
   const text = await storage().get(keyOf(id));
   if (!text) return null;
-  try { const s = JSON.parse(text); return s && s.epoch && s.rev ? s : null; } catch { return null; }
+  let s;
+  try { s = JSON.parse(text); } catch { return null; }
+  if (s && s.v === 2 && s.epoch && Array.isArray(s.pkgs)) return s;
+  // format 1 (before protocol 2): one merged copy. It becomes the base, with the same epoch, so the
+  // devices carry on without sending everything again.
+  if (s && s.epoch && s.rev) return { v: 2, epoch: s.epoch, seq: 1, base: { upTo: 1, fv: 0, pkg: { data: s.data || {}, lines: s.lines || [] } }, pkgs: [] };
+  return null;
+}
+const store2 = (id, s) => storage().put(keyOf(id), JSON.stringify({ ...s, at: Date.now() }));
+const newestFv = (s, upTo = Infinity) => Math.max(fvOf(s.base?.fv), ...s.pkgs.filter((p) => p.n <= upTo).map((p) => fvOf(p.fv)));
+
+async function sync2(id, req) {
+  let s = await load(id);
+  const known = !!s && req.epoch === s.epoch;
+  if (!known && !req.full) return [409, { need: 'full' }];
+  s ||= blank();
+  const fv = fvOf(req.fv);
+  const have = known ? Math.max(0, Math.min(s.seq, Math.floor(fvOf(req.have)))) : 0;
+  let mine = 0;
+  if (req.pkg != null) { mine = ++s.seq; s.pkgs.push({ n: mine, at: Date.now(), fv, pkg: req.pkg }); }
+  // a combined copy replaces the packages it covers, if it comes from an app as new as all of them
+  const b = req.base;
+  if (known && b && b.pkg != null && Number.isInteger(b.upTo) && b.upTo <= have && b.upTo > (s.base?.upTo || 0) && fv >= newestFv(s, b.upTo)) {
+    s.base = { upTo: b.upTo, fv, pkg: b.pkg };
+    s.pkgs = s.pkgs.filter((p) => p.n > b.upTo);
+  }
+  await store2(id, s);
+  const big = s.pkgs.length > num('COMPACT_PKGS', 30) || JSON.stringify(s.pkgs).length > num('COMPACT_BYTES', 4e5);
+  return [200, { epoch: s.epoch, seq: s.seq, base: have < (s.base?.upTo || 0) ? s.base.pkg : null,
+    pkgs: s.pkgs.filter((p) => p.n > have && p.n !== mine).map((p) => p.pkg), compact: big && fv >= newestFv(s) }];
 }
 
-async function sync(id, req) {
-  const stored = await load(id);
-  const sameEpoch = !!stored && req.epoch === stored.epoch;
-  if (!req.full && !sameEpoch) return [409, { need: 'full' }];
-  const data = withoutRatings(mergeProgress(stored?.data || {}, normaliseProgress(req.data)));
-  const lines = unionSavedLines(stored?.lines, req.lines);
-  const epoch = stored?.epoch || newId();
-  const rev = newId();
-  await storage().put(keyOf(id), JSON.stringify({ v: 1, epoch, rev, at: Date.now(), lines, data }));
-  // the device already has everything when nothing else arrived since its last sync, or when
-  // this was the first copy ever stored
-  const upToDate = !stored || (sameEpoch && req.base === stored.rev);
-  return [200, { epoch, rev, data: upToDate ? null : data, lines }];
+// App versions from before protocol 2: their results are stored as a package like any other; they
+// get the whole copy back, merged here (they know nothing newer than this merge anyway).
+async function syncOld(id, req) {
+  let s = await load(id);
+  const known = !!s && req.epoch === s.epoch;
+  if (!req.full && !known) return [409, { need: 'full' }];
+  s ||= blank();
+  if (req.data != null) { s.seq++; s.pkgs.push({ n: s.seq, at: Date.now(), fv: 0, pkg: { data: req.data, lines: Array.isArray(req.lines) ? req.lines : [] } }); }
+  await store2(id, s);
+  let data = {}, lines = [];
+  for (const p of [s.base?.pkg, ...s.pkgs.map((x) => x.pkg)]) {
+    if (!p || typeof p !== 'object') continue;
+    if (p.data && typeof p.data === 'object') data = mergeProgress(data, normaliseProgress(p.data));
+    lines = unionSavedLines(lines, p.lines);
+  }
+  return [200, { epoch: s.epoch, rev: String(s.seq), data: withoutRatings(normaliseProgress(data)), lines }];
 }
 
 // GET: is it set up? Names of missing settings and whether storage answers (no values, no user data).
@@ -101,7 +150,7 @@ async function health() {
   if (!missing.includes('S3_BUCKET') && !missing.includes('S3_ACCESS_KEY') && !missing.includes('S3_SECRET_KEY')) {
     try { await storage().get('health-check'); check = 'ok'; } catch (e) { check = e.message; }
   }
-  return { ok: true, service: 'visuallychess-sync', missing, bucket: env('S3_BUCKET'), region: env('S3_REGION', 'fr-par'), storage: check };
+  return { ok: true, service: 'visuallychess-sync', protocol: PROTOCOL, missing, bucket: env('S3_BUCKET'), region: env('S3_REGION', 'fr-par'), storage: check };
 }
 
 export async function handle(event) {
@@ -115,7 +164,7 @@ export async function handle(event) {
   let body = event.body || '';
   if (event.isBase64Encoded) body = Buffer.from(body, 'base64').toString('utf8');
   if (typeof body !== 'string') body = JSON.stringify(body);
-  if (body.length > MAX_BODY) return reply(413, { error: 'too big' }, out);
+  if (body.length > num('MAX_BODY', 5e6)) return reply(413, { error: 'too big' }, out);
   let req;
   try { req = JSON.parse(body); } catch { return reply(400, { error: 'json' }, out); }
   if (!req || typeof req.token !== 'string' || !req.token) return reply(401, { error: 'login' }, out);
@@ -125,7 +174,8 @@ export async function handle(event) {
     if (tooMany(id)) return reply(429, { error: 'slow down' }, out);
     const [status, obj] = await oneAtATime(id, async () => {
       if (req.op === 'delete') { await storage().del(keyOf(id)); return [200, { deleted: true }]; }
-      if (req.op === 'sync') return sync(id, req);
+      if (req.op === 'sync2') return sync2(id, req);
+      if (req.op === 'sync') return syncOld(id, req);
       return [400, { error: 'op' }];
     });
     return reply(status, obj, out);
