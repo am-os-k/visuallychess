@@ -35,13 +35,13 @@ async function typeMove() { const s = await page.evaluate(() => window.__bt.pl.c
 await page.evaluate(() => { document.querySelector('[data-tune=games]').click(); }); await wait(100);
 await tap('#pl-view [data-v=round]'); await wait(100);
 check(await page.$eval('#pl-board', (e) => e.classList.contains('round')), 'round: discs before the game');
-check(await page.$eval('#pl-view-note', (e) => /disc/.test(e.textContent)), 'round: mode note');
+check(await page.$eval('#pl-view-note', (e) => /stone/.test(e.textContent)), 'round: mode note');
 check(!(await page.$eval('#pl-lm-set', (e) => e.hidden)), 'legal-move settings always in the settings (the mode picker is on the main view)');
 await page.evaluate(() => document.querySelector('[data-tune-done=games]').click()); await wait(100);
 await startGame('round');
 check(!(await noBoard()) && (await boardW()) > 100, 'round: board shown');
 const bg = await page.$eval('#pl-board piece.white', (e) => getComputedStyle(e).backgroundImage);
-check(/radial-gradient/.test(bg), 'round: white pieces drawn as discs', bg.slice(0, 40));
+check(/svg/.test(bg), 'round: white pieces drawn as stones', bg.slice(0, 40));
 check(await page.$eval('#pl-board', (e) => e.classList.contains('round') && !e.classList.contains('blind')), 'round: round class while playing');
 check(/round pieces/.test(await page.$eval('#pl-track', (e) => e.textContent)), 'round: named in the top line');
 await myTurn(0); await typeMove(); await myTurn(2); await typeMove(); await myTurn(4);

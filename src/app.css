@@ -570,8 +570,9 @@ details.fold .op-pick{border-bottom:0;margin-top:0}
 /* Games vs Maia, four modes (December 2026) */
 /* Round pieces: every piece a plain disc, only its colour shows */
 .cg-wrap.round piece{background-image:none!important}
-.cg-wrap.round piece.white{background-image:radial-gradient(circle closest-side,#f7f7f5 0 66%,#2b2b2b 69% 74%,transparent 77%)!important}
-.cg-wrap.round piece.black{background-image:radial-gradient(circle closest-side,#262626 0 70%,rgba(255,255,255,.55) 72% 75%,transparent 78%)!important}
+/* round pieces: checkers stones in the board's own (cburnett) style: black outline, white details on black */
+.cg-wrap.round piece.white{background-image:url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 45 45'%3E%3Ccircle cx='22.5' cy='25' r='16' fill='%23c4c4c4' stroke='%23000' stroke-width='1.5'/%3E%3Ccircle cx='22.5' cy='21.5' r='16' fill='%23fff' stroke='%23000' stroke-width='1.5'/%3E%3Ccircle cx='22.5' cy='21.5' r='10.5' fill='none' stroke='%23000' stroke-width='1.2'/%3E%3C/svg%3E")!important}
+.cg-wrap.round piece.black{background-image:url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 45 45'%3E%3Ccircle cx='22.5' cy='25' r='16' fill='%23000' stroke='%23000' stroke-width='1.5'/%3E%3Ccircle cx='22.5' cy='21.5' r='16' fill='%23262626' stroke='%23000' stroke-width='1.5'/%3E%3Ccircle cx='22.5' cy='21.5' r='10.5' fill='none' stroke='%23fff' stroke-width='1.2'/%3E%3C/svg%3E")!important}
 .pl-mode-row{display:flex;flex-direction:column;gap:6px;margin:2px 0 10px}
 .pl-modes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
 .pl-modes button{padding:0 6px;font-size:14px;line-height:1.2}

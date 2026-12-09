@@ -3,7 +3,7 @@
 // rating and Maia's strength move. One rating per mode ("view") and time control (progress-model.js
 // maiaKey). Since December 2026 games are untimed and blindfold only: the clock (src/timecontrol.js:
 // how long Maia takes) and games with the normal board are parked (src/features.js maiaClock, maiaBoard).
-// Four modes (December 2026), easiest first: round pieces (the board, every piece a plain disc),
+// Four modes (December 2026), easiest first: round pieces (the board, every piece a plain checkers stone),
 // hidden pieces (the empty board), legal moves (no board: the moves so far and a button for each
 // legal move) and keyboard (no board: typed or on the keypad). On a board, moves are played on it or
 // typed. The settings sit behind the icon in the panel.
@@ -28,7 +28,7 @@ const fmtR = (t) => `${Math.round(t.r)}${t.rd > 110 ? '?' : ''}`;
 export const PLAY_VIEWS = [['round', 'Round pieces'], ['blind', 'Hidden pieces'], ['moves', 'Legal moves'], ['keys', 'Keyboard']];
 export const viewName = (v) => (PLAY_VIEWS.find(([k]) => k === v)?.[1] || (v === 'board' ? 'Board' : v));
 const VIEW_NOTES = {
-  round: 'The board with every piece as a plain disc: only its colour shows.',
+  round: 'The board with every piece as a plain stone, like in checkers: only its colour shows.',
   blind: 'The board without pieces: only the last move is marked.',
   moves: 'No board: the moves so far, and a button for each move you can play.',
   keys: 'No board: the moves so far. Type your move or use the keypad.',
@@ -99,7 +99,7 @@ export function initPlay(ctx) {
   }
   let an = null, anK = null;   // looking back after the game (analysis.js)
   let bi = null;               // mouse/touch moves in blindfold games (blindinput.js)
-  // What the board shows: no pieces (hidden), discs (round), or the real pieces (peeking, after the
+  // What the board shows: no pieces (hidden), stones (round), or the real pieces (peeking, after the
   // game, the parked board mode). Before a game it shows the chosen mode's look.
   function look() {
     const live = g && !g.done;

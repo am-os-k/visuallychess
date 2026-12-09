@@ -98,7 +98,7 @@ let ctx = await b.createBrowserContext();
 let page = await open(ctx);
 check(await vis(page, '#lichess-box') && await vis(page, '#li-login'), 'Settings shows the Lichess box with "Log in with Lichess", no test switch needed');
 check(!(await text(page, '#li-out')).includes('coming soon'), 'no "coming soon" left in the box', await text(page, '#li-out'));
-check((await text(page, '#privacy-box')).includes('except Lichess and the sync server when you use Log in with Lichess'), 'privacy text names Lichess while the login is on');
+check((await text(page, '#privacy-box')).includes('Log in with Lichess is optional'), 'privacy text names Lichess while the login is on');
 
 // ------------------------------------------------- browser tab: redirect ---
 await page.click('#li-login');

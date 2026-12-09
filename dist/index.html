@@ -149,8 +149,8 @@
 
     <!-- TACTICS and OPENING (one panel, two modes) -->
     <div class="pane" id="pane-train" hidden>
-      <div class="hint" data-hint="train" hidden><span>The board stops a few moves before the puzzle: play the listed moves in your head, then type the winning move. The settings (top right) set how far back.</span><button type="button" class="hint-x" aria-label="Close this tip" title="Close this tip">✕</button></div>
-      <div class="hint" data-hint="opening" hidden><span>Follow the game from move 1 in your head until one side slips up, then type the move that punishes it. The settings (top right) set the game length and how much board you see.</span><button type="button" class="hint-x" aria-label="Close this tip" title="Close this tip">✕</button></div>
+      <div class="hint" data-hint="train" hidden><span>The board stops a few moves before the puzzle: play the listed moves in your head, then make the winning move.</span><button type="button" class="hint-x" aria-label="Close this tip" title="Close this tip">✕</button></div>
+      <div class="hint" data-hint="opening" hidden><span>Follow the game from move 1 in your head until one side slips up, then make the move that punishes it.</span><button type="button" class="hint-x" aria-label="Close this tip" title="Close this tip">✕</button></div>
       <div class="rating-strip pane-head">
         <div class="ph-play"><span id="r-plies">6 plies</span> <button type="button" class="filt-tag" id="filt-tag" hidden><svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true" fill="currentColor"><path d="M3 5h18l-7 8v6l-4-2v-4z"/></svg><span id="filt-tag-text"></span></button></div>
         <div class="ph-set"><b>Settings</b> <span class="muted" id="ss-count-train"></span></div>
@@ -581,7 +581,7 @@
     </div>
 
     <div class="pane" id="pane-stats" hidden>
-      <div class="hint" data-hint="stats" hidden><span>Your results are kept in this browser. To keep them safe, save a backup in Settings now and then, or log in with Lichess there to sync your devices.</span><button type="button" class="hint-x" aria-label="Close this tip" title="Close this tip">✕</button></div>
+      <div class="hint" data-hint="stats" hidden><span>Your results are kept in this browser only: save a backup now and then, or log in with Lichess to sync them between your devices.</span><button type="button" class="hint-x" aria-label="Close this tip" title="Close this tip">✕</button></div>
       <div class="remind" id="bk-remind" hidden>
         <span id="bk-remind-text"></span>
         <span class="remind-acts"><button type="button" id="bk-remind-save" class="primary">Save backup</button><button type="button" id="bk-remind-later">Not now</button></span>
@@ -730,15 +730,9 @@
       </div>
       <div class="box" id="privacy-box">
         <h2>Privacy</h2>
-        <p class="small">No account needed, no cookies, no analytics, no ads, no Google. Your progress and settings stay in this browser; back them up as a file under Backup &amp; other devices, above. Backup files go only where you send them. Puzzles, endgame positions, opening names, Stockfish and Maia (fetched from this site the first time you play it) are part of the app, so training works offline.</p>
-        <p class="small">The app doesn't contact any other site<span data-feature="lichessLogin">, except Lichess and the sync server when you use Log in with Lichess</span>.</p>
-        <ul class="small privacy-list">
-          <li data-feature="lichessLogin"><b>Log in with Lichess</b> (optional): you log in on lichess.org itself, and Lichess tells the app only your username, without any other access to your account. The login stays on this device, never goes into backup files, and Log out also cancels it at Lichess.</li>
-          <li data-feature="lichessLogin"><b>Sync</b> (when you're logged in and it's switched on): your results and saved opening lines are kept with your Lichess username on a server of Scaleway in Paris, so your devices can share them. Settings → Lichess account → Delete my synced data removes that copy.</li>
-          <li data-feature="gameImport"><b>Loading your games</b> (My games, endgame scan): lichess.org or api.chess.com receive the username you enter.</li>
-          <li><b>Links</b> (to Lichess puzzles and games, and on the About page) open in a new tab, without telling the other site where you came from.</li>
-        </ul>
-        <p class="small muted">The website's host sees ordinary request data (such as your IP address) when the app loads. Installed to your home screen, it then runs from your device.</p>
+        <p class="small">No account needed, no cookies, analytics or ads. Your progress stays in this browser, and training works offline.</p>
+        <p class="small" data-feature="lichessLogin">Log in with Lichess is optional: Lichess tells the app only your username, and sync keeps your results with it on a server in Paris. You can delete that copy under Lichess account.</p>
+        <p class="small" data-feature="gameImport">Loading your games sends the username you enter to lichess.org or chess.com.</p>
         <label class="row check" data-feature="gameImport"><input id="set-offline" type="checkbox"> Offline mode: never contact other sites</label>
       </div>
       <p class="muted small credits">Puzzles: Lichess puzzle database (CC0). Board: chessground (GPL-3.0). Moves: chess.js. Engine: Stockfish 19 lite (GPL-3.0, stockfish.js). Opening names: lichess-org/chess-openings (CC0). <span data-feature="miniatures">Miniature games: historical game scores. </span>Human-like opponent: Maia-3 (CSSLab, University of Toronto; AGPL-3.0) via maia3-js (MIT) and ONNX Runtime Web (MIT). This app is free software under the <a href="LICENSE.txt">GPL-3.0</a>.</p>

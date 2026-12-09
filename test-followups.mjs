@@ -49,7 +49,7 @@ await page.evaluate(() => window.__bt.tune('games')); await wait(200);
 check(await shown('#pl-lm-set') && await shown('#pl-arrow-row'), 'games settings: legal-move and arrow options are always there');
 await page.evaluate(() => document.querySelector('[data-tune-done=games]').click()); await wait(200);
 await tap('#pl-view [data-v=round]'); await wait(100);
-check(/disc/.test(await page.$eval('#pl-view-note', (e) => e.textContent)) && /round pieces/.test(await page.$eval('#pl-track', (e) => e.textContent)), 'games: picking a mode on the main view');
+check(/stone/.test(await page.$eval('#pl-view-note', (e) => e.textContent)) && /round pieces/.test(await page.$eval('#pl-track', (e) => e.textContent)), 'games: picking a mode on the main view');
 
 // --- arrowheads: an endgame (arrow on its board), then a game with Stockfish arrows
 await tap('#pl-view [data-v=blind]'); await tap('#pl-color [data-v=black]');
