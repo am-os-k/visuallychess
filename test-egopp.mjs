@@ -61,7 +61,7 @@ check(hard >= 2 && hard <= 4, 'Hard: an untouched position is replaced by one fr
 check(/^Hard ·/.test(await page.$eval('#eg-head', (e) => e.textContent)), 'top line follows');
 // Games: untimed and blindfold only (clock and board parked); stored choices are kept
 await page.click('[data-tab=games]'); await wait(400);
-check(!(await page.$eval('#pl-tc', (e) => !!e.offsetHeight)) && !(await page.$eval('#pl-view', (e) => !!e.offsetHeight)), 'Games: no time controls, no board view');
+check(!(await page.$eval('#pl-tc', (e) => !!e.offsetHeight)) && !(await page.$eval('#pl-view [data-v=board]', (e) => !!e.offsetHeight)), 'Games: no time controls, no board view');
 check(await page.evaluate(() => JSON.parse(localStorage.getItem('bt.v1.settings')).pl.tcV === 1), 'Games: settings upgraded once');
 check(errors.length === 0, 'no page errors', errors.join(' | '));
 await b.close();

@@ -11,7 +11,7 @@ import { initEndgames, endgameSettings } from './endgame.js';
 import { initGames } from './games.js';
 import { createAnalysis } from './analysis.js';
 import { initPlay, PLAY_VIEWS, playSettings } from './play.js';
-import { initDrills, drillSettings } from './drills.js';
+import { initDrills, drillSettings, DRILL_ROWS } from './drills.js';
 import { FEATURES, parkFeatures, isOn, testFeatures, setTestFeatures } from './features.js';
 import { LICHESS, startLogin, loadAuth, onAuthChange, checkAuth, logout } from './lichess.js';
 import { createSync } from './sync.js';
@@ -20,7 +20,7 @@ import { TIME_CONTROLS, tcName, tcSpeed } from './timecontrol.js';
 import { net } from './net.js';
 import { interpret, sameMove, normalise, resolveMove, isPromotion, notationPrefs } from './notation.js';
 import { normaliseProgress, mergeProgress, deriveRatings, newId, makeBackup, readBackup, compare, counts,
-  unionSavedLines, NEW_RATING, provisional, PUZZLE_RD, opTrack, roundStart, roundsOf, isRated, maiaKey } from './progress-model.js';
+  unionSavedLines, NEW_RATING, provisional, PUZZLE_RD, opTrack, roundStart, roundsOf, isRated, maiaKey, drillStats } from './progress-model.js';
 import { loadMeta, saveMeta, backupFileName, canShareFile, shareFirst, downloadFile, shareFile, keepStorage,
   backupStatus, ago, REMIND_EVERY } from './backup.js';
 import { $, esc } from './util.js';
@@ -69,6 +69,7 @@ const DEFAULTS = { plies: 6, diff: '0', rmin: 1000, rmax: 2000, bmin: 1500, bmax
   // Both training modes filter by themes, openings and blunderer rating, each with its own choice:
   // Tactics uses themes / tOpenFilter / bmin–bmax, Opening uses oThemes / openFilter / oBmin–oBmax.
   tOpenFilter: null, oThemes: [], oBmin: 1500, oBmax: 3200,
+  hints: {},          // first-open tips per section that were closed with ✕ ({ train: true, … })
   drawArrows: false,  // Settings: draw arrows with the right mouse button (off: it helps you see)
   autoQueen: false,   // Settings: promote to a queen without asking
   bookMin: 100 };     // Opening training: leave out games whose rarest move in the first 6 plies was
@@ -448,9 +449,20 @@ function syncBoards() {
   $('pz-an').classList.toggle('off', other);   // the puzzle's analysis stays with the puzzle board
 }
 
+// A one-line tip at the top of each section until it is closed with ✕ (Tactics and Opening share
+// a pane, each with its own tip).
+function renderHints() {
+  if (!settings.hints || typeof settings.hints !== 'object') settings.hints = {};
+  for (const el of document.querySelectorAll('.hint[data-hint]')) {
+    const k = el.dataset.hint;
+    el.hidden = !!settings.hints[k] || (k === 'train' && trainMode !== 'tactics') || (k === 'opening' && trainMode !== 'opening');
+  }
+}
+
 function setTrainMode(m) {
   if (m === trainMode && cur) return;
   trainMode = m;
+  renderHints();
   pzAn.close();
   pzInput.cancel();
   cur = curByMode[m];
@@ -733,6 +745,14 @@ function renderFilterNote() {
     if (!opening) settings.side = 'any';
     changed(true);
   };
+  // a small tag in the top strip whenever a theme or opening filter is on (it names only the kind of
+  // filter, so it gives nothing away while solving); a tap opens the settings at that filter
+  const kinds = [settings[k.themes].length && 'themes', settings[k.open] && 'opening'].filter(Boolean);
+  const tag = $('filt-tag');
+  tag.hidden = !kinds.length;
+  $('filt-tag-text').textContent = kinds.join(' + ');
+  tag.setAttribute('aria-label', `Filter on: ${kinds.join(' and ')}. Open the settings`);
+  tag.title = 'Filter on: tap to see or change it';
   const n = $('filter-note');
   n.hidden = !parts.length || !infoOn();
   if (n.hidden) { n.innerHTML = ''; return; }
@@ -945,7 +965,6 @@ function bindSettings() {
   const hideDragPop = () => { $('drag-pop').hidden = true; };
   $('drag-pop-ok').onclick = hideDragPop;
   $('drag-pop-x').onclick = hideDragPop;
-  $('drag-pop-off').onclick = () => { hideDragPop(); $('set-drag').checked = false; settings.dragMoves = false; saveSettings(); applyInputPrefs(); };
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('drag-pop').hidden) { e.preventDefault(); e.stopPropagation(); hideDragPop(); } }, true);
   $('set-click').onchange = (e) => { settings.clickMoves = e.target.checked; saveSettings(); applyInputPrefs(); };
   $('set-arrows').onchange = (e) => { settings.drawArrows = e.target.checked; saveSettings(); applyInputPrefs(); };
@@ -1009,8 +1028,55 @@ function initStatsViews() {
 }
 const rowHtml = (label, x, cur, cells) => `<tr class="${cur ? 'cur' : ''}"><td>${esc(label)}</td>${cells.map((c) => `<td>${c}</td>`).join('')}</tr>`;
 const ratingCells = (x) => [fmtRating(x), x.n, x.n ? Math.round(100 * x.w / x.n) + '%' : '—', x.best ?? '—'];
+// Stats → Overview, at the top: today at a glance, the ratings you played in the last 7 days with
+// how much each moved, and the high scores of the drills you played last. The boxes below have the rest.
+function renderOverview() {
+  const day = new Date(); day.setHours(0, 0, 0, 0);
+  const today = day.getTime(), week = Date.now() - 7 * 864e5;
+  const p = progress, games = p.maia?.games || [];
+  const since = (list, t) => list.filter((x) => x.t >= t);
+  // today
+  const att = since(p.attempts, today), solved = att.filter((a) => a.ok).length;
+  const eg = since(p.endgames || [], today).length, mg = since(games, today).length, runs = since(p.drills || [], today).length;
+  const todayTxt = [att.length ? `${plural(att.length, 'puzzle')}, ${solved.toLocaleString()} solved` : 'no puzzles yet',
+    eg && plural(eg, 'endgame'), mg && `${plural(mg, 'game')} vs Maia`, runs && plural(runs, 'drill run')].filter(Boolean).join(' · ');
+  // ratings played in the last 7 days (the most played first), each with its change in those 7 days
+  const moved = [];
+  const n = new Map();
+  for (const a of p.attempts) if (a.t >= week) n.set(String(a.h), (n.get(String(a.h)) || 0) + 1);
+  for (const [k, c] of n) {
+    const r = p.ratings[k];
+    if (!r) continue;
+    let was = NEW_RATING.r;
+    for (const [t, v] of r.hist || []) { if (t < week) was = v; else break; }
+    const [o, view, len] = k.split(':');
+    const label = o === 'o' ? `Opening ${len === 'w' ? 'warm-up' : len ? `${len} plies` : 'mixed'}${view !== 'board' ? `, ${OP_VIEWS[view] || view}` : ''}` : `Tactics ${k} plies`;
+    moved.push({ c, label, now: fmtRating(r), d: Math.round(r.r) - Math.round(was) });
+  }
+  const mByView = new Map();
+  for (const g of games) if (g.rated && !g.tc && g.t >= week) { const x = mByView.get(g.view); if (x) x.c++; else mByView.set(g.view, { c: 1, was: g.before }); }
+  for (const [v, x] of mByView) {
+    const r = p.maia?.[maiaKey(v, 'untimed')];
+    if (r) moved.push({ c: x.c, label: `Maia, ${(PLAY_VIEWS.find(([k]) => k === v)?.[1] || v).toLowerCase()}`, now: fmtRating(r), d: Math.round(r.r) - x.was });
+  }
+  moved.sort((a, b) => b.c - a.c);
+  const delta = (d) => (d ? `<span class="delta ${d > 0 ? 'up' : 'down'}">${d > 0 ? '+' : '−'}${Math.abs(d)}</span>` : '<span class="delta">±0</span>');
+  const ratingsHtml = moved.length ? moved.slice(0, 4).map((x) => `<span class="sum-i">${esc(x.label)} <b>${x.now}</b> ${delta(x.d)}</span>`).join('')
+    : '<span class="muted">No rated puzzles or games in the last 7 days.</span>';
+  // high scores of the drills played last
+  const last = new Map();
+  for (const x of p.drills || []) if (!last.has(x.d) || last.get(x.d) < x.t) last.set(x.d, x.t);
+  const label = (k) => DRILL_ROWS.find(([d]) => d === k)?.[1] || k;
+  const drills = [...last].sort((a, b) => b[1] - a[1]).slice(0, 4)
+    .map(([k]) => `<span class="sum-i">${esc(label(k))} <b>${drillStats(p, k).best}</b></span>`).join('');
+  $('st-sum-list').innerHTML = `<dt>Today</dt><dd>${esc(todayTxt)}</dd>`
+    + `<dt>Last 7 days</dt><dd>${ratingsHtml}</dd>`
+    + `<dt>Drill high scores</dt><dd>${drills || '<span class="muted">No 1:00 drill runs yet (under More).</span>'}</dd>`;
+}
+
 function renderStats() {
   if (!stView.op) initStatsViews();
+  renderOverview();
   // Tactics
   const curT = trainMode === 'tactics' && cur ? cur.track : settings.plies;
   let rows = '';
@@ -1406,6 +1472,7 @@ function showTab(name) {
   try { localStorage.setItem(KEY_TAB, name); } catch { /* storage off */ }
   if (moved) window.scrollTo(0, 0);
   if (name === 'train' || name === 'opening') setTrainMode(name === 'opening' ? 'opening' : 'tactics');
+  renderHints();
   syncBoards();
   if (name === 'endgames') endgameUI.show(); else endgameUI.hide();
   if (name === 'games') { gamesUI?.show(); playUI.show(); } else { gamesUI?.hide(); playUI.hide(); }
@@ -1562,6 +1629,15 @@ function bind() {
   bindAccount();
   for (const b of document.querySelectorAll('.tune')) b.onclick = () => setTune(b.dataset.tune, tuning !== b.dataset.tune);
   for (const b of document.querySelectorAll('[data-tune-done]')) b.onclick = () => setTune(b.dataset.tuneDone, false);
+  for (const x of document.querySelectorAll('.hint-x')) {
+    x.onclick = () => { const k = x.closest('.hint').dataset.hint; settings.hints = { ...settings.hints, [k]: true }; saveSettings(); renderHints(); };
+  }
+  $('filt-tag').onclick = () => {
+    const k = fk();
+    setTune('train', true);
+    $('fold-themes').open = settings[k.themes].length > 0; $('fold-open').open = !!settings[k.open];
+    ($('fold-themes').open ? $('fold-themes') : $('fold-open')).scrollIntoView?.({ block: 'nearest' });
+  };
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && tuning) { e.preventDefault(); setTune(tuning, false); } });
   // The top bar stays at the top; on phones it slides away while you scroll down and comes back as
   // soon as you scroll up. --hdr is how much of the screen it covers, for the sticky settings strip.

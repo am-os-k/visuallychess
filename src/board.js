@@ -38,10 +38,17 @@ function noDots(c) {
   return out;
 }
 
+let boardNo = 0;
 export function makeBoard(el, config) {
   const cg = Chessground(el, noDots({ ...config, movable: { ...config.movable, showDests: false },
     draggable: { ...config.draggable, enabled: inputPrefs.drag }, selectable: { enabled: inputPrefs.click } }));
   const dr = () => cg.state.drawable;
+  // An arrow's head is an SVG marker with id "arrowhead-<brush key>", and the id is looked up in the
+  // whole page. With the same keys on every board, an arrow could take its head from another board's
+  // marker, and when that board sits on a hidden tab the head isn't drawn (an endgame played before a
+  // Maia game left Stockfish's arrows without heads). So each board gets its own brush keys.
+  const no = ++boardNo;
+  for (const b of Object.values(dr().brushes)) b.key = `${b.key}_${no}_`;
   const shown = () => el.offsetWidth > 0;
   const setAutoShapes = cg.setAutoShapes, set = cg.set;
   let parked = null;   // { auto, user } while hidden: engine/opponent arrows and hand-drawn ones

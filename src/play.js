@@ -430,13 +430,13 @@ export function initPlay(ctx) {
     $('pl-new').hidden = playing;
     $('pl-new').textContent = !maia.downloaded ? `Download Maia (${MAIA_MB} MB) and play` : g ? 'Play again' : 'Start a game';
     for (const b of $('pl-color').querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.v === S.pl.color));
+    // the mode picker sits above "Start a game" (the mode can't change during a game)
+    $('pl-view-row').hidden = playing;
     for (const b of $('pl-view').querySelectorAll('button')) { b.setAttribute('aria-pressed', String(b.dataset.v === viewNow())); b.disabled = playing; }
     $('pl-view-note').textContent = VIEW_NOTES[viewNow()] || '';
-    $('pl-lm-set').hidden = viewNow() !== 'moves';
     $('pl-lm-mate').checked = S.pl.lmMate; $('pl-lm-check').checked = S.pl.lmCheck; $('pl-lm-take').checked = S.pl.lmTake;
     for (const b of $('pl-mode').querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.v === S.pl.mode));
     $('pl-arrow').checked = S.oppArrow !== false;
-    $('pl-arrow-row').hidden = !(viewNow() === 'blind' || viewNow() === 'round');
     const sel = $('pl-elo');
     if (!sel.options.length) {
       sel.innerHTML = '<option value="auto">your rating (recommended)</option>'

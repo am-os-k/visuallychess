@@ -149,8 +149,10 @@
 
     <!-- TACTICS and OPENING (one panel, two modes) -->
     <div class="pane" id="pane-train" hidden>
+      <div class="hint" data-hint="train" hidden><span>The board stops a few moves before the puzzle: play the listed moves in your head, then type the winning move. The settings (top right) set how far back.</span><button type="button" class="hint-x" aria-label="Close this tip" title="Close this tip">✕</button></div>
+      <div class="hint" data-hint="opening" hidden><span>Follow the game from move 1 in your head until one side slips up, then type the move that punishes it. The settings (top right) set the game length and how much board you see.</span><button type="button" class="hint-x" aria-label="Close this tip" title="Close this tip">✕</button></div>
       <div class="rating-strip pane-head">
-        <div class="ph-play"><span id="r-plies">6 plies</span></div>
+        <div class="ph-play"><span id="r-plies">6 plies</span> <button type="button" class="filt-tag" id="filt-tag" hidden><svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true" fill="currentColor"><path d="M3 5h18l-7 8v6l-4-2v-4z"/></svg><span id="filt-tag-text"></span></button></div>
         <div class="ph-set"><b>Settings</b> <span class="muted" id="ss-count-train"></span></div>
         <div class="ph-end">
           <div class="r-val ph-play"><span id="r-val">1500?</span><span id="r-delta" class="delta"></span></div>
@@ -305,6 +307,7 @@
 
     <!-- ENDGAMES -->
     <div class="pane" id="pane-endgames" hidden>
+      <div class="hint" data-hint="endgames" hidden><span>Study the winning position, then play: after your first move the pieces disappear and only the last move stays marked. Convert it to a win.</span><button type="button" class="hint-x" aria-label="Close this tip" title="Close this tip">✕</button></div>
       <div class="rating-strip pane-head">
         <div class="ph-text ph-play"><span class="muted">Endgame</span> · <span id="eg-head"></span></div>
         <div class="ph-set"><b>Settings</b> <span class="muted" id="ss-count-endgames"></span></div>
@@ -440,6 +443,7 @@
 
     <!-- GAMES -->
     <div class="pane" id="pane-games" hidden>
+      <div class="hint" data-hint="games" hidden><span>Pick a mode, from round pieces (easiest) to keyboard only (hardest), and start a game. Each mode has its own rating, and Maia plays at it.</span><button type="button" class="hint-x" aria-label="Close this tip" title="Close this tip">✕</button></div>
       <div class="seg modes" id="gm-section" role="group" aria-label="Games" data-feature="miniatures">
         <button type="button" data-v="mini">Miniatures</button>
         <button type="button" data-v="maia">Play Maia</button>
@@ -454,17 +458,14 @@
         <div class="row">You play <span class="seg" id="pl-color"><button type="button" data-v="white">White</button><button type="button" data-v="black">Black</button><button type="button" data-v="random">Random</button></span></div>
         <div class="row">Game <span class="seg" id="pl-mode"><button type="button" data-v="rated">Rated</button><button type="button" data-v="casual">Casual</button></span></div>
         <div class="tc-grid" id="pl-tc" role="group" aria-label="Time control" data-feature="maiaClock"></div>
-        <div class="row col pl-mode-row">Mode
-          <span class="seg pl-modes" id="pl-view" role="group" aria-label="Mode"><button type="button" data-v="round">Round pieces</button><button type="button" data-v="blind">Hidden pieces</button><button type="button" data-v="moves">Legal moves</button><button type="button" data-v="keys">Keyboard</button><button type="button" data-v="board" data-feature="maiaBoard">Board</button></span>
-          <span class="muted small" id="pl-view-note"></span>
-        </div>
         <div id="pl-lm-set">
+          <div class="row muted small">Legal moves mode</div>
           <label class="row check"><input type="checkbox" id="pl-lm-mate"> Show if a move is mate</label>
           <label class="row check"><input type="checkbox" id="pl-lm-check"> Show if a move is check</label>
           <label class="row check"><input type="checkbox" id="pl-lm-take"> Show if a move takes a piece</label>
         </div>
         <label class="row">Maia's rating <select id="pl-elo"></select></label>
-        <label class="row check" id="pl-arrow-row"><input type="checkbox" id="pl-arrow"> Arrow for Maia's last move</label>
+        <label class="row check" id="pl-arrow-row"><input type="checkbox" id="pl-arrow"> Arrow for Maia's last move (round and hidden pieces)</label>
         <p class="muted small" id="pl-about">Maia-3 is a neural network trained on millions of Lichess games to play like a human of a given rating, mistakes included. It runs on your device. Each mode has its own rating, starting at 1500, and Maia plays at your rating in the mode you choose, so games stay close. Rated games move your rating, and Maia with it; casual games never do. Peeking in a rated game means a win or draw doesn't count, but a loss still does. Maia resigns hopeless positions and accepts a draw offer when the position is level.</p>
         <div id="pl-hist" hidden>
           <h3>Recent games</h3>
@@ -489,6 +490,11 @@
           <div id="pl-keypad" class="keypad" hidden></div>
           <div id="pl-note" class="eg-note muted" aria-live="polite"></div>
           <div id="pl-result" class="feedback" role="status"></div>
+          <!-- the mode for the next game: on the main view (not in Settings), hidden while a game is on -->
+          <div class="pl-mode-row" id="pl-view-row">
+            <span class="seg pl-modes" id="pl-view" role="group" aria-label="Mode"><button type="button" data-v="round">Round pieces</button><button type="button" data-v="blind">Hidden pieces</button><button type="button" data-v="moves">Legal moves</button><button type="button" data-v="keys">Keyboard</button><button type="button" data-v="board" data-feature="maiaBoard">Board</button></span>
+            <span class="muted small" id="pl-view-note"></span>
+          </div>
           <div class="actions" id="pl-actions">
             <button type="button" id="pl-peek" hidden>Show pieces</button>
             <button type="button" id="pl-draw" hidden>Offer draw</button>
@@ -575,9 +581,14 @@
     </div>
 
     <div class="pane" id="pane-stats" hidden>
+      <div class="hint" data-hint="stats" hidden><span>Your results are kept in this browser. To keep them safe, save a backup in Settings now and then, or log in with Lichess there to sync your devices.</span><button type="button" class="hint-x" aria-label="Close this tip" title="Close this tip">✕</button></div>
       <div class="remind" id="bk-remind" hidden>
         <span id="bk-remind-text"></span>
         <span class="remind-acts"><button type="button" id="bk-remind-save" class="primary">Save backup</button><button type="button" id="bk-remind-later">Not now</button></span>
+      </div>
+      <div class="box" id="st-sum">
+        <h2>Overview</h2>
+        <dl class="sum" id="st-sum-list"></dl>
       </div>
       <div class="box" id="st-tactics">
         <h2>Tactics</h2>
@@ -739,8 +750,8 @@
   <div class="pop-card">
     <button type="button" class="pop-x" id="drag-pop-x" aria-label="Close">×</button>
     <div class="pop-title" id="drag-pop-title">Dragging is on</div>
-    <p class="pop-text" id="drag-pop-text">On a touch screen you can no longer scroll the page by swiping on the board: a swipe there is played as a move, and in a puzzle a wrong move counts as a miss. Scroll from outside the board.</p>
-    <div class="pop-actions"><button type="button" class="primary" id="drag-pop-ok">Got it</button><button type="button" id="drag-pop-off">Switch dragging off</button></div>
+    <p class="pop-text" id="drag-pop-text">A swipe on a board no longer scrolls: it plays a move, and a wrong one counts as a mistake.</p>
+    <div class="pop-actions"><button type="button" class="primary" id="drag-pop-ok">Got it</button></div>
   </div>
 </div>
 <script src="app.js"></script>

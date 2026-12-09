@@ -63,8 +63,7 @@ await page.click('[data-tab=games]'); await wait(300);
 await page.evaluate(() => document.querySelector('#gm-section [data-v=maia]')?.click()); await wait(300);
 await page.$eval('#pl-view [data-v=blind]', (e) => e.click()); await wait(100);
 check(!(await page.$eval('#pl-arrow-row', (e) => e.hidden)) && await page.$eval('#pl-arrow', (e) => e.checked), 'Play Maia: arrow option shown for blindfold');
-await page.$eval('#pl-view [data-v=board]', (e) => e.click()); await wait(100);
-check(FEATURES.maiaBoard ? await page.$eval('#pl-arrow-row', (e) => e.hidden) : true, 'hidden for board view (games with the board are parked)');
+check(/round and hidden pieces/.test(await page.$eval('#pl-arrow-row', (e) => e.textContent)), 'its label names the modes it is for (it stays in the settings)');
 
 check(!errors.length, 'no page errors', errors.join(' | '));
 await b.close();

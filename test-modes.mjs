@@ -36,7 +36,7 @@ await page.evaluate(() => { document.querySelector('[data-tune=games]').click();
 await tap('#pl-view [data-v=round]'); await wait(100);
 check(await page.$eval('#pl-board', (e) => e.classList.contains('round')), 'round: discs before the game');
 check(await page.$eval('#pl-view-note', (e) => /disc/.test(e.textContent)), 'round: mode note');
-check(await page.$eval('#pl-lm-set', (e) => e.hidden), 'legal-move settings hidden outside that mode');
+check(!(await page.$eval('#pl-lm-set', (e) => e.hidden)), 'legal-move settings always in the settings (the mode picker is on the main view)');
 await page.evaluate(() => document.querySelector('[data-tune-done=games]').click()); await wait(100);
 await startGame('round');
 check(!(await noBoard()) && (await boardW()) > 100, 'round: board shown');

@@ -33,7 +33,7 @@ check(!(await dragOn(page)) && !(await popShown(page)), 'dragging off by default
 await toggle(page);
 check(await dragOn(page) && await popShown(page), 'switching it on: the note appears');
 const txt = await page.$eval('#drag-pop-text', (e) => e.textContent);
-check(/scroll/.test(txt) && /miss/.test(txt), 'the note mentions scrolling and a miss', txt);
+check(/scroll/.test(txt) && /mistake/.test(txt) && txt.length < 120, 'a short note: scrolling and a mistake', txt);
 await page.click('#drag-pop-ok'); await wait(150);
 check(!(await popShown(page)) && await dragOn(page), '"Got it" closes it, dragging stays on');
 check((await saved(page)).dragWarned === true, 'remembered (dragWarned)');
@@ -44,12 +44,7 @@ await page.reload({ waitUntil: 'networkidle0' }); await wait(300);
 await toggle(page); await toggle(page);
 check(await dragOn(page) && !(await popShown(page)), 'after a reload: still no note');
 
-// "Switch dragging off" and Esc, on a fresh phone
-page = await open(true);
-await toggle(page);
-check(await popShown(page), 'fresh phone: note again');
-await page.click('#drag-pop-off'); await wait(150);
-check(!(await popShown(page)) && !(await dragOn(page)) && (await saved(page)).dragMoves === false, '"Switch dragging off" turns it off');
+// Esc, on a fresh phone
 page = await open(true);
 await toggle(page);
 await page.keyboard.press('Escape'); await wait(150);

@@ -149,6 +149,18 @@ textarea{width:100%;margin-top:10px;border:1px solid var(--line);border-radius:4
 .rtable button.practice{min-height:34px;padding:0 10px;border-radius:4px;border:1px solid var(--line);background:var(--box2);cursor:pointer;font-size:13px}
 #th-table td:first-child{white-space:normal}
 .filter-note{display:flex;justify-content:space-between;align-items:center;gap:8px;background:var(--box);border-left:4px solid var(--accent);border-radius:6px;padding:6px 8px 6px 14px;font-size:14px}
+.sum{display:grid;grid-template-columns:max-content 1fr;gap:8px 16px;margin:0;font-size:15px}
+.sum dt{color:var(--muted);font-size:14px;padding-top:1px}
+.sum dd{margin:0;display:flex;flex-wrap:wrap;gap:4px 14px}
+.sum b{color:var(--strong);font-weight:600}
+.sum .delta{font-size:13px;margin-left:2px}
+@media (max-width:600px){.sum{grid-template-columns:1fr;gap:2px}.sum dd{margin-bottom:8px}}
+.hint{display:flex;align-items:flex-start;gap:8px;background:var(--box);border-left:4px solid var(--accent);border-radius:6px;padding:8px 6px 8px 12px;font-size:14px;line-height:1.4;margin-bottom:10px}
+.hint span{flex:1}
+.hint-x{flex:none;width:32px;height:32px;margin:-6px 0 -6px;border:0;border-radius:4px;background:none;color:var(--muted);font-size:15px;cursor:pointer}
+.hint-x:hover{color:var(--strong);background:var(--box2)}
+.pane.tuning > .hint{display:none}
+.filt-tag{display:inline-flex;align-items:center;gap:4px;margin-left:6px;padding:2px 8px;border:1px solid var(--accent);border-radius:999px;background:none;color:var(--accent);font:inherit;font-size:12px;line-height:1.4;cursor:pointer;vertical-align:1px}
 .filter-note button{min-height:36px;padding:0 12px;border-radius:4px;border:1px solid var(--line);background:var(--box2);cursor:pointer}
 
 /* openings */
@@ -560,7 +572,7 @@ details.fold .op-pick{border-bottom:0;margin-top:0}
 .cg-wrap.round piece{background-image:none!important}
 .cg-wrap.round piece.white{background-image:radial-gradient(circle closest-side,#f7f7f5 0 66%,#2b2b2b 69% 74%,transparent 77%)!important}
 .cg-wrap.round piece.black{background-image:radial-gradient(circle closest-side,#262626 0 70%,rgba(255,255,255,.55) 72% 75%,transparent 78%)!important}
-.pl-mode-row{gap:6px}
+.pl-mode-row{display:flex;flex-direction:column;gap:6px;margin:2px 0 10px}
 .pl-modes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
 .pl-modes button{padding:0 6px;font-size:14px;line-height:1.2}
 .pl-modes button:disabled{opacity:.55;cursor:default}
