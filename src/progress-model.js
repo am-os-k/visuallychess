@@ -36,7 +36,15 @@ const arr = (x) => (Array.isArray(x) ? x : []);
 const isObj = (x) => !!x && typeof x === 'object' && !Array.isArray(x);
 const hasTime = (x) => isObj(x) && Number.isFinite(x.t);
 // kinds of data this build knows; any other log (entries with u and t) is carried along as it is
-const KNOWN = new Set(['v', 'ratings', 'attempts', 'rounds', 'endgames', 'votes', 'drills', 'games', 'del', 'clearedAt', 'maia']);
+export const KNOWN = new Set(['v', 'ratings', 'attempts', 'rounds', 'endgames', 'votes', 'drills', 'games', 'del', 'clearedAt', 'maia']);
+/**
+ * How progress is stored, for sync. Bump it when a change could be lost by an older app build: a new
+ * kind of data that is not a log (entries with u and t), or a new shape for an existing kind. After an
+ * update that bumps it, each device downloads everything from the sync server once, and the server
+ * takes a combined copy only from a device with the newest MODEL. test-merge.mjs fails when KNOWN
+ * changes without a bump.
+ */
+export const MODEL = 1;
 const isLog = (v) => Array.isArray(v) && v.length > 0 && v.every((x) => isObj(x) && typeof x.u === 'string' && hasTime(x));
 /** Names of the logs from newer app versions that this build carries along without knowing them. */
 export const otherLogs = (p) => Object.keys(p).filter((k) => !KNOWN.has(k) && isLog(p[k]));

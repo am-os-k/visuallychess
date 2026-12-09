@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { glicko2 } from './src/glicko2.js';
 import { normaliseProgress, mergeProgress, deriveRatings, newId, countRun, readBackup, makeBackup, compare,
-  NEW_RATING, MAIA_START, MAIA_RD, provisional, unionSavedLines, resultsSince, progressSince } from './src/progress-model.js';
+  NEW_RATING, MAIA_START, MAIA_RD, provisional, unionSavedLines, resultsSince, progressSince, MODEL, KNOWN } from './src/progress-model.js';
 
 let seed = 7;
 const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
@@ -160,6 +160,14 @@ console.log('✓ backup files');
   assert.deepEqual(progressSince(n, 5).memo.map((x) => x.u), ['m1'], 'and they go out with the next sync');
   assert.ok(!('memo' in progressSince(n, 15)), 'only when new');
   console.log('✓ kinds of results from newer app versions are kept');
+}
+// 6c) Sync re-downloads everything only when MODEL goes up. Changing the kinds of data this build knows
+// (or a kind's shape) without raising MODEL could let a device with an older build drop data: so when
+// this fails, raise MODEL in progress-model.js and add its line here.
+{
+  const KINDS_AT = { 1: 'attempts clearedAt del drills endgames games maia ratings rounds v votes' };
+  assert.equal([...KNOWN].sort().join(' '), KINDS_AT[MODEL], 'the kinds of data changed: raise MODEL in progress-model.js and add its line here');
+  console.log(`✓ progress format for sync: MODEL ${MODEL}`);
 }
 
 // 7) Speed: a big history merges quickly.

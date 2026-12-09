@@ -228,14 +228,18 @@ upload of the function. Settings stay on each device; saved opening lines travel
   full, pkg?, base? }` → `{ epoch, seq, base, pkgs, compact }`. Stored per person: `{ v: 2, epoch, seq,
   base: { upTo, fv, pkg }, pkgs: [{ n, at, fv, pkg }] }`, where a `pkg` is `{ data, lines }` exactly as a
   device sent it. `epoch` names the stored copy (new after a delete); `have` is the last package number the
-  device has merged; `fv` is the app build (`__BUILD__`). A device that knows the epoch sends only what is
+  device has merged; `fv` is `MODEL` (`progress-model.js`: how progress is stored). A device that knows the epoch sends only what is
   new (`progressSince`, 10 min margin) and gets the base (if it hasn't got it) and the other devices'
   packages after `have`; otherwise the server answers 409 and the device sends everything (`full`). When
   there are more than `COMPACT_PKGS` (30) packages or they pass `COMPACT_BYTES` (400 kB), the server asks
   (`compact`) for a combined copy: the device sends its whole progress as `base: { upTo: have, pkg }`, which
-  replaces the packages up to there. Safety rule: a combined copy is taken only from an app build at least
-  as new as every package it replaces, so an older build can never drop a kind of data it doesn't know.
-  After an app update a device fetches everything once (`have` 0). `op: 'delete'` removes the copy. Ratings
+  replaces the packages up to there. Safety rule: a combined copy is taken only from a device whose `MODEL`
+  is at least as new as every package it replaces, so an older build can never drop a kind of data it
+  doesn't know. After an update that raises `MODEL` a device fetches everything once (`have` 0); the first
+  protocol-2 sync of a device sends everything once. A function from before protocol 2 answers 400
+  `{ error: 'op' }` to `sync2`: the app then uses `op: 'sync'` and tries protocol 2 again after 15 minutes,
+  so the app can go live before the new function is uploaded (`test-sync-upgrade.mjs`, against the old
+  function kept in `sync/handler-v1.mjs`). `op: 'delete'` removes the copy. Ratings
   are not stored (`withoutRatings`): every device recalculates them from the results. Apps from before
   protocol 2 (`op: 'sync'`) still work: their results are stored as a package, and they get the merged copy
   back (merged in the function with its bundled `progress-model.js`). A stored copy from before protocol 2
@@ -243,7 +247,9 @@ upload of the function. Settings stay on each device; saved opening lines travel
 - **Rules for later changes (so the function never needs touching):** new kinds of results are logs
   (entries with an id `u` and a time `t`); `normaliseProgress` keeps logs it doesn't know and
   `mergeProgress` unions them, so even older builds carry them along. Deleting a single result = adding
-  its `u` to `del`; a reset = `clearedAt`. Never drop a kind of data from `normaliseProgress`.
+  its `u` to `del`; a reset = `clearedAt`. Never drop a kind of data from `normaliseProgress`. Raise `MODEL`
+  for a new kind that is not a log or a new shape of an existing kind (`test-merge.mjs` fails when the
+  known kinds change without it).
 - **App:** `src/sync.js` (state in `bt.v1.sync`, never the login key). Syncs when the app opens or comes to
   the front (if the last sync is older than 30 s), when it goes to the background (only if something is new),
   3 minutes after new results, and with Sync now. Settings → Lichess account: sync switch, status, Sync now,
@@ -251,7 +257,8 @@ upload of the function. Settings stay on each device; saved opening lines travel
 - **Address:** `src/sync-config.js` (`SYNC_URL`); `build.mjs` puts it into the app and into the CSP.
   Tests: `test-sync-server.mjs` (the function in Node against `sync/fakes.mjs`: signing checked against AWS's
   published examples, storage that checks every signature, a fake Lichess) and `test-sync.mjs` (two browser
-  devices; needs `VC_SYNC_URL=https://sync.test.invalid/ node build.mjs …`, then rebuild normally).
+  devices) and `test-sync-upgrade.mjs` (moving from the old function to the new one); both need
+  `VC_SYNC_URL=https://sync.test.invalid/ node build.mjs …`, then rebuild normally.
 
 ## What leaves the device
 
