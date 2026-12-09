@@ -5,7 +5,9 @@
 //   attempts[]    puzzle results (Tactics and Opening)   → those ratings are recalculated from them
 //   endgames[]    endgame conversion results
 //   maia.games[]  games against Maia                     → Maia ratings are recalculated from them
-//                 (one rating per view and time control: "blind", "board" = untimed, "blind:3+2" …)
+//                 (one rating per view and time control: the modes "round", "blind" (hidden pieces),
+//                 "moves" (legal moves), "keys" (keyboard), the parked "board"; untimed = the view
+//                 alone, timed ones add the clock: "blind:3+2" …)
 //   rounds[]      a bin (one rating track) played through: when, its size, the rating then. After
 //                 that its puzzles start over and are rated once more (see deriveRatings)
 //   games{}       miniature practice per game: best score, mastered, last time, runs per device,

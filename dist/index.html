@@ -124,7 +124,7 @@
         </div>
         <div class="box home-card">
           <h2>Games</h2>
-          <p>Play whole blindfold games against Maia, a neural network that plays like a human of your rating. Your rating and Maia's strength move together.</p>
+          <p>Play whole blindfold games against Maia, a neural network that plays like a human of your rating. Four ways to play, from round pieces to keyboard only, each with its own rating that Maia's strength follows.</p>
           <button type="button" class="link go" data-go="games">Play a game →</button>
         </div>
       </div>
@@ -454,10 +454,18 @@
         <div class="row">You play <span class="seg" id="pl-color"><button type="button" data-v="white">White</button><button type="button" data-v="black">Black</button><button type="button" data-v="random">Random</button></span></div>
         <div class="row">Game <span class="seg" id="pl-mode"><button type="button" data-v="rated">Rated</button><button type="button" data-v="casual">Casual</button></span></div>
         <div class="tc-grid" id="pl-tc" role="group" aria-label="Time control" data-feature="maiaClock"></div>
-        <div class="row" data-feature="maiaBoard">View <span class="seg" id="pl-view"><button type="button" data-v="blind">Blindfold</button><button type="button" data-v="board">Board</button></span></div>
+        <div class="row col pl-mode-row">Mode
+          <span class="seg pl-modes" id="pl-view" role="group" aria-label="Mode"><button type="button" data-v="round">Round pieces</button><button type="button" data-v="blind">Hidden pieces</button><button type="button" data-v="moves">Legal moves</button><button type="button" data-v="keys">Keyboard</button><button type="button" data-v="board" data-feature="maiaBoard">Board</button></span>
+          <span class="muted small" id="pl-view-note"></span>
+        </div>
+        <div id="pl-lm-set">
+          <label class="row check"><input type="checkbox" id="pl-lm-mate"> Show if a move is mate</label>
+          <label class="row check"><input type="checkbox" id="pl-lm-check"> Show if a move is check</label>
+          <label class="row check"><input type="checkbox" id="pl-lm-take"> Show if a move takes a piece</label>
+        </div>
         <label class="row">Maia's rating <select id="pl-elo"></select></label>
         <label class="row check" id="pl-arrow-row"><input type="checkbox" id="pl-arrow"> Arrow for Maia's last move</label>
-        <p class="muted small" id="pl-about">Maia-3 is a neural network trained on millions of Lichess games to play like a human of a given rating, mistakes included. It runs on your device. Your rating starts at 1500 and Maia plays at your rating, so games stay close. Rated games move your rating, and Maia with it; casual games never do. Peeking in a rated game means a win or draw doesn't count, but a loss still does. Maia resigns hopeless positions and accepts a draw offer when the position is level.</p>
+        <p class="muted small" id="pl-about">Maia-3 is a neural network trained on millions of Lichess games to play like a human of a given rating, mistakes included. It runs on your device. Each mode has its own rating, starting at 1500, and Maia plays at your rating in the mode you choose, so games stay close. Rated games move your rating, and Maia with it; casual games never do. Peeking in a rated game means a win or draw doesn't count, but a loss still does. Maia resigns hopeless positions and accepts a draw offer when the position is level.</p>
         <div id="pl-hist" hidden>
           <h3>Recent games</h3>
           <div id="pl-list" class="eg-list"></div>
@@ -468,9 +476,12 @@
       <div class="play-only">
         <div class="under-slot" id="pl-play-under"></div>
         <div class="box" id="pl-box">
+          <div id="pl-vs" class="pl-vs" hidden></div>
           <div id="pl-info"></div>
           <ol id="pl-moves" class="moves" hidden></ol>
           <div id="pl-play-side"><div id="pl-play" class="play-ctrls">
+          <div id="pl-status" class="status pl-status" aria-live="polite" hidden></div>
+          <div id="pl-legal" class="pl-legal" role="group" aria-label="Your legal moves" hidden></div>
           <form id="pl-move-form" class="move-form" autocomplete="off" hidden>
             <input id="pl-move" class="text" type="text" placeholder="Type a move, e.g. Nf3" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="send" aria-label="Your move">
             <button type="submit" class="primary">Play</button>
@@ -591,7 +602,7 @@
       </div>
       <div class="box" id="st-maia">
         <h2>Games vs Maia</h2>
-        <div class="seg st-view" id="st-pl-view" role="group" aria-label="Board view" data-feature="maiaBoard"></div>
+        <div class="seg st-view" id="st-pl-view" role="group" aria-label="Mode" data-feature="maiaClock"></div>
         <p class="muted small" id="st-maia-note"></p>
         <table class="rtable">
           <thead><tr><th id="rt-m-h">Time control</th><th>Rating</th><th>Rated games</th><th>Score</th><th>Best</th></tr></thead>

@@ -1,9 +1,12 @@
 // Play Maia: full games from move 1 against Maia-3, blindfold, rated or casual.
 // Maia plays at your current rating (Glicko-2, start 1500), so after each result both your
-// rating and Maia's strength move. One rating per view and time control (progress-model.js
+// rating and Maia's strength move. One rating per mode ("view") and time control (progress-model.js
 // maiaKey). Since December 2026 games are untimed and blindfold only: the clock (src/timecontrol.js:
-// how long Maia takes) and games with the board are parked (src/features.js maiaClock, maiaBoard).
-// Moves are played on the empty board or typed. The settings sit behind the icon in the panel.
+// how long Maia takes) and games with the normal board are parked (src/features.js maiaClock, maiaBoard).
+// Four modes (December 2026), easiest first: round pieces (the board, every piece a plain disc),
+// hidden pieces (the empty board), legal moves (no board: the moves so far and a button for each
+// legal move) and keyboard (no board: typed or on the keypad). On a board, moves are played on it or
+// typed. The settings sit behind the icon in the panel.
 import { makeBoard } from './board.js';
 import { Chess } from 'chess.js';
 import { createAnalysis } from './analysis.js';
@@ -22,12 +25,26 @@ const RESIGN_STREAK = 3;       // … for three of its moves in a row …
 const RESIGN_MIN_PLY = 20;     // … and the game is at least 10 moves old
 const DRAW_MIN_PLY = 30;
 const fmtR = (t) => `${Math.round(t.r)}${t.rd > 110 ? '?' : ''}`;
+/** The modes, easiest first; each has its own rating (maiaKey(view)). "blind" kept its old name. */
+export const PLAY_VIEWS = [['round', 'Round pieces'], ['blind', 'Hidden pieces'], ['moves', 'Legal moves'], ['keys', 'Keyboard']];
+export const viewName = (v) => (PLAY_VIEWS.find(([k]) => k === v)?.[1] || (v === 'board' ? 'Board' : v));
+const VIEW_NOTES = {
+  round: 'The board with every piece as a plain disc: only its colour shows.',
+  blind: 'The board without pieces: only the last move is marked.',
+  moves: 'No board: the moves so far, and a button for each move you can play.',
+  keys: 'No board: the moves so far. Type your move or use the keypad.',
+  board: 'The normal board.',
+};
+const onBoard = (v) => v === 'round' || v === 'blind' || v === 'board';   // played on a board
+const PIECE_ORDER = 'pnbrqk';
 
 export function initPlay(ctx) {
   // ctx: { settings, save(), progress (getter), saveProgress(), boardLook(el) }
   const S = ctx.settings;
   S.pl ||= { color: 'random', view: 'blind', elo: 'auto' };
   S.pl.mode ||= 'rated';                                // 'rated' or 'casual' (never changes the rating)
+  // Legal moves mode: what the move buttons tell you (like blindfold apps: mate hidden by default)
+  S.pl.lmMate ??= false; S.pl.lmCheck ??= true; S.pl.lmTake ??= true;
   S.pl.tc ||= 'untimed';                                // a time control from TIME_CONTROLS
   // Untimed is the default until you pick a time control yourself. Settings from before December
   // 2026 (time controls were new and got tried out) start on Untimed once.
@@ -36,7 +53,8 @@ export function initPlay(ctx) {
   // With miniatures parked (src/features.js) the Games tab is Play Maia only; the stored choice is kept.
   const section = () => (FEATURES.miniatures ? S.gmSection : 'maia');
   // parked: the stored choices are kept for when the features come back
-  const viewNow = () => (FEATURES.maiaBoard ? S.pl.view : 'blind');
+  const views = () => PLAY_VIEWS.map(([v]) => v).concat(FEATURES.maiaBoard ? ['board'] : []);
+  const viewNow = () => (views().includes(S.pl.view) ? S.pl.view : 'blind');
   const tcNow = () => (FEATURES.maiaClock ? S.pl.tc : 'untimed');
   let cg = null, g = null, visible = false;
 
@@ -45,6 +63,7 @@ export function initPlay(ctx) {
     p.maia ||= {};
     p.maia.blind ||= { ...START };
     p.maia.board ||= { ...START };
+    for (const [v] of PLAY_VIEWS) p.maia[v] ||= { ...START };
     p.maia.games ||= [];
     return p.maia;
   };
@@ -68,7 +87,7 @@ export function initPlay(ctx) {
     });
     ctx.boardLook($('pl-board'));
     // Blindfold games: moves on the board go through blindinput.js (no feedback about the position).
-    bi = blindInput(cg, $('pl-board'), { active: () => !!(g && g.view === 'blind' && !g.done && !an?.active), color: () => g.color,
+    bi = blindInput(cg, $('pl-board'), { active: () => !!(g && (g.view === 'blind' || g.view === 'round') && !g.done && !an?.active), color: () => g.color,
       promotes: (from, to) => isPromotion(g.ch, from, to), onMove: boardMove });
     an = createAnalysis({ cg, box: $('pl-an'), settings: S, save: ctx.save, nav: true, keys: true,
       onView: ({ k }) => { anK = k; renderMoves(); } });
@@ -80,21 +99,70 @@ export function initPlay(ctx) {
     for (const m of c.moves({ verbose: true })) { if (!d.has(m.from)) d.set(m.from, []); d.get(m.from).push(m.to); }
     return d;
   };
-  const hiddenNow = () => !!(g && g.view === 'blind' && !g.peeking && !g.done);
+  // What the board shows: no pieces (hidden), discs (round), or the real pieces (peeking, after the
+  // game, the parked board mode). Before a game it shows the chosen mode's look.
+  function look() {
+    const live = g && !g.done;
+    const v = live ? g.view : viewNow(), cover = !live || !g.peeking;
+    $('pl-board').classList.toggle('blind', !!live && cover && v === 'blind');
+    $('pl-board').classList.toggle('round', cover && v === 'round' && !(g && g.done));
+  }
   function sync(lastMove) {
     if (!g || !cg || an?.active) return;
-    const c = g.ch, turn = c.turn() === 'w' ? 'white' : 'black', hide = hiddenNow();
-    $('pl-board').classList.toggle('blind', hide);
+    look();
+    const c = g.ch, turn = c.turn() === 'w' ? 'white' : 'black';
+    const plain = g.done || g.peeking || g.view === 'board';
     cg.set({ fen: c.fen(), orientation: g.color, turnColor: turn, lastMove,
-      check: c.inCheck() && !hide ? turn : false,
-      movable: { color: g.done || g.view === 'blind' ? undefined : g.color,
-        dests: g.done || g.view === 'blind' || g.thinking || turn !== g.color ? new Map() : dests(c) } });
-    // Blindfold: a quiet Lichess-style arrow for Maia's last move (setting, on by default).
+      check: c.inCheck() && plain ? turn : false,          // the red glow would give the king away
+      movable: { color: g.done || g.view !== 'board' ? undefined : g.color,
+        dests: g.done || g.view !== 'board' || g.thinking || turn !== g.color ? new Map() : dests(c) } });
+    // On the blindfold boards: a quiet Lichess-style arrow for Maia's last move (setting, on by default).
     const h = c.history({ verbose: true }), last = h[h.length - 1];
-    cg.setAutoShapes(g.view === 'blind' && S.oppArrow !== false && last && last.color !== g.color[0]
+    cg.setAutoShapes((g.view === 'blind' || g.view === 'round') && S.oppArrow !== false && last && last.color !== g.color[0]
       ? [{ orig: last.from, dest: last.to, brush: 'paleBlue' }] : []);
   }
+  // The board column is shown in the board modes, while peeking and after a game (to look back);
+  // the modes without a board hide it (main.js puts the panel in its place).
+  function boardShown() {
+    if (section() !== 'maia') return true;
+    if (g && !g.done) return onBoard(g.view) || g.peeking;
+    return !!g || onBoard(viewNow());
+  }
   const lastMove = () => { const h = g.ch.history({ verbose: true }); const m = h[h.length - 1]; return m ? [m.from, m.to] : undefined; };
+
+  // ------------------------------------------------------- legal moves ---
+  // A move as its button shows it: SAN without what the settings hide (mate, check, capture). With
+  // mate hidden but checks shown, a mate shows as a check (which it also is).
+  function legalText(m) {
+    const mate = m.san.endsWith('#'), check = mate || m.san.endsWith('+');
+    let s = m.san.replace(/[+#]$/, '');
+    if (!S.pl.lmTake) s = s.replace('x', '');
+    if (mate && S.pl.lmMate) s += '#';
+    else if (check && S.pl.lmCheck) s += '+';
+    return s;
+  }
+  // pawn moves first, then knight, bishop, rook, queen, king, castling; alphabetical within
+  const legalKey = (m) => (m.san.startsWith('O-O') ? `9${m.san.length}` : `${PIECE_ORDER.indexOf(m.piece)}${m.san.replace(/[x+#]/g, '')}`);
+  let legalNow = [];
+  function renderLegal() {
+    const el = $('pl-legal');
+    const on = !!(g && !g.done && g.view === 'moves');
+    el.hidden = !on;
+    const mine = on && !g.thinking && (g.ch.turn() === 'w' ? 'white' : 'black') === g.color;
+    legalNow = mine ? g.ch.moves({ verbose: true }).sort((a, b) => (legalKey(a) < legalKey(b) ? -1 : 1)) : [];
+    el.innerHTML = legalNow.map((m, i) => `<button type="button" data-i="${i}">${esc(legalText(m))}</button>`).join('');
+  }
+  // the line above the moves in the modes without a board: whose move, and Maia's last one
+  function renderStatus() {
+    const el = $('pl-status');
+    const on = !!(g && !g.done && !onBoard(g.view));
+    el.hidden = !on;
+    if (!on) { el.textContent = ''; return; }
+    const h = g.san.length, last = g.san[h - 1];
+    const lastTxt = last ? `Maia played ${Math.floor((h - 1) / 2) + 1}.${h % 2 ? '' : '..'} ${last}. ` : '';
+    el.textContent = g.thinking ? 'Maia is thinking…' : (g.ch.turn() === 'w' ? 'white' : 'black') === g.color
+      ? `${lastTxt}Your move${h ? '' : ` (you play ${g.color === 'white' ? 'White' : 'Black'})`}.` : '';
+  }
 
   // -------------------------------------------------------------- game ---
   async function start() {
@@ -115,6 +183,7 @@ export function initPlay(ctx) {
     bi.cancel();
     $('pl-result').textContent = ''; $('pl-result').className = 'feedback';
     $('pl-note').textContent = ''; $('pl-move').value = '';
+    ctx.layout?.();
     sync(undefined);
     render(); renderMoves();
     if (color === 'black') maiaMove();
@@ -268,7 +337,7 @@ export function initPlay(ctx) {
     const mine = Math.ceil(g.san.length / 2) - (g.color === 'black' && g.san.length % 2 ? 1 : 0);
     // Peeking in a blindfold game: a win or draw no longer counts, but a loss still does,
     // so peeking never protects your rating.
-    const peeked = g.view === 'blind' && g.peeks > 0;
+    const peeked = g.view !== 'board' && g.peeks > 0;
     const rated = !g.casual && mine >= 2 && (!peeked || score === 0);
     const st = store(), key = maiaKey(g.view, g.tc);
     const before = { ...track(g.view, g.tc) };
@@ -290,6 +359,7 @@ export function initPlay(ctx) {
     else text += g.casual ? ' Casual game: rating unchanged.' : mine < 2 ? ' Unrated: too short.' : ` Unrated: you peeked, so a ${score === 1 ? 'win' : 'draw'} doesn't count.`;
     $('pl-result').textContent = text;
     $('pl-result').className = 'feedback ' + (score === 1 ? 'good' : score === 0 ? 'bad' : '');
+    ctx.layout?.();                                      // the board comes back to look at the game
     sync(lastMove());
     ensureBoard();
     an.open({ startFen: new Chess().fen(), sans: g.san, orientation: g.color });   // look back, Stockfish on request
@@ -301,7 +371,7 @@ export function initPlay(ctx) {
     const d = new Date();
     const me = `You (${fmtR(track(g.view, g.tc))})`, them = `Maia-3 ${g.elo}`;
     const c = parseTc(g.tc);
-    const head = [['Event', `visuallychess: ${g.view === 'blind' ? 'blindfold ' : ''}game vs Maia`],
+    const head = [['Event', g.view === 'board' ? 'visuallychess: game vs Maia' : `visuallychess: blindfold game vs Maia (${viewName(g.view).toLowerCase()})`],
       ['Date', `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')}`],
       ['White', g.color === 'white' ? me : them], ['Black', g.color === 'white' ? them : me],
       ['Result', res], ['TimeControl', c ? `${c.ms / 1000}+${c.inc / 1000}` : '-'], ['Termination', g.reason]].map(([k, v]) => `[${k} "${v}"]`).join('\n');
@@ -327,35 +397,46 @@ export function initPlay(ctx) {
     else if (!look) el.scrollTop = el.scrollHeight;
   }
   function render() {
+    ctx.layout?.();
     const playing = !!(g && !g.done);
     const view = playing ? g.view : viewNow();
     const tc = playing ? g.tc : tcNow();
     // the line at the top of the panel: what kind of game
     const color = playing ? g.color : S.pl.color, casual = playing ? g.casual : S.pl.mode === 'casual';
     $('pl-track').textContent = [casual ? 'Casual' : 'Rated', color === 'random' ? 'random colour' : `as ${color === 'white' ? 'White' : 'Black'}`,
-      FEATURES.maiaClock ? tcName(tc).toLowerCase() : '', FEATURES.maiaBoard && view === 'board' ? 'with board' : ''].filter(Boolean).join(' · ');
-    $('pl-top').textContent = `Maia-3 · ${playing || (g && g.done) ? g.elo : maiaElo()}`;
+      FEATURES.maiaClock ? tcName(tc).toLowerCase() : '', viewName(view).toLowerCase()].filter(Boolean).join(' · ');
+    const maiaNow = playing || (g && g.done) ? g.elo : maiaElo();
+    $('pl-top').textContent = `Maia-3 · ${maiaNow}`;
     $('pl-bottom').textContent = `You · ${fmtR(track(view, tc))}`;
+    // without a board, the names that stand above and below it go into the panel
+    const vs = $('pl-vs');
+    vs.hidden = boardShown();
+    vs.innerHTML = `<span>You · ${fmtR(track(view, tc))}${playing ? ` · ${g.color === 'white' ? 'White' : 'Black'}` : ''}</span><span>Maia-3 · ${maiaNow}</span>`;
+    look();
     $('pl-tc').innerHTML = TIME_CONTROLS.map(([k, cat]) => `<button type="button" data-v="${k}" aria-pressed="${k === S.pl.tc}"${playing ? ' disabled' : ''}>`
       + (k === 'untimed' ? `<b class="tc-untimed">Untimed</b>` : `<b>${k}</b><small>${cat}</small>`) + '</button>').join('');
     renderClocks();
     // Kept short: the board, the move list and the buttons say the rest.
     let info = '';
     if (!g && !maia.downloaded) info = `<p class="muted small">Maia needs a one-time download of about ${MAIA_MB} MB from this site; after that it works offline. Nothing is sent anywhere.</p>`;
-    else if (playing && g.peeking) info = `<p class="small">Pieces shown until your next move.${g.casual ? '' : ' A win or draw won\'t count now; a loss still will.'}</p>`;
+    else if (playing && g.peeking) info = `<p class="small">${onBoard(g.view) ? 'Pieces' : 'Board'} shown until your next move.${g.casual ? '' : ' A win or draw won\'t count now; a loss still will.'}</p>`;
     $('pl-info').innerHTML = info;
-    $('pl-move-form').hidden = !playing;
-    $('pl-peek').hidden = !(playing && g.view === 'blind');
-    $('pl-peek').textContent = g && g.peeking ? 'Hide pieces' : 'Show pieces';
+    $('pl-move-form').hidden = !playing || g.view === 'moves';
+    $('pl-peek').hidden = !(playing && g.view !== 'board');
+    $('pl-peek').textContent = `${g && g.peeking ? 'Hide' : 'Show'} ${g && onBoard(g.view) ? 'pieces' : 'board'}`;
+    renderLegal(); renderStatus();
     $('pl-draw').hidden = !playing; $('pl-resign').hidden = !playing;
     $('pl-copy').hidden = !(g && g.done);
     $('pl-new').hidden = playing;
     $('pl-new').textContent = !maia.downloaded ? `Download Maia (${MAIA_MB} MB) and play` : g ? 'Play again' : 'Start a game';
     for (const b of $('pl-color').querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.v === S.pl.color));
-    for (const b of $('pl-view').querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.v === S.pl.view));
+    for (const b of $('pl-view').querySelectorAll('button')) { b.setAttribute('aria-pressed', String(b.dataset.v === viewNow())); b.disabled = playing; }
+    $('pl-view-note').textContent = VIEW_NOTES[viewNow()] || '';
+    $('pl-lm-set').hidden = viewNow() !== 'moves';
+    $('pl-lm-mate').checked = S.pl.lmMate; $('pl-lm-check').checked = S.pl.lmCheck; $('pl-lm-take').checked = S.pl.lmTake;
     for (const b of $('pl-mode').querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.v === S.pl.mode));
     $('pl-arrow').checked = S.oppArrow !== false;
-    $('pl-arrow-row').hidden = viewNow() !== 'blind';
+    $('pl-arrow-row').hidden = !(viewNow() === 'blind' || viewNow() === 'round');
     const sel = $('pl-elo');
     if (!sel.options.length) {
       sel.innerHTML = '<option value="auto">your rating (recommended)</option>'
@@ -370,7 +451,7 @@ export function initPlay(ctx) {
     $('pl-list').innerHTML = games.map((x) => {
       const res = x.score === 1 ? '<b class="ok">Won</b>' : x.score === 0 ? '<b class="ko">Lost</b>' : '<b class="dr">Draw</b>';
       const d = x.after - x.before;
-      const what = [(FEATURES.maiaClock || x.tc) && tcName(x.tc), x.view === 'board' ? 'board' : x.peeks ? 'peeked' : '', `${Math.ceil(x.plies / 2)} moves`, x.reason.toLowerCase()].filter(Boolean);
+      const what = [(FEATURES.maiaClock || x.tc) && tcName(x.tc), viewName(x.view).toLowerCase(), x.view !== 'board' && x.peeks ? 'peeked' : '', `${Math.ceil(x.plies / 2)} moves`, x.reason.toLowerCase()].filter(Boolean);
       return `<div class="pl-row"><span>${res} vs Maia ${x.elo} <small class="muted">· ${esc(what.join(' · '))}</small></span>`
         + `<span class="muted">${x.rated ? `${x.after} (${d >= 0 ? '+' : ''}${d})` : x.casual ? 'casual' : 'unrated'}</span></div>`;
     }).join('');
@@ -380,7 +461,7 @@ export function initPlay(ctx) {
     $('pane-games').classList.toggle('maia', m);
     $('gm-col').classList.toggle('maia', m);
     for (const b of $('gm-section').querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.v === section()));
-    if (m && visible) { ensureBoard(); if (!g) cg.set({ fen: 'start', orientation: S.pl.color === 'black' ? 'black' : 'white', lastMove: undefined }); cg.redrawAll(); render(); renderHist(); }
+    if (m && visible) { ensureBoard(); if (!g) cg.set({ fen: 'start', orientation: S.pl.color === 'black' ? 'black' : 'white', lastMove: undefined }); look(); cg.redrawAll(); render(); renderHist(); }
   }
 
   // -------------------------------------------------------------- wire ---
@@ -395,7 +476,7 @@ export function initPlay(ctx) {
     else $('pl-note').textContent = g.san.length < DRAW_MIN_PLY ? 'Maia declines: too early for a draw.' : 'Maia declines the draw.';
   };
   $('pl-peek').onclick = () => {
-    if (!g || g.done || g.view !== 'blind') return;
+    if (!g || g.done || g.view === 'board') return;
     g.peeking = !g.peeking;
     if (g.peeking) g.peeks++;
     sync(lastMove()); render();
@@ -408,12 +489,19 @@ export function initPlay(ctx) {
   $('pl-move-form').onsubmit = (e) => { e.preventDefault(); typed($('pl-move').value); };
   $('pl-color').onclick = (e) => { const b = e.target.closest('button[data-v]'); if (b) { S.pl.color = b.dataset.v; ctx.save(); render(); } };
   $('pl-arrow').onchange = (e) => { S.oppArrow = e.target.checked; ctx.save(); sync(g && lastMove()); };
-  $('pl-view').onclick = (e) => { const b = e.target.closest('button[data-v]'); if (b) { S.pl.view = b.dataset.v; ctx.save(); render(); } };
+  $('pl-view').onclick = (e) => { const b = e.target.closest('button[data-v]'); if (b && !(g && !g.done)) { S.pl.view = b.dataset.v; ctx.save(); render(); } };
+  for (const [id, k] of [['pl-lm-mate', 'lmMate'], ['pl-lm-check', 'lmCheck'], ['pl-lm-take', 'lmTake']]) {
+    $(id).onchange = (e) => { S.pl[k] = e.target.checked; ctx.save(); renderLegal(); };
+  }
+  $('pl-legal').onclick = (e) => {
+    const b = e.target.closest('button[data-i]'), m = b && legalNow[Number(b.dataset.i)];
+    if (m) play({ from: m.from, to: m.to, promotion: m.promotion });
+  };
   $('pl-mode').onclick = (e) => { const b = e.target.closest('button[data-v]'); if (b) { S.pl.mode = b.dataset.v; ctx.save(); render(); } };
   $('pl-tc').onclick = (e) => { const b = e.target.closest('button[data-v]'); if (b && !(g && !g.done)) { S.pl.tc = b.dataset.v; ctx.save(); render(); } };
   $('pl-elo').onchange = (e) => { S.pl.elo = e.target.value === 'auto' ? 'auto' : Number(e.target.value); ctx.save(); render(); };
   document.addEventListener('keydown', (e) => {
-    if (!visible || section() !== 'maia' || !g || g.done) return;
+    if (!visible || section() !== 'maia' || !g || g.done || g.view === 'moves') return;
     if (['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName) || e.metaKey || e.ctrlKey || e.altKey) return;
     if (/^[a-hKQRBNOo0-8xX=]$/.test(e.key)) $('pl-move').focus();
   });
@@ -423,6 +511,8 @@ export function initPlay(ctx) {
     show() { visible = true; renderSection(); },
     renderSettings() { render(); renderHist(); },
     hide() { visible = false; },
+    /** Does the Games tab show the board column now? (main.js: the "noboard" layout otherwise) */
+    hasBoard: () => boardShown(),
     get state() { return g; },
   };
 }

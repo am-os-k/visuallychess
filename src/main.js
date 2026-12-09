@@ -10,7 +10,7 @@ import { initOpenings, openingMatches, describeFilter } from './openings.js';
 import { initEndgames } from './endgame.js';
 import { initGames } from './games.js';
 import { createAnalysis } from './analysis.js';
-import { initPlay } from './play.js';
+import { initPlay, PLAY_VIEWS } from './play.js';
 import { initDrills } from './drills.js';
 import { FEATURES, parkFeatures, isOn, testFeatures, setTestFeatures } from './features.js';
 import { LICHESS, startLogin, loadAuth, onAuthChange, checkAuth, logout } from './lichess.js';
@@ -965,7 +965,7 @@ function initStatsViews() {
   stView.op = mostUsedView(progress.attempts.filter((a) => String(a.h).startsWith('o:')).map((a) => ({ t: a.t, view: String(a.h).split(':')[1] })), settings.opView);
   stView.pl = mostUsedView(progress.maia?.games || [], settings.pl?.view || 'blind');
   if (!OP_VIEWS[stView.op]) stView.op = 'board';
-  if (!['blind', 'board'].includes(stView.pl)) stView.pl = 'blind';
+  if (![...PLAY_VIEWS.map(([v]) => v), 'board'].includes(stView.pl)) stView.pl = 'blind';
 }
 const rowHtml = (label, x, cur, cells) => `<tr class="${cur ? 'cur' : ''}"><td>${esc(label)}</td>${cells.map((c) => `<td>${c}</td>`).join('')}</tr>`;
 const ratingCells = (x) => [fmtRating(x), x.n, x.n ? Math.round(100 * x.w / x.n) + '%' : '—', x.best ?? '—'];
@@ -1003,43 +1003,50 @@ function renderStats() {
   }
   $('rt-o').innerHTML = rows || '<tr><td colspan="5" class="muted">No opening puzzles in this view yet.</td></tr>';
   drawChart('chart-o', 'legend-o', oSeries, 'Your opening ratings will appear here.');
-  // Maia, one view. With the clock and the board view parked (features.js) that is a single rating:
-  // untimed blindfold games (older timed or board games stay stored, just not shown).
-  const views = FEATURES.maiaBoard ? [['blind', 'Blindfold'], ['board', 'Board']] : [['blind', 'Blindfold']];
-  if (!views.some(([v]) => v === stView.pl)) stView.pl = 'blind';
-  const P = stView.pl;
-  $('st-pl-view').innerHTML = views.length > 1 ? views.map(([v, l]) => `<button type="button" data-v="${v}" aria-pressed="${v === P}">${l}</button>`).join('') : '';
-  $('st-maia-note').textContent = FEATURES.maiaClock
-    ? `One rating per time control, from blue (fast) to red (slow); untimed in grey.${FEATURES.maiaBoard ? ' Blindfold and board games have separate ratings.' : ''}`
-    : 'Glicko-2, from rated blindfold games: Maia plays at your rating, so it moves with you. Casual games, and wins or draws after peeking, don\'t count.';
-  $('rt-m-h').hidden = !FEATURES.maiaClock;
-  const tcs = FEATURES.maiaClock ? TIME_CONTROLS : TIME_CONTROLS.filter(([k]) => k === 'untimed');
-  const curV = FEATURES.maiaBoard ? settings.pl?.view : 'blind';
-  const games = (progress.maia?.games || []).filter((g) => g.view === P && (FEATURES.maiaClock || !g.tc));
-  const byTc = new Map();
-  for (const g of [...games].sort((a, b) => a.t - b.t)) {
-    const tc = g.tc || 'untimed';
-    const x = byTc.get(tc) || { n: 0, score: 0, best: null, pts: [], last: null };
-    x.last = g;
-    if (g.rated) { x.n++; x.score += g.score; x.pts.push([g.t, g.after]); if (x.n >= 5) x.best = Math.max(x.best ?? 0, g.after); }
-    byTc.set(tc, x);
-  }
+  // Maia: one rating per mode (round pieces, hidden pieces, legal moves, keyboard), all in one table
+  // and chart, from blue (easiest) to red (hardest). With the parked clock back (features.js): one
+  // mode at a time (switch above the plot) and a rating per time control. Older timed or board games
+  // stay stored, just not shown while those are parked.
+  const modes = PLAY_VIEWS.concat(FEATURES.maiaBoard ? [['board', 'Board']] : []);
+  const modeColor = (v) => { const i = PLAY_VIEWS.findIndex(([k]) => k === v); return i < 0 ? GREY : ramp(i / (PLAY_VIEWS.length - 1), i); };
+  const curV = modes.some(([v]) => v === settings.pl?.view) ? settings.pl.view : 'blind';
   const curM = FEATURES.maiaClock ? settings.pl?.tc || 'untimed' : 'untimed';
+  const tally = (games) => {
+    const x = { n: 0, score: 0, best: null, pts: [] };
+    for (const g of [...games].sort((a, b) => a.t - b.t)) if (g.rated) { x.n++; x.score += g.score; x.pts.push([g.t, g.after]); if (x.n >= 5) x.best = Math.max(x.best ?? 0, g.after); }
+    return x;
+  };
+  const cellsFor = (k, x) => { const r = progress.maia?.[k]; return [r ? fmtRating({ r: r.r, rd: r.rd }) : '1500?', x?.n ?? 0, x?.n ? Math.round(100 * x.score / x.n) + '%' : '—', x?.best ?? '—']; };
+  $('rt-m-h').textContent = FEATURES.maiaClock ? 'Time control' : 'Mode';
   rows = '';
   const mSeries = [];
-  for (const [tc, cat] of tcs) {
-    const x = byTc.get(tc);
-    if (!x && !(tc === curM && P === curV)) continue;
-    const r = progress.maia?.[maiaKey(P, tc)];
-    const rating = r ? fmtRating({ r: r.r, rd: r.rd }) : '1500?';
-    const cells = [rating, x?.n ?? 0, x?.n ? Math.round(100 * x.score / x.n) + '%' : '—', x?.best ?? '—'];
-    rows += FEATURES.maiaClock ? rowHtml(`${tcName(tc)}${tc === 'untimed' ? '' : ` · ${cat}`}`, null, tc === curM && P === curV, cells)
-      : `<tr>${cells.map((c) => `<td>${c}</td>`).join('')}</tr>`;
-    const sp = tcSpeed(tc);
-    const color = !FEATURES.maiaClock ? ramp(0) : sp == null ? GREY : ramp(sp, Math.round(sp * 10));
-    if (x?.pts.length) mSeries.push({ key: tc, label: tcName(tc), color, pts: x.pts, bold: tc === curM, solo: !FEATURES.maiaClock });
+  if (!FEATURES.maiaClock) {
+    $('st-pl-view').innerHTML = '';
+    $('st-maia-note').textContent = 'Glicko-2, one rating per mode, from rated games: Maia plays at your rating in the mode you choose, so it moves with you. Casual games, and wins or draws after peeking, don\'t count.';
+    const all = (progress.maia?.games || []).filter((g) => !g.tc);
+    for (const [v, label] of modes) {
+      const games = all.filter((g) => g.view === v);
+      if (!games.length && v !== curV) continue;
+      const x = tally(games);
+      rows += rowHtml(label, null, v === curV, cellsFor(maiaKey(v, 'untimed'), x));
+      if (x.pts.length) mSeries.push({ key: v, label: label.split(' ')[0].toLowerCase(), color: modeColor(v), pts: x.pts, bold: v === curV });
+    }
+  } else {
+    if (!modes.some(([v]) => v === stView.pl)) stView.pl = curV;
+    const P = stView.pl;
+    $('st-pl-view').innerHTML = modes.map(([v, l]) => `<button type="button" data-v="${v}" aria-pressed="${v === P}">${l}</button>`).join('');
+    $('st-maia-note').textContent = 'One rating per time control, from blue (fast) to red (slow); untimed in grey. Each mode has its own ratings.';
+    const games = (progress.maia?.games || []).filter((g) => g.view === P);
+    for (const [tc, cat] of TIME_CONTROLS) {
+      const mine = games.filter((g) => (g.tc || 'untimed') === tc);
+      if (!mine.length && !(tc === curM && P === curV)) continue;
+      const x = tally(mine);
+      rows += rowHtml(`${tcName(tc)}${tc === 'untimed' ? '' : ` · ${cat}`}`, null, tc === curM && P === curV, cellsFor(maiaKey(P, tc), x));
+      const sp = tcSpeed(tc);
+      if (x.pts.length) mSeries.push({ key: tc, label: tcName(tc), color: sp == null ? GREY : ramp(sp, Math.round(sp * 10)), pts: x.pts, bold: tc === curM });
+    }
   }
-  $('rt-m').innerHTML = rows || `<tr><td colspan="${FEATURES.maiaClock ? 5 : 4}" class="muted">No games against Maia in this view yet.</td></tr>`;
+  $('rt-m').innerHTML = rows || '<tr><td colspan="5" class="muted">No games against Maia yet.</td></tr>';
   drawChart('chart-m', 'legend-m', mSeries, 'Your ratings against Maia will appear here.');
   renderThemeStats();
   drillsUI.renderStats($('dr-stats'));
@@ -1340,7 +1347,9 @@ function showTab(name) {
   const pane = name === 'opening' ? 'train' : name;
   for (const t of PANES) $('pane-' + t).hidden = t !== pane;
   // the drills under More: only Coordinates has a board
-  $('layout').classList.toggle('noboard', NO_BOARD.has(name) || (name === 'drills' && !drillsUI.hasBoard()));
+  $('layout').classList.toggle('noboard', NO_BOARD.has(name) || (name === 'drills' && !drillsUI.hasBoard())
+    || (name === 'games' && !!playUI && !playUI.hasBoard()));
+  placePlayControls();
   closeMore();
   try { localStorage.setItem(KEY_TAB, name); } catch { /* storage off */ }
   if (moved) window.scrollTo(0, 0);
@@ -1551,7 +1560,7 @@ function bind() {
     openSettings: () => setTune('endgames', true), closeSettings: () => setTune('endgames', false) });
   if (FEATURES.miniatures) gamesUI = initGames({ settings, save: saveSettings, get progress() { return progress; }, saveProgress, boardLook: lookFor, deviceId: meta.device.id });
   playUI = initPlay({ settings, save: saveSettings, get progress() { return progress; }, saveProgress, boardLook: lookFor,
-    closeSettings: () => setTune('games', false) });
+    closeSettings: () => setTune('games', false), layout: gamesLayout });
   drillsUI = initDrills({ settings, save: saveSettings, get progress() { return progress; }, saveProgress, boardLook: lookFor });
   $('op-plies').oninput = (e) => showOpBin(opStops()[Number(e.target.value)]);
   $('op-plies').onchange = (e) => { settings.opBin = opStops()[Number(e.target.value)]; changed(true); };
@@ -1575,10 +1584,12 @@ let openingsUI = null, endgameUI = null, gamesUI = null, playUI = null, drillsUI
 
 // Narrow layout (board above the panel, as on phones): the move box, result and buttons of the
 // endgame trainer and of Maia games go right under the section's top line instead of below the move list.
+// Games in a mode without a board ("noboard" layout) keep them below the move list on every screen.
 const stacked = window.matchMedia('(max-width: 899px)');
 function placePlayControls() {
   for (const k of ['eg', 'pl']) {
-    const el = $(`${k}-play`), to = $(`${k}-play-${stacked.matches ? 'under' : 'side'}`);
+    const under = stacked.matches && !(k === 'pl' && $('layout').classList.contains('noboard'));
+    const el = $(`${k}-play`), to = $(`${k}-play-${under ? 'under' : 'side'}`);
     if (el && to && el.parentElement !== to) {
       const focused = el.contains(document.activeElement) ? document.activeElement : null;
       to.append(el);
@@ -1588,6 +1599,14 @@ function placePlayControls() {
 }
 stacked.addEventListener?.('change', placePlayControls);
 placePlayControls();
+// Games vs Maia: the legal-moves and keyboard modes hide the board while you play (src/play.js).
+function gamesLayout() {
+  if (!playUI || currentTab !== 'games') return;
+  const nb = !playUI.hasBoard();
+  if ($('layout').classList.contains('noboard') === nb) return;
+  $('layout').classList.toggle('noboard', nb);
+  placePlayControls();
+}
 
 // Move lists stay as space-separated text (hs, ss, st) and are split only when a puzzle
 // is played: with ~60k puzzles that halves memory use and load time on phones.

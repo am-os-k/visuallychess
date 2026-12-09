@@ -551,3 +551,25 @@ details.fold .op-pick{border-bottom:0;margin-top:0}
 /* dark mode: a faint light edge so the black king stands out from the dark page */
 @media (prefers-color-scheme:dark){:root:not([data-theme=light]) .cg-wrap.dr-king piece.black{filter:drop-shadow(0 0 1.5px rgba(255,255,255,.6))}}
 :root[data-theme=dark] .cg-wrap.dr-king piece.black{filter:drop-shadow(0 0 1.5px rgba(255,255,255,.6))}
+
+/* Games vs Maia, four modes (December 2026) */
+/* Round pieces: every piece a plain disc, only its colour shows */
+.cg-wrap.round piece{background-image:none!important}
+.cg-wrap.round piece.white{background-image:radial-gradient(circle closest-side,#f7f7f5 0 66%,#2b2b2b 69% 74%,transparent 77%)!important}
+.cg-wrap.round piece.black{background-image:radial-gradient(circle closest-side,#262626 0 70%,rgba(255,255,255,.55) 72% 75%,transparent 78%)!important}
+.pl-mode-row{gap:6px}
+.pl-modes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
+.pl-modes button{padding:0 6px;font-size:14px;line-height:1.2}
+.pl-modes button:disabled{opacity:.55;cursor:default}
+.pl-modes button[aria-pressed=true]:disabled{opacity:.8}
+@media (max-width:600px){.pl-modes{grid-template-columns:repeat(2,minmax(0,1fr))}}
+#pl-lm-set{margin-left:6px}
+#pl-lm-set .row{padding:6px 0}
+/* modes without a board: names in the panel, whose move, and the legal-move buttons */
+.pl-vs{display:flex;justify-content:space-between;gap:8px;font-size:15px;font-weight:600;color:var(--strong);padding:0 2px 6px;border-bottom:1px solid var(--line)}
+.pl-status{font-size:17px;margin:2px 0 8px;text-align:center}
+.pl-legal{display:grid;grid-template-columns:repeat(auto-fill,minmax(76px,1fr));gap:8px;margin:0 0 10px}
+.pl-legal:empty{display:none}
+.pl-legal button{min-height:44px;border:2px solid var(--accent);border-radius:6px;background:var(--box);color:var(--strong);font-size:18px;cursor:pointer;touch-action:manipulation;font-variant-numeric:tabular-nums}
+.pl-legal button:hover{background:var(--box2)}
+.layout.noboard #pl-moves{max-height:40vh}
