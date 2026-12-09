@@ -148,8 +148,9 @@ if (!FEATURES.maiaClock) {
   await page.click('[data-tab=games]'); await wait(300);
   check(!(await page.$eval('#pl-tc', (e) => !!e.offsetHeight)), 'no time-control tiles');
   await page.click('[data-tab=stats]'); await wait(400);
-  const m = await page.evaluate(() => ({ head: document.getElementById('rt-m-h').hidden, rows: [...document.querySelectorAll('#rt-m tr')].map((r) => r.cells.length), sw: document.getElementById('st-pl-view').offsetHeight }));
-  check(m.head && m.rows.length === 1 && m.rows[0] === 4 && !m.sw, 'Stats: one Maia rating (no label column), no view switch', JSON.stringify(m));
+  // since the four modes (December 2026): one row per mode played (or the chosen one), no view switch
+  const m = await page.evaluate(() => ({ head: document.getElementById('rt-m-h').textContent, rows: [...document.querySelectorAll('#rt-m tr')].map((r) => r.cells.length), sw: document.getElementById('st-pl-view').offsetHeight }));
+  check(m.head === 'Mode' && m.rows.length >= 1 && m.rows.every((n) => n === 5) && !m.sw, 'Stats: Maia ratings per mode, no view switch', JSON.stringify(m));
   check(errors.length === 0, 'no page errors', errors.join(' | '));
   await b.close();
   console.log(failures ? `${failures} failure(s)` : 'all bin / round / stats tests passed');
