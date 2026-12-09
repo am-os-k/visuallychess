@@ -123,7 +123,8 @@ export function initDrills(ctx) {
     if (cur() !== 'coord') return;
     const s = side();
     cg.set({ orientation: s, fen: opts().pieces ? START_FEN : EMPTY_FEN });
-    $('dr-side').innerHTML = `<span class="dr-king" aria-hidden="true">${s === 'white' ? '♔' : '♚'}</span> You play the ${s} pieces`;
+    // the board's own king (white or black), so it looks the same in light and dark mode
+    $('dr-side').innerHTML = `<span class="cg-wrap dr-king" aria-hidden="true"><piece class="king ${s}"></piece></span>You play the ${s} pieces`;
   }
   // where a square is on the board, in % of its size
   const place = (s) => {

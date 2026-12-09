@@ -539,9 +539,14 @@ details.fold .op-pick{border-bottom:0;margin-top:0}
 .dr-flash.good{background:rgba(98,153,36,.8)}.dr-flash.bad{background:rgba(204,51,51,.8)}
 @keyframes dr-fade{to{opacity:0}}
 .dr-sidebox{justify-content:flex-start;color:var(--ink);padding:3px 2px}
-.dr-king{font-size:20px;line-height:1;margin-right:6px;color:var(--strong)}
+#dr-side{display:inline-flex;align-items:center;gap:8px}
+.cg-wrap.dr-king{display:inline-block;position:relative;flex:none;width:28px;height:28px}
+.cg-wrap.dr-king piece{position:absolute;inset:0;width:100%;height:100%;transform:none}
 .board-wrap.dr-live{cursor:pointer;touch-action:none;-webkit-tap-highlight-color:transparent}
 @media (max-width:600px){.dr-q{font-size:38px;margin:8px 0 6px}.dr-top b{font-size:26px}.dr-slot{font-size:18px}.dr-colours{max-width:280px}.dr-play{padding:10px 12px}.dr-pad button{min-height:44px}.dr-bar{margin:6px 0 2px}}
 /* phones and narrow windows: the drill's name gives way to the board and the buttons during a run */
 @media (max-width:899px){#pane-drills.dr-running > .pane-head{display:none}}
 @media (max-width:480px){.tabs svg.caret{display:none}}
+/* dark mode: a faint light edge so the black king stands out from the dark page */
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .cg-wrap.dr-king piece.black{filter:drop-shadow(0 0 1.5px rgba(255,255,255,.6))}}
+:root[data-theme=dark] .cg-wrap.dr-king piece.black{filter:drop-shadow(0 0 1.5px rgba(255,255,255,.6))}
