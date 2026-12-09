@@ -1,4 +1,5 @@
 // Main-thread side of Maia-3: download on request, then human-like moves at a chosen rating.
+import { wasmSimd, TOO_OLD } from './engine.js';
 export const MAIA_MB = 22;          // one-time download (ONNX Runtime 14.8 MB + model 7.2 MB)
 export const MAIA_MIN = 600, MAIA_MAX = 2600;
 export const clampElo = (r) => Math.max(MAIA_MIN, Math.min(MAIA_MAX, Math.round(r / 10) * 10));
@@ -33,6 +34,7 @@ class Maia {
   get downloaded() { try { return this.ready || localStorage.getItem(FLAG) === '1'; } catch { return this.ready; } }
   load(onProgress) {
     if (this.ready) return Promise.resolve();
+    if (!wasmSimd()) return Promise.reject(new Error(TOO_OLD));
     if (!this.loading) {
       this.loading = this.call({ type: 'load' }, onProgress).then(() => {
         this.ready = true;

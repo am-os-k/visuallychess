@@ -6,9 +6,8 @@ import { makeBoard } from './board.js';
 import { Chess } from 'chess.js';
 import { countRun } from './progress-model.js';
 import { createAnalysis } from './analysis.js';
+import { $, esc, dests } from './util.js';
 
-const $ = (id) => document.getElementById(id);
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const TRIES = 3;
 const DAY = 86400e3;
 const SORT_AS = { 'Ding Liren': 'Ding', 'Gukesh D': 'Gukesh' };
@@ -68,11 +67,6 @@ export function initGames(ctx) {
     cg.set({ fen: pos.fen, lastMove: pos.from ? [pos.from, pos.to] : undefined, check: pos.check ? turn : false,
       turnColor: turn, movable: movable ? { color: turn, dests: dests(new Chess(pos.fen)) } : { color: undefined, dests: new Map() } });
     cg.setAutoShapes([]);
-  }
-  function dests(c) {
-    const d = new Map();
-    for (const m of c.moves({ verbose: true })) { if (!d.has(m.from)) d.set(m.from, []); d.get(m.from).push(m.to); }
-    return d;
   }
 
   // ------------------------------------------------------------- list ---

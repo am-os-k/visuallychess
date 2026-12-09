@@ -27,7 +27,10 @@ copyFileSync('node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.wasm', `d
 await esbuild.build({ entryPoints: ['src/login-page.js'], bundle: true, minify: true, format: 'iife',
   target: 'es2020', outfile: 'dist/lichess-login.js', legalComments: 'eof' });
 copyFileSync('lichess-login.html', 'dist/lichess-login.html');
-await esbuild.build({ entryPoints: ['src/app.css'], bundle: true, minify: true, outfile: 'dist/app.css' });
+// CSS for the same browsers as the code (es2020: Safari 14, Chrome 80, Firefox 78 and newer), so the
+// minifier writes e.g. top/right/bottom/left rather than inset and adds the prefixes they need.
+await esbuild.build({ entryPoints: ['src/app.css'], bundle: true, minify: true, outfile: 'dist/app.css',
+  target: ['safari14', 'chrome80', 'firefox78', 'edge80'] });
 // Parked features (src/features.js): their data files stay out of dist/ and out of the offline
 // cache, and the hosts they would contact stay out of the Content-Security-Policy.
 const skip = new Set(FEATURES.miniatures ? [] : ['games.json']);

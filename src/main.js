@@ -7,11 +7,11 @@ import { Chess } from 'chess.js';
 import { glicko2 } from './glicko2.js';
 import { themeName } from './themes.js';
 import { initOpenings, openingMatches, describeFilter } from './openings.js';
-import { initEndgames } from './endgame.js';
+import { initEndgames, endgameSettings } from './endgame.js';
 import { initGames } from './games.js';
 import { createAnalysis } from './analysis.js';
-import { initPlay, PLAY_VIEWS } from './play.js';
-import { initDrills } from './drills.js';
+import { initPlay, PLAY_VIEWS, playSettings } from './play.js';
+import { initDrills, drillSettings } from './drills.js';
 import { FEATURES, parkFeatures, isOn, testFeatures, setTestFeatures } from './features.js';
 import { LICHESS, startLogin, loadAuth, onAuthChange, checkAuth, logout } from './lichess.js';
 import { createSync } from './sync.js';
@@ -23,9 +23,8 @@ import { normaliseProgress, mergeProgress, deriveRatings, newId, makeBackup, rea
   unionSavedLines, NEW_RATING, provisional, PUZZLE_RD, opTrack, roundStart, roundsOf, isRated, maiaKey } from './progress-model.js';
 import { loadMeta, saveMeta, backupFileName, canShareFile, shareFirst, downloadFile, shareFile, keepStorage,
   backupStatus, ago, REMIND_EVERY } from './backup.js';
+import { $, esc } from './util.js';
 
-const $ = (id) => document.getElementById(id);
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 // ?test=1 in the address switches test features on for this browser, ?test=0 off (src/features.js)
 try {
   const q = new URLSearchParams(location.search);
@@ -78,25 +77,44 @@ const DEFAULTS = { plies: 6, diff: '0', rmin: 1000, rmax: 2000, bmin: 1500, bmax
 function load(key, fallback) {
   try { const v = JSON.parse(localStorage.getItem(key)); return v ?? fallback; } catch { return fallback; }
 }
-// keys starting with _ are derived caches and are not saved
-function save(key, val) { try { localStorage.setItem(key, JSON.stringify(val, (k, v) => (k.startsWith('_') ? undefined : v))); } catch { /* storage off */ } }
-let settings = { ...DEFAULTS, ...load(KEY_S, {}) };
-// Before December 2026 the Opening length was one number, opPlies (4–20).
-if (settings.opPlies !== undefined) { const n = Number(settings.opPlies) || 12; settings.opBin = n <= 8 ? 'w' : n; delete settings.opPlies; }
-for (const k of ['opRange', 'tRange']) settings[k] = { ...DEFAULTS[k], ...(settings[k] || {}) };
-// December 2026: each section has its own settings. Opening training gets its own difficulty (taken
-// over from the shared one once) and no side filter (the game length already decides who is to move:
-// an even number of plies is White, an odd one Black); "only games between players within 120 rating
-// points" is gone; the opening filter (families, moves, saved lines) applies to opening training only.
-if (!settings.opSplit) {
-  if (settings.diff !== 'custom') settings.opDiff = settings.diff;
-  settings.opSplit = 1;
+// keys starting with _ are derived caches and are not saved. Returns 'full' when the browser's storage
+// for the site is full (about 5 MB, room for some 30,000 results), false when storage is off, else true.
+function save(key, val) {
+  try { localStorage.setItem(key, JSON.stringify(val, (k, v) => (k.startsWith('_') ? undefined : v))); return true; } catch (e) {
+    return e?.name === 'QuotaExceededError' || e?.name === 'NS_ERROR_DOM_QUOTA_REACHED' || e?.code === 22 || e?.code === 1014 ? 'full' : false;
+  }
 }
-if (!settings.opSplit2) {   // the opening mode's own blunderer range, taken over once
-  settings.oBmin = settings.bmin; settings.oBmax = settings.bmax;
-  settings.opSplit2 = 1;
+// A fresh copy of the defaults each time (their lists and objects are never shared with settings).
+const defaults = () => JSON.parse(JSON.stringify(DEFAULTS));
+let settings = { ...defaults(), ...load(KEY_S, {}) };
+// Settings from older versions of the app take today's form. Runs at start, and again when the
+// settings of a backup file are applied (that file may be older than this browser's settings).
+function migrateSettings() {
+  // Before December 2026 the Opening length was one number, opPlies (4–20).
+  if (settings.opPlies !== undefined) { const n = Number(settings.opPlies) || 12; settings.opBin = n <= 8 ? 'w' : n; delete settings.opPlies; }
+  for (const k of ['opRange', 'tRange']) settings[k] = { ...DEFAULTS[k], ...(settings[k] || {}) };
+  // December 2026: each section has its own settings. Opening training gets its own difficulty (taken
+  // over from the shared one once) and no side filter (the game length already decides who is to move:
+  // an even number of plies is White, an odd one Black); "only games between players within 120 rating
+  // points" is gone; the opening filter (families, moves, saved lines) applies to opening training only.
+  if (!settings.opSplit) {
+    if (settings.diff !== 'custom') settings.opDiff = settings.diff;
+    settings.opSplit = 1;
+  }
+  if (!settings.opSplit2) {   // the opening mode's own blunderer range, taken over once
+    settings.oBmin = settings.bmin; settings.oBmax = settings.bmax;
+    settings.opSplit2 = 1;
+  }
+  settings.close = false;
+  if (typeof settings.opening === 'string') {   // v0.2 stored a family name here
+    if (settings.opening) settings.openFilter = { kind: 'family', name: settings.opening };
+    delete settings.opening;
+  }
+  // "My games" is parked: an opening filter made from imported games no longer applies (the imported
+  // list itself stays in the settings, ready for when the feature comes back).
+  if (!FEATURES.gameImport && settings.openFilter?.kind === 'rep') settings.openFilter = null;
 }
-settings.close = false;
+migrateSettings();
 // December 2026: the on-screen keypad is on by default on phones (a touch screen whose short side is
 // under 600 px, so not tablets or laptops) until it's switched off. keypadSet = chosen by hand; a
 // keypad already switched on before counts as chosen.
@@ -104,20 +122,21 @@ if (!settings.keypadSet) {
   if (settings.keypad) settings.keypadSet = true;
   else settings.keypad = isPhone();
 }
-if (typeof settings.opening === 'string') {   // v0.2 stored a family name here
-  if (settings.opening) settings.openFilter = { kind: 'family', name: settings.opening };
-  delete settings.opening;
-}
-// "My games" is parked: an opening filter made from imported games no longer applies (the imported
-// list itself stays in the settings, ready for when the feature comes back).
-if (!FEATURES.gameImport && settings.openFilter?.kind === 'rep') settings.openFilter = null;
 // Progress format 2 (see progress-model.js): every result has an id, so copies from several
 // devices or tabs can be merged. meta = this browser's id, last backup, when settings changed.
 let progress = normaliseProgress(load(KEY_P, null));
 const meta = loadMeta();
 const saveSettings = () => { save(KEY_S, settings); meta.settingsAt = Date.now(); saveMeta(meta); };
 net.offline = !!settings.offline;
-const saveProgress = () => { save(KEY_P, progress); renderBackupNotice(); if (!applyingSync) sync.soon(); };
+// storageFull: the last save of the progress failed, so new results live only in this page (and in
+// sync, if it's on) until a backup is saved; the notice in Stats and Settings says so.
+let storageFull = false;
+const saveProgress = () => {
+  const full = save(KEY_P, progress) === 'full';
+  if (full !== storageFull) { storageFull = full; if (currentTab === 'settings') renderBackup(); }
+  renderBackupNotice();
+  if (!applyingSync) sync.soon();
+};
 // Sync with the other devices of the Lichess account (src/sync.js): what comes back is merged
 // like a backup file; saved opening lines are kept from both sides.
 let applyingSync = false;
@@ -292,21 +311,34 @@ const FK = {
   opening: { themes: 'oThemes', open: 'openFilter', bmin: 'oBmin', bmax: 'oBmax', info: 'oInfo' },
 };
 const fk = (mode = trainMode) => FK[mode === 'opening' ? 'opening' : 'tactics'];
+// pool() goes through every puzzle (about 100,000), and one click in the settings asks for the same
+// pool several times (counts, themes, the next puzzle), so the last few answers are kept, each under
+// everything it depends on. Callers never change the list they get.
+const poolCache = new Map();
+const noCaches = (k, v) => (k.startsWith('_') ? undefined : v);
 function pool(h = tacticsNs()[0], useRange = null, ignoreOpening = false, lens = opLengths(), mode = trainMode, ignoreThemes = false) {
   const opening = mode === 'opening', k = fk(mode);
   if (useRange == null) useRange = !opening && settings.diff === 'custom';
-  const sel = new Set(ignoreThemes ? [] : settings[k.themes]);
+  const themes = ignoreThemes ? [] : settings[k.themes];
   const side = opening ? 'any' : settings.side;
-  const bmin = settings[k.bmin], bmax = settings[k.bmax], of = settings[k.open];
+  const bmin = settings[k.bmin], bmax = settings[k.bmax], of = ignoreOpening ? null : settings[k.open];
+  const key = JSON.stringify([PUZZLES.length, opening, opening ? [lens, settings.bookMin] : h, themes, side, bmin, bmax,
+    of, of?.kind === 'rep' ? settings.rep : null, useRange ? [settings.rmin, settings.rmax] : null], noCaches);
+  const hit = poolCache.get(key);
+  if (hit) return hit;
+  const sel = new Set(themes);
   const L = lens && new Set(lens);
   // Tactics never start from the initial position (a puzzle whose hidden moves reach back to move 1
   // at this number of hidden plies): those games belong to opening training.
-  return PUZZLES.filter((p) => (opening ? wholeGameClean(p) && bookOk(p) && p.ply >= OP_MIN && (!L || L.has(p.ply)) : p.hlen >= h && p.ply > h)
+  const out = PUZZLES.filter((p) => (opening ? wholeGameClean(p) && bookOk(p) && p.ply >= OP_MIN && (!L || L.has(p.ply)) : p.hlen >= h && p.ply > h)
     && p.blundererRating >= bmin && p.blundererRating <= bmax
     && (side === 'any' || p.color === side)
     && (ignoreOpening || openingMatches(p, of, settings.rep))
     && (!sel.size || p.themes.some((t) => sel.has(t)))
     && (!useRange || (p.rating >= settings.rmin && p.rating <= settings.rmax)));
+  if (poolCache.size >= 24) poolCache.clear();
+  poolCache.set(key, out);
+  return out;
 }
 // Everything but the opening filter (opening training: any length): what the counts in the
 // opening picker are based on
@@ -327,12 +359,10 @@ function choosePuzzle() {
   }
   if (!P.length) return null;
   const rounds = new Map();
-  const isFresh = (p) => {
-    const h = String(trackOf(p, N));
-    if (!rounds.has(h)) rounds.set(h, playedInRound(h));
-    const r = rounds.get(h);
-    return r ? !r.has(p.id) : !seen.has(p.id);
-  };
+  const doneOn = (h) => { if (!rounds.has(h)) rounds.set(h, playedInRound(h)); return rounds.get(h); };
+  const freshIn = (r) => (p) => (r ? !r.has(p.id) : !seen.has(p.id));
+  // Opening: each length is a track of its own; Tactics: every puzzle here counts for N
+  const isFresh = trainMode === 'opening' ? (p) => freshIn(doneOn(String(trackOf(p, N))))(p) : freshIn(doneOn(String(N)));
   const fresh = P.filter(isFresh);
   if (trainMode === 'opening') { if (fresh.length) P = fresh; }
   else {
@@ -340,7 +370,10 @@ function choosePuzzle() {
     // puzzle of that side; when that side has none left in the round, the other side fills in.
     const mg = Math.random() * 100 < settings.mgShare;
     const side = (arr, m) => arr.filter((p) => p.eg !== m);
-    P = [side(fresh, mg), side(fresh, !mg), side(P, mg), P].find((a) => a.length);
+    for (const take of [() => side(fresh, mg), () => side(fresh, !mg), () => side(P, mg), () => P]) {
+      const a = take();
+      if (a.length) { P = a; break; }
+    }
   }
   // Opening with several lengths (warm-up, pairs, range): a random length first, so short and long
   // games alternate however many puzzles each length has
@@ -834,10 +867,17 @@ function renderTacticsSettings() {
   $('pool-count').textContent = `Now: ${(n - neg).toLocaleString()} middlegame, ${neg.toLocaleString()} endgame.`;
 }
 
+// opening games, and how many of them pass the unusual-openings setting (counted once per setting)
+const bookMemo = new Map();
+function bookCounts() {
+  const k = `${PUZZLES.length}|${settings.bookMin}`;
+  if (!bookMemo.has(k)) { const all = PUZZLES.filter(wholeGameClean); bookMemo.set(k, { all, n: all.filter(bookOk).length }); }
+  return bookMemo.get(k);
+}
 function renderBookSetting() {
   $('set-book').innerHTML = BOOK_STEPS.map(([v, l]) =>
     `<button type="button" data-v="${v}" aria-pressed="${v === settings.bookMin}">${l}</button>`).join('');
-  const all = PUZZLES.filter(wholeGameClean), n = all.filter(bookOk).length;
+  const { all, n } = bookCounts();
   const pct = (settings.bookMin / 100).toLocaleString();
   $('book-note').textContent = settings.bookMin
     ? `Opening training leaves out games in which one of the first 3 moves on either side is chosen in fewer than ${pct}% of Lichess games from that position (players rated 1600–2500, blitz to classical).`
@@ -1058,11 +1098,10 @@ function trackKeyFor(mode) { const m = trainMode; trainMode = mode; const k = tr
 const GENERIC_THEMES = new Set(['short', 'long', 'veryLong', 'oneMove', 'master', 'masterVsMaster', 'superGM',
   'advantage', 'crushing', 'equality']);
 function renderThemeStats() {
-  const byId = new Map(PUZZLES.map((p) => [p.id, p]));
   const agg = new Map();
   for (const a of progress.attempts) {
     if (a.d == null) continue;   // rated first attempts only
-    const themes = a.th || byId.get(a.id)?.themes || [];
+    const themes = a.th || puzzleById(a.id)?.themes || [];
     for (const t of themes) {
       if (GENERIC_THEMES.has(t)) continue;
       const x = agg.get(t) || { n: 0, w: 0, sum: 0 };
@@ -1088,9 +1127,9 @@ function drawChart(svgId, legendId, series, empty) {
     svg.innerHTML = `<text x="${W / 2}" y="${H / 2}" text-anchor="middle" fill="currentColor" opacity=".6" font-size="14">${esc(empty)}</text>`;
     $(legendId).innerHTML = ''; return;
   }
-  const all = series.flatMap((s) => s.pts);
-  const t0 = Math.min(...all.map((p) => p[0])), t1 = Math.max(...all.map((p) => p[0]));
-  let r0 = Math.min(...all.map((p) => p[1])), r1 = Math.max(...all.map((p) => p[1]));
+  // (a loop, not Math.min(...list): a long history would be too many arguments for some browsers)
+  let t0 = Infinity, t1 = -Infinity, r0 = Infinity, r1 = -Infinity;
+  for (const s of series) for (const [t, r] of s.pts) { t0 = Math.min(t0, t); t1 = Math.max(t1, t); r0 = Math.min(r0, r); r1 = Math.max(r1, r); }
   r0 = Math.floor((r0 - 50) / 100) * 100; r1 = Math.ceil((r1 + 50) / 100) * 100;
   const L = 44, R = 52, T = 10, B = 24;   // room on the right for the line labels
   const X = (t) => L + (t1 === t0 ? (W - L - R) / 2 : (t - t0) / (t1 - t0) * (W - L - R));
@@ -1120,10 +1159,11 @@ function drawChart(svgId, legendId, series, empty) {
 // would add, then merges (default) or replaces. The same merge runs for other open tabs and, later,
 // for a sync server; only the way the backup travels would differ.
 let PUZZLE_BY_ID = null, storageKept = null;
-function puzzleRd(id) {
+function puzzleById(id) {
   if (!PUZZLE_BY_ID && PUZZLES.length) PUZZLE_BY_ID = new Map(PUZZLES.map((p) => [p.id, p]));
-  return PUZZLE_BY_ID?.get(id)?.rd;
+  return PUZZLE_BY_ID?.get(id);
 }
+function puzzleRd(id) { return puzzleById(id)?.rd; }
 function setProgress(p, persist = true) {
   progress = p;
   seen = new Set(progress.attempts.map((a) => a.id));
@@ -1155,7 +1195,8 @@ function renderBackup() {
   let t = `Your progress is stored ${synced ? 'in this browser and synced with your Lichess account' : `only in this browser (${meta.device.label})`}: ${describe(counts(progress)) || 'nothing yet'}. Last backup: ${ago(st.last)}`;
   if (st.last && st.unsaved) t += `, ${plural(st.unsaved, 'new result')} since then`;
   t += '.';
-  if (storageKept === false && st.unsaved + resultsTotal() > 0) t += " This browser may clear it if you don't use the app for a while, so keep a backup.";
+  if (storageFull) t += " This browser's storage for the app is full: new results aren't kept here any more, so save a backup now.";
+  else if (storageKept === false && st.unsaved + resultsTotal() > 0) t += " This browser may clear it if you don't use the app for a while, so keep a backup.";
   $('bk-summary').textContent = t;
   const first = shareFirst();
   $('bk-save').textContent = first ? 'Save or send backup…' : 'Save backup file';
@@ -1166,6 +1207,12 @@ function renderBackupNotice() {
   const el = $('bk-remind');
   if (!el) return;
   const st = backupStatus(progress, meta);
+  $('bk-remind-later').hidden = storageFull;
+  if (storageFull) {
+    el.hidden = false;
+    $('bk-remind-text').textContent = "This browser's storage for the app is full, so new results aren't kept here any more. Save a backup now so nothing is lost.";
+    return;
+  }
   el.hidden = !st.remind;
   if (st.remind) {
     $('bk-remind-text').textContent = st.last ? `${plural(st.unsaved, 'new result')} since your last backup (${ago(st.last)}).`
@@ -1239,8 +1286,12 @@ function applyBackup() {
   if ($('bk-settings').checked && b.settings) {
     // update in place: the opening, endgame and play panels hold this object
     for (const k of Object.keys(settings)) delete settings[k];
-    Object.assign(settings, DEFAULTS, b.settings, { savedLines: lines });
+    Object.assign(settings, defaults(), JSON.parse(JSON.stringify(b.settings)), { savedLines: lines });
     if (!settings.keypadSet) settings.keypad = isPhone();   // never chosen by hand: this device's default
+    // a backup from an older version: its settings take today's form, and settings it didn't have
+    // yet (e.g. the drills under More) get their defaults
+    migrateSettings(); fixOpBin();
+    playSettings(settings); endgameSettings(settings); drillSettings(settings);
     net.offline = !!settings.offline;
     saveSettings();
     renderSettings(); applyBoardLook(); applyKeypad();
@@ -1331,7 +1382,8 @@ function bindMore() {
     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeMore(); $('more-btn').focus(); }
     else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault(); e.stopPropagation();
-      items[(i + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length || 0]?.focus();
+      const n = items.length, down = e.key === 'ArrowDown';   // from outside the list: the first or the last item
+      items[i < 0 ? (down ? 0 : n - 1) : (i + (down ? 1 : n - 1)) % n]?.focus();
     }
   }, true);
   window.addEventListener('resize', closeMore);

@@ -36,6 +36,9 @@ h2{font-size:16px;margin:0 0 8px;color:var(--strong);font-weight:600}
 .board-col{width:min(78vh,calc(100vw - 460px));max-width:720px}
 .board-wrap{position:relative;width:100%;aspect-ratio:1}
 .board-wrap>.cg-wrap{position:absolute;inset:0}
+/* browsers without aspect-ratio (Safari 14, Chrome 87 and older): the square comes from padding */
+@supports not (aspect-ratio:1){.board-wrap::before,.ex-board-wrap::before{content:"";display:block;padding-top:100%}
+  .board-wrap>.cg-wrap,#ex-board{top:0;right:0;bottom:0;left:0}}
 @media (max-width:899px){.layout{grid-template-columns:minmax(0,1fr)}.board-col{width:min(100%,82vh);margin:0 auto}}
 
 /* board colour themes: squares drawn by the app (crisper than the bundled brown image) */

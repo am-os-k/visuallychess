@@ -4,6 +4,7 @@
 // when the game is over and closed when a new one starts. All boards share one Stockfish.
 import { Chess } from 'chess.js';
 import { Engine } from './engine.js';
+import { esc, dests } from './util.js';
 
 const SEARCH_MS = 1200;      // per position; results are kept, so stepping back and forth is instant
 export const MAX_LINES = 3;  // more lines split the same search time and crowd the board
@@ -11,7 +12,6 @@ const ARROW = 'paleBlue';    // Lichess-style engine arrows: the best one widest
 const WIDTHS = [15, 10, 7];
 const PV_PLIES = 6;          // moves shown per line
 
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
 // ------------------------------------------------------------ shared engine ---
 // Only the newest position asked for is searched: a newer request stops the running search.
@@ -42,11 +42,6 @@ function run() {
 }
 
 // ------------------------------------------------------------------ helpers ---
-const dests = (c) => {
-  const d = new Map();
-  for (const m of c.moves({ verbose: true })) { if (!d.has(m.from)) d.set(m.from, []); d.get(m.from).push(m.to); }
-  return d;
-};
 /** Evaluation from White's side, like Lichess: +1.2, −0.4, #3 (White mates in 3), #-2. */
 export function fmtScore(score, fen) {
   if (!score) return '';

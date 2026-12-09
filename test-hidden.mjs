@@ -16,14 +16,19 @@ const lines = (id) => page.$$eval(`#${id} svg.cg-shapes line`, (ls) => ls.map((l
 await page.goto('http://localhost:8765/', { waitUntil: 'networkidle0' });
 await page.waitForFunction(() => window.__bt && window.__bt.cur);
 await page.click('[data-tab=endgames]'); await wait(300);
-await page.$eval('#eb-start', (e) => e.click()); await wait(400);
-// two moves each, so the opponent's last move is shown as an arrow on the blind board
-for (let i = 0; i < 2; i++) {
-  // a move that doesn't end the game (the arrow is the opponent's reply; a random endgame can end in a draw)
-  const san = await page.evaluate(() => { const g = window.__bt.eg, C = g.ch.constructor;
-    const ms = g.ch.moves(); return ms.find((m) => { const c = new C(g.ch.fen()); c.move(m); return !c.isGameOver() && !/=/.test(m); }) || ms[0]; });
-  await page.type('#eg-move', san); await page.keyboard.press('Enter');
-  await page.waitForFunction((n) => window.__bt.eg.done || window.__bt.eg.san.length >= n, { timeout: 60000 }, 2 * (i + 1));
+// two moves each, so the opponent's last move is shown as an arrow on the blind board. A random
+// endgame can still end within those moves (e.g. Stockfish's reply draws): then try another one.
+for (let tries = 0; tries < 4; tries++) {
+  await page.$eval('#eb-start', (e) => e.click()); await wait(400);
+  for (let i = 0; i < 2; i++) {
+    // a move that doesn't end the game (the arrow is the opponent's reply)
+    const san = await page.evaluate(() => { const g = window.__bt.eg, C = g.ch.constructor;
+      const ms = g.ch.moves(); return ms.find((m) => { const c = new C(g.ch.fen()); c.move(m); return !c.isGameOver() && !/=/.test(m); }) || ms[0]; });
+    await page.type('#eg-move', san); await page.keyboard.press('Enter');
+    await page.waitForFunction((n) => window.__bt.eg.done || window.__bt.eg.san.length >= n, { timeout: 60000 }, 2 * (i + 1));
+    if (await page.evaluate(() => window.__bt.eg.done)) break;
+  }
+  if (!(await page.evaluate(() => window.__bt.eg.done))) break;
 }
 await wait(400);
 const before = await lines('eg-board');

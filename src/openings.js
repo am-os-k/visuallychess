@@ -4,11 +4,16 @@ import { makeBoard } from './board.js';
 import { Chess } from 'chess.js';
 import { assertOnline } from './net.js';
 import { FEATURES } from './features.js';
+import { $, esc, dests } from './util.js';
 
-const $ = (id) => document.getElementById(id);
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
-export const family = (name) => (name || '').split(':')[0].trim();
+// (remembered per name: the opening lists count every puzzle's family on each change)
+const families = new Map();
+export const family = (name) => {
+  let f = families.get(name);
+  if (f === undefined) { f = (name || '').split(':')[0].trim(); families.set(name, f); }
+  return f;
+};
 export const variation = (name) => (name || '').split(',')[0].trim();
 const levelName = (name, level) => (level === 'family' ? family(name) : variation(name));
 
@@ -156,11 +161,6 @@ export function initOpenings(ctx) {
     });
   }
   const chessAt = (moves) => { const c = new Chess(); for (const m of moves) c.move(m); return c; };
-  function dests(c) {
-    const d = new Map();
-    for (const m of c.moves({ verbose: true })) { if (!d.has(m.from)) d.set(m.from, []); d.get(m.from).push(m.to); }
-    return d;
-  }
   function typeMove() {
     const t = $('ex-san').value.trim();
     if (!t) return;

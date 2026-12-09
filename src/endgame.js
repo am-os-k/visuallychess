@@ -14,9 +14,8 @@ import { blindInput } from './blindinput.js';
 import { newId, maiaKey, MAIA_START } from './progress-model.js';
 import { maia, clampElo, MAIA_MB, MAIA_MIN, MAIA_MAX, uciOf } from './maia.js';
 import { FEATURES, featureOn } from './features.js';
+import { $, esc, dests } from './util.js';
 
-const $ = (id) => document.getElementById(id);
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const fmtClock = (ms) => {
   ms = Math.max(0, ms);
   const s = ms / 1000;
@@ -55,14 +54,12 @@ const DRILLS = {
   KQKR: { label: 'Queen vs rook', pieces: ['K', 'Q'], def: ['k', 'r'], min: 3 },
 };
 
-export function initEndgames(ctx) {
-  // ctx: { settings, save(), progress, saveProgress(), boardLook(el) }
-  const S = ctx.settings;
-  S.eg ||= { clock: 'game', secs: 15, inc: 0, speed: 300, tb: false, drillSecs: 30 };   // tablebase is opt-in (sends positions to Lichess)
+/** Fill in and update the Endgame settings (S.eg). Runs at start and again after settings come from
+ *  a backup file, which may be older than some of them. True when something was moved to a new form. */
+export function endgameSettings(S) {
+  let moved = false;
+  if (!S.eg || typeof S.eg !== 'object') S.eg = { clock: 'game', secs: 15, inc: 0, speed: 300, tb: false, drillSecs: 30 };   // tablebase is opt-in (sends positions to Lichess)
   S.eg.mode ||= 'speed';
-  // With speed endgames parked (src/features.js) every game is blindfold; the stored choice is kept.
-  const egMode = () => (FEATURES.speedEndgames ? S.eg.mode : 'blind');
-  const ownGames = featureOn('speedEndgames gameImport');   // "From your bullet games"
   S.eg.blind ||= { ...LEVELS.easy, pieces: 0, type: 'any', level: 'easy', v: 2 };
   if (!S.eg.blind.level) {
     // Older settings: the old default (+2 to +6, any pieces) becomes "easy"; anything changed stays as is.
@@ -76,7 +73,7 @@ export function initEndgames(ctx) {
     const f = S.eg.blind;
     if (LEVELS[f.level]) Object.assign(f, LEVELS[f.level], { pieces: 0 });
     f.v = 2;
-    ctx.save();
+    moved = true;
   }
   S.eg.info ??= false;               // position info (evaluation, source) while playing
   S.eg.opp ||= 'stockfish';          // or 'maia': human-like defence at a rating
@@ -88,6 +85,16 @@ export function initEndgames(ctx) {
   // 2026, when the clock and the board view were parked), or a fixed rating. Older choices ('auto',
   // 'high', 'low': your highest or lowest over several time controls) are now 'mine'.
   if (!S.eg.maiaElo || ['auto', 'high', 'low'].includes(S.eg.maiaElo)) S.eg.maiaElo = 'mine';
+  return moved;
+}
+
+export function initEndgames(ctx) {
+  // ctx: { settings, save(), progress, saveProgress(), boardLook(el) }
+  const S = ctx.settings;
+  if (endgameSettings(S)) ctx.save();
+  // With speed endgames parked (src/features.js) every game is blindfold; the stored choice is kept.
+  const egMode = () => (FEATURES.speedEndgames ? S.eg.mode : 'blind');
+  const ownGames = featureOn('speedEndgames gameImport');   // "From your bullet games"
   function myMaiaRating() {
     const k = maiaKey(FEATURES.maiaBoard ? S.pl?.view || 'blind' : 'blind', FEATURES.maiaClock ? S.pl?.tc || 'untimed' : 'untimed');
     const r = ctx.progress.maia?.[k]?.r;
@@ -124,11 +131,6 @@ export function initEndgames(ctx) {
     an = createAnalysis({ cg, box: $('eg-an'), settings: S, save: ctx.save, nav: true, keys: true,
       onView: ({ k }) => { anK = k; renderMoves(); } });
   }
-  const dests = (c) => {
-    const d = new Map();
-    for (const m of c.moves({ verbose: true })) { if (!d.has(m.from)) d.set(m.from, []); d.get(m.from).push(m.to); }
-    return d;
-  };
   const hiddenNow = () => !!(g && g.blind && g.hidden && !g.peeking && !g.done);
   // Arrows on the board: the opponent's last move (blindfold, if switched on) and a "Show best move" hint.
   function shapes() {

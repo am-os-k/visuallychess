@@ -12,9 +12,8 @@
 // buttons; there is no text box, so phones never open their own keyboard.
 import { makeBoard } from './board.js';
 import { newId, drillStats } from './progress-model.js';
+import { $, esc } from './util.js';
 
-const $ = (id) => document.getElementById(id);
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
 // ---------------------------------------------------------------- squares ---
 const FILES = 'abcdefgh';
@@ -97,13 +96,19 @@ const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR', EMPTY_FEN = '8/
 const fmtTime = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 
-export function initDrills(ctx) {
-  // ctx: { settings, save(), progress (getter), saveProgress(), boardLook(el) }
-  const S = ctx.settings;
-  S.dr = { cur: 'coord', ...(S.dr || {}) };
+/** Fill in and update the drill settings (S.dr). Runs at start and again after settings come from
+ *  a backup file, which may be older than the drills. */
+export function drillSettings(S) {
+  S.dr = { cur: 'coord', ...(S.dr && typeof S.dr === 'object' ? S.dr : {}) };
   if (!DEFS[S.dr.cur]) S.dr.cur = 'coord';
   for (const [k, d] of Object.entries(DEFS)) S.dr[k] = { ...d.defaults, ...(S.dr[k] || {}) };
   if (!S.dr.sideV) { S.dr.coord.side = 'random'; S.dr.sideV = 1; }   // the first preview started on White
+}
+
+export function initDrills(ctx) {
+  // ctx: { settings, save(), progress (getter), saveProgress(), boardLook(el) }
+  const S = ctx.settings;
+  drillSettings(S);
   let phase = 'intro';   // 'intro' (options + Start) | 'run' | 'done' (result)
   let R = null;          // the run: { id, o, key, timed, t0, end, right, bad, … the question }
   let timer = 0, lockTimer = 0, shown = false;

@@ -1,4 +1,19 @@
 // Stockfish (WASM, lite single-threaded) in a Web Worker, plus the Lichess tablebase.
+
+/** Can this browser run Stockfish and Maia? Both are WebAssembly built with SIMD (Safari and iOS 16.4,
+ *  Chrome and Edge 91, Firefox 89, Samsung Internet 16 or newer); older browsers get a clear message. */
+let simd = null;
+export function wasmSimd() {
+  if (simd == null) {
+    try {   // a tiny module with one SIMD instruction (as wasm-feature-detect checks it)
+      simd = typeof WebAssembly === 'object' && WebAssembly.validate(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3,
+        2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15, 253, 98, 11]));
+    } catch { simd = false; }
+  }
+  return simd;
+}
+export const TOO_OLD = 'it needs a newer browser, at least Safari or iOS 16.4, Chrome 91 or Firefox 89';
+
 export class Engine {
   constructor(url = 'stockfish-19-lite-single.js') {
     this.url = url; this.w = null; this.ready = null; this.listeners = [];
@@ -7,6 +22,7 @@ export class Engine {
   start() {
     if (this.ready) return this.ready;
     this.ready = new Promise((resolve, reject) => {
+      if (!wasmSimd()) { reject(new Error(TOO_OLD)); return; }
       try { this.w = new Worker(this.url); } catch (e) { reject(new Error('the engine is not allowed to run here')); return; }
       const timer = setTimeout(() => reject(new Error('the engine did not start')), 20000);
       this.w.onerror = () => { clearTimeout(timer); reject(new Error('the engine could not load')); };

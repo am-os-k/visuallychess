@@ -17,9 +17,8 @@ import { maia, clampElo, MAIA_MB, MAIA_MIN, MAIA_MAX, uciOf } from './maia.js';
 import { newId, MAIA_START as START, MAIA_RD, maiaKey } from './progress-model.js';
 import { TIME_CONTROLS, parseTc, tcName, maiaThinkMs } from './timecontrol.js';
 import { FEATURES } from './features.js';
+import { $, esc, dests } from './util.js';
 
-const $ = (id) => document.getElementById(id);
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const RESIGN_BELOW = 0.04;     // Maia resigns when its winning chances stay below 4% …
 const RESIGN_STREAK = 3;       // … for three of its moves in a row …
 const RESIGN_MIN_PLY = 20;     // … and the game is at least 10 moves old
@@ -38,10 +37,10 @@ const VIEW_NOTES = {
 const onBoard = (v) => v === 'round' || v === 'blind' || v === 'board';   // played on a board
 const PIECE_ORDER = 'pnbrqk';
 
-export function initPlay(ctx) {
-  // ctx: { settings, save(), progress (getter), saveProgress(), boardLook(el) }
-  const S = ctx.settings;
-  S.pl ||= { color: 'random', view: 'blind', elo: 'auto' };
+/** Fill in and update the Games settings (S.pl). Runs at start and again after settings come from
+ *  a backup file, which may be older than some of them. */
+export function playSettings(S) {
+  if (!S.pl || typeof S.pl !== 'object') S.pl = { color: 'random', view: 'blind', elo: 'auto' };
   S.pl.mode ||= 'rated';                                // 'rated' or 'casual' (never changes the rating)
   // Legal moves mode: what the move buttons tell you (like blindfold apps: mate hidden by default)
   S.pl.lmMate ??= false; S.pl.lmCheck ??= true; S.pl.lmTake ??= true;
@@ -50,6 +49,12 @@ export function initPlay(ctx) {
   // 2026 (time controls were new and got tried out) start on Untimed once.
   if (!S.pl.tcV) { S.pl.tc = 'untimed'; S.pl.tcV = 1; }
   S.gmSection ||= 'mini';
+}
+
+export function initPlay(ctx) {
+  // ctx: { settings, save(), progress (getter), saveProgress(), boardLook(el) }
+  const S = ctx.settings;
+  playSettings(S);
   // With miniatures parked (src/features.js) the Games tab is Play Maia only; the stored choice is kept.
   const section = () => (FEATURES.miniatures ? S.gmSection : 'maia');
   // parked: the stored choices are kept for when the features come back
@@ -94,11 +99,6 @@ export function initPlay(ctx) {
   }
   let an = null, anK = null;   // looking back after the game (analysis.js)
   let bi = null;               // mouse/touch moves in blindfold games (blindinput.js)
-  const dests = (c) => {
-    const d = new Map();
-    for (const m of c.moves({ verbose: true })) { if (!d.has(m.from)) d.set(m.from, []); d.get(m.from).push(m.to); }
-    return d;
-  };
   // What the board shows: no pieces (hidden), discs (round), or the real pieces (peeking, after the
   // game, the parked board mode). Before a game it shows the chosen mode's look.
   function look() {
