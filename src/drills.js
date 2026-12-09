@@ -62,7 +62,7 @@ export function knightDist(a, b) {
 
 // ----------------------------------------------------------------- drills ---
 const DEFS = {
-  coord: { name: 'Coordinates', board: true, defaults: { mode: 'find', side: 'white', pieces: false, time: 60 } },
+  coord: { name: 'Coordinates', board: true, defaults: { mode: 'find', side: 'random', pieces: false, time: 60 } },
   colour: { name: 'Square colours', defaults: {} },          // always 1:00
   diag: { name: 'Diagonals', defaults: { time: 60 } },
   bishop: { name: 'Bishop moves', defaults: { time: 60 } },
@@ -102,6 +102,7 @@ export function initDrills(ctx) {
   S.dr = { cur: 'coord', ...(S.dr || {}) };
   if (!DEFS[S.dr.cur]) S.dr.cur = 'coord';
   for (const [k, d] of Object.entries(DEFS)) S.dr[k] = { ...d.defaults, ...(S.dr[k] || {}) };
+  if (!S.dr.sideV) { S.dr.coord.side = 'random'; S.dr.sideV = 1; }   // the first preview started on White
   let phase = 'intro';   // 'intro' (options + Start) | 'run' | 'done' (result)
   let R = null;          // the run: { id, o, key, timed, t0, end, right, bad, … the question }
   let timer = 0, lockTimer = 0, shown = false;
@@ -113,10 +114,16 @@ export function initDrills(ctx) {
   const cg = makeBoard(boardEl, { viewOnly: true, coordinates: false, fen: EMPTY_FEN, orientation: 'white',
     animation: { enabled: false }, drawable: { enabled: false } });
   ctx.boardLook(boardEl);
-  const side = () => (R?.side || (opts().side === 'black' ? 'black' : 'white'));
+  // the side you play: chosen before the run (a random one too), so the board and the line under it
+  // already show it on the start screen
+  let pending = null;
+  const nextSide = () => (opts().side !== 'random' ? opts().side : (pending ||= pick(['white', 'black'])));
+  const side = () => R?.side || nextSide();
   function setBoard() {
     if (cur() !== 'coord') return;
-    cg.set({ orientation: side(), fen: opts().pieces ? START_FEN : EMPTY_FEN });
+    const s = side();
+    cg.set({ orientation: s, fen: opts().pieces ? START_FEN : EMPTY_FEN });
+    $('dr-side').innerHTML = `<span class="dr-king" aria-hidden="true">${s === 'white' ? '♔' : '♚'}</span> You play the ${s} pieces`;
   }
   // where a square is on the board, in % of its size
   const place = (s) => {
@@ -176,7 +183,7 @@ export function initDrills(ctx) {
     const t0 = Date.now();
     R = { id, o, key: scoreKey(id, o), timed: timedOpts(id, o), t0, end: t0 + RUN_MS, right: 0, bad: 0, buf: '', lock: false };
     if (id === 'coord') {
-      R.side = o.side === 'random' ? pick(['white', 'black']) : o.side;
+      R.side = nextSide(); pending = null;   // a random side is picked again for the next run
       R.next = pick(ALL);
     }
     showPhase('run');

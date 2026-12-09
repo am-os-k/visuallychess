@@ -538,8 +538,10 @@ details.fold .op-pick{border-bottom:0;margin-top:0}
 .dr-flash{position:absolute;width:12.5%;height:12.5%;animation:dr-fade .35s forwards}
 .dr-flash.good{background:rgba(98,153,36,.8)}.dr-flash.bad{background:rgba(204,51,51,.8)}
 @keyframes dr-fade{to{opacity:0}}
+.dr-sidebox{justify-content:flex-start;color:var(--ink);padding:3px 2px}
+.dr-king{font-size:20px;line-height:1;margin-right:6px;color:var(--strong)}
 .board-wrap.dr-live{cursor:pointer;touch-action:none;-webkit-tap-highlight-color:transparent}
-@media (max-width:600px){.dr-q{font-size:38px;margin:8px 0 6px}.dr-top b{font-size:26px}.dr-slot{font-size:18px}.dr-colours{max-width:280px}.dr-play{padding:10px 12px}.dr-pad button{min-height:44px}}
+@media (max-width:600px){.dr-q{font-size:38px;margin:8px 0 6px}.dr-top b{font-size:26px}.dr-slot{font-size:18px}.dr-colours{max-width:280px}.dr-play{padding:10px 12px}.dr-pad button{min-height:44px}.dr-bar{margin:6px 0 2px}}
 /* phones and narrow windows: the drill's name gives way to the board and the buttons during a run */
 @media (max-width:899px){#pane-drills.dr-running > .pane-head{display:none}}
 @media (max-width:480px){.tabs svg.caret{display:none}}

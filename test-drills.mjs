@@ -74,8 +74,14 @@ check(segs.join() === 'mode,side,time' && await vis(page, '#dr-pieces'), 'option
 await page.click('#dr-pieces'); await wait(100);
 check(await page.$$eval('#dr-board piece', (p) => p.length) === 32, 'Show pieces puts the pieces on');
 await page.click('#dr-pieces'); await wait(50);
+check((await S(page)).opts.side === 'random', 'the side is Random by default');
+const sideBefore = await page.evaluate(() => window.__bt.board && document.querySelector('#dr-board').classList.contains('orientation-black') ? 'black' : 'white');
+const label0 = await page.$eval('#dr-side', (e) => e.textContent);
+check(await vis(page, '#dr-side') && label0.includes(`You play the ${sideBefore} pieces`), 'the start screen already says which side you play, matching the board', `${label0} / ${sideBefore}`);
 await page.click('#dr-start'); await wait(100);
 let s = await S(page);
+check(s.run.side === sideBefore && (await page.$eval('#dr-side', (e) => e.textContent)).includes(s.run.side), 'the run keeps that side, and says so under the board');
+const SIDE = s.run.side;
 check(s.phase === 'run' && await vis(page, '.dr-big'), 'find: the square to find shows on the board', await page.$eval('#dr-ov', (e) => e.textContent));
 await page.screenshot({ path: '/tmp/drills-coord-find.png' });
 async function clickSquare(page, sqr, side) {
@@ -84,9 +90,9 @@ async function clickSquare(page, sqr, side) {
   const x = side === 'white' ? f : 7 - f, y = side === 'white' ? 7 - rk : rk;
   await page.mouse.click(r.x + (x + 0.5) * c, r.y + (y + 0.5) * c);
 }
-for (let i = 0; i < 3; i++) { const q = await ans(page); await clickSquare(page, q, 'white'); await wait(30); }
+for (let i = 0; i < 3; i++) { const q = await ans(page); await clickSquare(page, q, SIDE); await wait(30); }
 const q1 = await ans(page);
-await clickSquare(page, q1 === 'a1' ? 'b1' : 'a1', 'white');
+await clickSquare(page, q1 === 'a1' ? 'b1' : 'a1', SIDE);
 s = await S(page);
 check(s.run.right === 3 && s.run.bad === 1 && await ans(page) === q1, 'find: right clicks score, a wrong one is a mistake and the square stays', `${s.run.right}/${s.run.bad}`);
 await timeUp(page); await wait(250);
@@ -108,6 +114,7 @@ const hl = await page.$eval('.dr-hl', (e) => e.getAttribute('style'));
 let q = await ans(page);
 const f = q.charCodeAt(0) - 97, rk = Number(q[1]) - 1;
 check(hl.includes(`left:${(7 - f) * 12.5}%`) && hl.includes(`top:${rk * 12.5}%`), 'the lit square is right on a board seen from Black', `${q} ${hl}`);
+check((await page.$eval('#dr-side', (e) => e.textContent)).includes('black pieces'), 'Black chosen: "You play the black pieces"');
 await typeSq(page, q); await wait(30);
 await tapSq(page, await ans(page)); await wait(30);
 q = await ans(page);
@@ -266,7 +273,9 @@ for (const vp of [{ width: 375, height: 667 }, { width: 390, height: 700 }]) {
   { // tap the right square
     const q = await ans(page);
     const r = await page.$eval('#dr-board', (e) => { const b = e.getBoundingClientRect(); return { x: b.left, y: b.top, w: b.width }; });
-    const c = r.w / 8, fx = q.charCodeAt(0) - 97, ry = 7 - (Number(q[1]) - 1);
+    const sd = (await S(page)).run.side;
+    const c = r.w / 8, f0 = q.charCodeAt(0) - 97, r0 = Number(q[1]) - 1;
+    const fx = sd === 'white' ? f0 : 7 - f0, ry = sd === 'white' ? 7 - r0 : r0;
     await page.touchscreen.tap(r.x + (fx + 0.5) * c, r.y + (ry + 0.5) * c); await wait(50);
     check((await S(page)).run.right === 1, `${vp.width}px: tapping the square counts`);
   }
