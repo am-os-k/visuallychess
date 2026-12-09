@@ -11,6 +11,7 @@ import { initEndgames } from './endgame.js';
 import { initGames } from './games.js';
 import { createAnalysis } from './analysis.js';
 import { initPlay } from './play.js';
+import { initDrills } from './drills.js';
 import { FEATURES, parkFeatures, isOn, testFeatures, setTestFeatures } from './features.js';
 import { LICHESS, startLogin, loadAuth, onAuthChange, checkAuth, logout } from './lichess.js';
 import { createSync } from './sync.js';
@@ -264,7 +265,7 @@ function lookFor(el) {
   if (settings.board !== 'brown') el.classList.add('t-' + settings.board);
   el.classList.toggle('coords', settings.coords);
 }
-function applyBoardLook() { applyInputPrefs(); document.body.classList.toggle('compact-moves', settings.moveRows === 'compact'); lookFor(boardEl); for (const id of ['eg-board', 'gm-board', 'pl-board']) { const el = document.getElementById(id); if (el) lookFor(el); } }
+function applyBoardLook() { applyInputPrefs(); document.body.classList.toggle('compact-moves', settings.moveRows === 'compact'); lookFor(boardEl); for (const id of ['eg-board', 'gm-board', 'pl-board', 'dr-board']) { const el = document.getElementById(id); if (el) lookFor(el); } }
 
 // ------------------------------------------------------------------ puzzles --
 let PUZZLES = [];
@@ -403,13 +404,15 @@ function startPuzzle(p, N = null) {
 const blindFen = () => (cur.mode === 'opening' && settings.opView === 'empty' ? '8/8/8/8/8/8/8/8' : cur.startFen);
 
 function syncBoards() {
-  const eg = currentTab === 'endgames', gm = currentTab === 'games';
-  const noBoard = !eg && !gm && trainMode === 'opening' && settings.opView === 'none' && cur && !cur.done;
+  const eg = currentTab === 'endgames', gm = currentTab === 'games', dr = currentTab === 'drills';
+  const other = eg || gm || dr;
+  const noBoard = !other && trainMode === 'opening' && settings.opView === 'none' && cur && !cur.done;
   $('eg-col').hidden = !eg; $('gm-col').hidden = !gm;
-  $('pz-board').hidden = eg || gm || noBoard;
+  $('dr-col').hidden = !(dr && drillsUI?.hasBoard());
+  $('pz-board').hidden = other || noBoard;
   $('pz-none').hidden = !noBoard;
-  $('review').hidden = eg || gm || !(cur && cur.done);
-  $('pz-an').classList.toggle('off', eg || gm);   // the puzzle's analysis stays with the puzzle board
+  $('review').hidden = other || !(cur && cur.done);
+  $('pz-an').classList.toggle('off', other);   // the puzzle's analysis stays with the puzzle board
 }
 
 function setTrainMode(m) {
@@ -1039,6 +1042,7 @@ function renderStats() {
   $('rt-m').innerHTML = rows || `<tr><td colspan="${FEATURES.maiaClock ? 5 : 4}" class="muted">No games against Maia in this view yet.</td></tr>`;
   drawChart('chart-m', 'legend-m', mSeries, 'Your ratings against Maia will appear here.');
   renderThemeStats();
+  drillsUI.renderStats($('dr-stats'));
 }
 // trackKey() for a mode other than the current one
 function trackKeyFor(mode) { const m = trainMode; trainMode = mode; const k = trackKey(); trainMode = m; return k; }
@@ -1128,6 +1132,7 @@ function describe(c, runsWord = null) {
   if (c.endgames) parts.push(plural(c.endgames, 'endgame'));
   if (c.maia) parts.push(plural(c.maia, 'Maia game'));
   if (c.miniatures) parts.push(plural(c.miniatures, 'miniature'));
+  if (c.drills) parts.push(plural(c.drills, 'drill run'));
   if (runsWord && c.runs) parts.push(plural(c.runs, runsWord));
   return parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : parts[0] || '';
 }
@@ -1285,9 +1290,47 @@ function bindData() {
 // Pages: home (the first page on a first visit; the home icon), about (only from the home page),
 // the four training sections, stats and settings. Home, about, stats and settings have no board.
 // The app reopens on the page used last.
-const PANES = ['home', 'about', 'train', 'endgames', 'games', 'stats', 'settings'];
+const PANES = ['home', 'about', 'train', 'endgames', 'games', 'drills', 'stats', 'settings'];
 const NO_BOARD = new Set(['home', 'about', 'stats', 'settings']);
 const KEY_TAB = 'bt.v1.tab';
+// More: a drop-down of the drills under its tab. Picking one opens it (its options and Start).
+function openMore() {
+  const btn = $('more-btn'), m = $('more-menu');
+  m.hidden = false;
+  btn.setAttribute('aria-expanded', 'true');
+  for (const b of m.querySelectorAll('[data-drill]')) b.setAttribute('aria-current', String(currentTab === 'drills' && b.dataset.drill === settings.dr?.cur));
+  const r = btn.getBoundingClientRect(), w = m.offsetWidth;
+  m.style.top = `${Math.round(r.bottom + 4)}px`;
+  m.style.left = `${Math.round(Math.max(6, Math.min(r.left + r.width / 2 - w / 2, document.documentElement.clientWidth - w - 6)))}px`;
+}
+function closeMore() {
+  const m = $('more-menu');
+  if (m.hidden) return;
+  m.hidden = true;
+  $('more-btn').setAttribute('aria-expanded', 'false');
+}
+function bindMore() {
+  const m = $('more-menu');
+  m.onclick = (e) => {
+    const b = e.target.closest('[data-drill]'); if (!b) return;
+    closeMore();
+    drillsUI.select(b.dataset.drill);
+    showTab('drills');
+  };
+  document.addEventListener('pointerdown', (e) => { if (!m.hidden && !m.contains(e.target) && !e.target.closest('#more-btn')) closeMore(); }, true);
+  document.addEventListener('keydown', (e) => {
+    if (m.hidden) return;
+    const items = [...m.querySelectorAll('[data-drill]')], i = items.indexOf(document.activeElement);
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeMore(); $('more-btn').focus(); }
+    else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault(); e.stopPropagation();
+      items[(i + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length || 0]?.focus();
+    }
+  }, true);
+  window.addEventListener('resize', closeMore);
+  window.addEventListener('scroll', closeMore, { passive: true });
+}
+
 function showTab(name) {
   if (name !== 'opening' && !PANES.includes(name)) name = 'home';
   if (tuning) setTune(tuning, false);
@@ -1296,13 +1339,16 @@ function showTab(name) {
   for (const b of document.querySelectorAll('.tabs button')) b.setAttribute('aria-selected', String(b.dataset.tab === name));
   const pane = name === 'opening' ? 'train' : name;
   for (const t of PANES) $('pane-' + t).hidden = t !== pane;
-  $('layout').classList.toggle('noboard', NO_BOARD.has(name));
+  // the drills under More: only Coordinates has a board
+  $('layout').classList.toggle('noboard', NO_BOARD.has(name) || (name === 'drills' && !drillsUI.hasBoard()));
+  closeMore();
   try { localStorage.setItem(KEY_TAB, name); } catch { /* storage off */ }
   if (moved) window.scrollTo(0, 0);
   if (name === 'train' || name === 'opening') setTrainMode(name === 'opening' ? 'opening' : 'tactics');
   syncBoards();
   if (name === 'endgames') endgameUI.show(); else endgameUI.hide();
   if (name === 'games') { gamesUI?.show(); playUI.show(); } else { gamesUI?.hide(); playUI.hide(); }
+  if (name === 'drills') drillsUI.show(); else drillsUI.hide();
   if (name === 'train' || name === 'opening') cg.redrawAll();   // (a redraw of a hidden board would draw NaN arrows)
   if (name === 'stats') { initStatsViews(); renderStats(); }
   if (name === 'settings') { renderSettings(); renderBackup(); renderAccount(); refreshAccount(); }
@@ -1443,7 +1489,12 @@ function setTune(sec, on) {
 
 // -------------------------------------------------------------------- init --
 function bind() {
-  document.querySelector('.tabs').onclick = (e) => { const b = e.target.closest('button'); if (b) showTab(b.dataset.tab); };
+  document.querySelector('.tabs').onclick = (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.id === 'more-btn') { if ($('more-menu').hidden) openMore(); else closeMore(); return; }
+    showTab(b.dataset.tab);
+  };
+  bindMore();
   // links between pages (home cards, about, the name in the header)
   document.addEventListener('click', (e) => { const g = e.target.closest('[data-go]'); if (g) { e.preventDefault(); showTab(g.dataset.go); } });
   $('update-box').onclick = () => location.reload();   // the new version is already installed (sw.js)
@@ -1501,6 +1552,7 @@ function bind() {
   if (FEATURES.miniatures) gamesUI = initGames({ settings, save: saveSettings, get progress() { return progress; }, saveProgress, boardLook: lookFor, deviceId: meta.device.id });
   playUI = initPlay({ settings, save: saveSettings, get progress() { return progress; }, saveProgress, boardLook: lookFor,
     closeSettings: () => setTune('games', false) });
+  drillsUI = initDrills({ settings, save: saveSettings, get progress() { return progress; }, saveProgress, boardLook: lookFor });
   $('op-plies').oninput = (e) => showOpBin(opStops()[Number(e.target.value)]);
   $('op-plies').onchange = (e) => { settings.opBin = opStops()[Number(e.target.value)]; changed(true); };
   $('op-pairs').onchange = (e) => { settings.opPairs = e.target.checked; fixOpBin(); changed(true); };
@@ -1519,7 +1571,7 @@ function bind() {
     else { syncBoards(); renderRating(); }
   };
 }
-let openingsUI = null, endgameUI = null, gamesUI = null, playUI = null;
+let openingsUI = null, endgameUI = null, gamesUI = null, playUI = null, drillsUI = null;
 
 // Narrow layout (board above the panel, as on phones): the move box, result and buttons of the
 // endgame trainer and of Maia games go right under the section's top line instead of below the move list.
@@ -1651,4 +1703,4 @@ function upgradeStoredProgress() {
 init();
 
 // Read-only hook for automated tests.
-window.__bt = { showTab: (t) => showTab(t), tune: (sec, on = true) => setTune(sec, on), get tab() { return currentTab; }, choose: () => choosePuzzle(), get cur() { return cur; }, get board() { return cg; }, get progress() { return progress; }, pool, get eg() { return endgameUI?.state; }, egStart: (p) => endgameUI?.start(p), get gm() { return gamesUI?.state; }, get pl() { return playUI?.state; }, maia };
+window.__bt = { showTab: (t) => showTab(t), tune: (sec, on = true) => setTune(sec, on), get tab() { return currentTab; }, choose: () => choosePuzzle(), get cur() { return cur; }, get board() { return cg; }, get progress() { return progress; }, pool, get eg() { return endgameUI?.state; }, egStart: (p) => endgameUI?.start(p), get gm() { return gamesUI?.state; }, get pl() { return playUI?.state; }, maia, get drills() { return drillsUI; } };

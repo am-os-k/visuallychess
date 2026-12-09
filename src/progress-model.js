@@ -13,6 +13,8 @@
 //   votes[]       thumbs up/down: { u, id, v: 1 | -1, t } after a puzzle (Tactics and Opening, id =
 //                 the Lichess puzzle id) or an endgame position (id = its key, e.g. "pz:abc12" or
 //                 "drill:kq", plus its fen); an item's vote is its latest one (voteOf)
+//   drills[]      timed runs of the drills under More: { u, t, d: drill key (e.g. "coord:find",
+//                 "colour", "knight:path"), s: score, m: mistakes }; the best score per drill is its high score
 //   del[]         ids of results removed afterwards (e.g. a retried endgame), so they stay removed
 //   clearedAt     time of the last "Reset", so a reset also applies to older copies
 // Every result has a unique id `u`. mergeProgress(a, b) keeps the union, and gives the same
@@ -73,6 +75,7 @@ export function normaliseProgress(p) {
     rounds: arr(p.rounds).filter((x) => hasTime(x) && x.h != null).map((x) => withId(x, 'r', [x.h, x.t])),
     endgames: arr(p.endgames).filter(hasTime).map((e) => withId(e, 'e', [e.key, e.mode, !!e.ok])),
     votes: arr(p.votes).filter((x) => hasTime(x) && x.id != null && (x.v === 1 || x.v === -1)).map((x) => withId(x, 'v', [x.id, x.v, x.t])),
+    drills: arr(p.drills).filter((x) => hasTime(x) && typeof x.d === 'string' && Number.isFinite(x.s)).map((x) => withId(x, 'd', [x.d, x.s, x.t])),
     games: {},
     del: arr(p.del).filter((u) => typeof u === 'string'),
     clearedAt: Number.isFinite(p.clearedAt) ? p.clearedAt : 0,
@@ -88,6 +91,14 @@ export function normaliseProgress(p) {
   return out;
 }
 const sum = (o) => Object.values(o).reduce((s, x) => s + (Number(x) || 0), 0);
+/** High score of one drill (timed runs only are stored): { best, n, avg of the last 10, last } or null. */
+export function drillStats(p, d) {
+  const runs = (p.drills || []).filter((x) => x.d === d).sort(byTime);
+  if (!runs.length) return null;
+  const last10 = runs.slice(-10);
+  return { best: Math.max(...runs.map((x) => x.s)), n: runs.length, last: runs[runs.length - 1],
+    avg: last10.reduce((a, x) => a + x.s, 0) / last10.length };
+}
 /** A puzzle's thumbs up (1) or down (-1): its latest vote, or 0. */
 export function voteOf(p, id) {
   let best = null;
@@ -143,7 +154,7 @@ export function mergeProgress(a, b, opts = {}) {
   const keep = (x) => x.t > clearedAt && !gone.has(x.u);
   const out = { v: FORMAT, ratings: {}, attempts: unionLog(a.attempts, b.attempts, keep),
     endgames: unionLog(a.endgames, b.endgames, keep), rounds: unionLog(a.rounds, b.rounds, keep),
-    votes: unionLog(a.votes, b.votes, keep), games: {}, del, clearedAt };
+    votes: unionLog(a.votes, b.votes, keep), drills: unionLog(a.drills, b.drills, keep), games: {}, del, clearedAt };
   for (const id of new Set([...Object.keys(a.games), ...Object.keys(b.games)])) {
     const g = mergeGame(a.games[id], b.games[id]);
     if (!clearedAt || Math.max(g.last || 0, g.tag || 0, g.untag || 0) > clearedAt) out.games[id] = g;
@@ -214,16 +225,16 @@ export function deriveRatings(p, { puzzleRd } = {}) {
 /** Ids of every result, for comparing two copies. */
 export function resultIds(p) {
   return { attempts: new Set(p.attempts.map((x) => x.u)), endgames: new Set(p.endgames.map((x) => x.u)),
-    maia: new Set((p.maia?.games || []).map((x) => x.u)) };
+    maia: new Set((p.maia?.games || []).map((x) => x.u)), drills: new Set((p.drills || []).map((x) => x.u)) };
 }
 export function counts(p) {
   return { attempts: p.attempts.length, endgames: p.endgames.length, maia: p.maia?.games?.length || 0,
-    miniatures: Object.values(p.games).filter((g) => g.n > 0).length };
+    miniatures: Object.values(p.games).filter((g) => g.n > 0).length, drills: (p.drills || []).length };
 }
 /** Number of results in p newer than time t (for the backup reminder). */
 export function resultsSince(p, t) {
   let n = 0;
-  for (const list of [p.attempts, p.endgames, p.maia?.games || []]) for (const x of list) if (x.t > t) n++;
+  for (const list of [p.attempts, p.endgames, p.maia?.games || [], p.drills || []]) for (const x of list) if (x.t > t) n++;
   return n;
 }
 /** What changed from `before` to `after` (e.g. a merge): results added and removed, per kind. */
@@ -280,7 +291,7 @@ export function unionSavedLines(a = [], b = []) {
 export function progressSince(p, since) {
   const recent = (x) => x.t > since;
   const out = { v: FORMAT, attempts: p.attempts.filter(recent), endgames: p.endgames.filter(recent),
-    rounds: p.rounds.filter(recent), votes: (p.votes || []).filter(recent), games: {}, del: p.del, clearedAt: p.clearedAt };
+    rounds: p.rounds.filter(recent), votes: (p.votes || []).filter(recent), drills: (p.drills || []).filter(recent), games: {}, del: p.del, clearedAt: p.clearedAt };
   for (const [id, g] of Object.entries(p.games || {})) if (Math.max(g.last || 0, g.tag || 0, g.untag || 0) > since) out.games[id] = g;
   if (p.maia) out.maia = { games: p.maia.games.filter(recent) };
   return out;

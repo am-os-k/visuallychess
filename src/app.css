@@ -472,3 +472,74 @@ details.fold .op-pick{border-bottom:0;margin-top:0}
 .update-box:hover{background:#2a7bc9}
 .update-box[hidden]{display:none}
 #li-msg:empty{min-height:0;margin:0}
+
+/* December 2026: More → drills (src/drills.js) */
+.tabs svg.caret{margin-left:4px;vertical-align:1px;opacity:.7}
+.more-menu{position:fixed;z-index:50;min-width:190px;display:flex;flex-direction:column;padding:4px;background:var(--box);border:1px solid var(--line);border-radius:6px;box-shadow:0 8px 24px rgba(0,0,0,.35)}
+.more-menu[hidden]{display:none}
+.more-menu button{background:none;border:0;border-radius:4px;text-align:left;padding:0 14px;min-height:44px;font-size:15px;color:var(--ink);cursor:pointer;-webkit-user-select:none;user-select:none}
+.more-menu button:hover,.more-menu button:focus-visible{background:var(--box2);color:var(--strong)}
+.more-menu button[aria-current=true]{color:var(--accent);font-weight:600}
+.dr-desc{margin:0 0 12px;line-height:1.5}
+.dr-opts{display:flex;flex-direction:column;gap:8px;margin-bottom:10px}
+.dr-seg button{flex:1;min-height:40px;padding:0 10px}
+.dr-check{border-bottom:0;padding:2px 0}
+.dr-go{width:100%;min-height:48px;border-radius:4px;font-size:17px;cursor:pointer;margin-top:4px}
+.dr-top{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.dr-sc{display:flex;align-items:baseline;gap:8px}
+.dr-top b{font:600 32px/1.1 system-ui,-apple-system,sans-serif;color:var(--strong);font-variant-numeric:tabular-nums}
+.dr-top b.low{color:var(--bad)}
+.dr-mist{font-size:14px;color:var(--bad);font-weight:600}
+.dr-stop{align-self:center;min-height:38px;padding:0 12px;border-radius:4px;border:1px solid var(--line);background:var(--box2);cursor:pointer;font-size:14px}
+.dr-bar{height:6px;border-radius:3px;background:var(--box2);overflow:hidden;margin:8px 0 4px}
+.dr-bar>i{display:block;height:100%;width:100%;background:var(--good);transition:width .1s linear}
+.dr-play{border:2px solid transparent}
+.dr-play.good{animation:dr-good .35s}
+.dr-play.bad{animation:dr-bad .35s}
+@keyframes dr-good{from{border-color:var(--good)}to{border-color:transparent}}
+@keyframes dr-bad{from{border-color:var(--bad)}to{border-color:transparent}}
+.dr-q{font-size:44px;font-weight:600;line-height:1.2;text-align:center;color:var(--strong);margin:14px 0 10px;font-variant-numeric:tabular-nums;-webkit-user-select:none;user-select:none}
+.dr-q .dr-arrow{color:var(--muted);font-weight:400;margin:0 .1em}
+.dr-q .dr-pc{font-weight:400;margin-right:.1em}
+.dr-slots{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:8px 10px;margin:8px 0 2px;font-size:16px;color:var(--muted);-webkit-user-select:none;user-select:none}
+.dr-pair{display:inline-flex;align-items:center;gap:8px}
+.dr-slot{display:inline-flex;align-items:center;justify-content:center;width:3.2em;height:2.2em;border:2px solid var(--line);border-radius:6px;background:var(--box2);font-size:20px;font-weight:600;color:var(--strong);font-variant-numeric:tabular-nums}
+.dr-slot.on{border-color:var(--accent)}
+.dr-slot.on::after{content:"";width:2px;height:1em;margin-left:1px;background:var(--accent);animation:dr-caret 1s steps(1) infinite}
+@keyframes dr-caret{50%{opacity:0}}
+.dr-slot.ok{border-color:var(--good);color:var(--good)}
+.dr-slot.set{border-color:var(--strong)}
+.dr-slots .dr-arrow{color:var(--muted)}
+.dr-from{font-size:20px;font-weight:600;color:var(--strong)}
+.dr-play .feedback{text-align:center;min-height:22px}
+/* only bishop and knight runs have messages: elsewhere no room is kept for them */
+.dr-play:not([data-d=bishop]):not([data-d=knight]) .feedback:empty{min-height:0;margin:0}
+.dr-acts button{white-space:nowrap}
+.dr-pad{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:5px;margin-top:4px}
+.dr-pad button{min-height:46px;font-size:19px;border:1px solid var(--line);border-radius:5px;background:var(--box2);color:var(--link);cursor:pointer;touch-action:manipulation}
+.dr-pad button:active{background:var(--line)}
+.dr-acts{align-items:center;margin-top:10px}
+.dr-acts-r{display:flex;gap:8px;margin-left:auto}
+#dr-back{min-width:52px;font-size:18px}
+.dr-colours{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:4px auto 0;max-width:340px}
+.dr-colours button{aspect-ratio:1;border:1px solid rgba(0,0,0,.3);border-radius:6px;cursor:pointer;touch-action:manipulation}
+.dr-colours button:active{filter:brightness(.92)}
+.dr-result{text-align:center}
+.dr-result .pop-title{margin:2px 0 6px}
+.dr-res{display:flex;flex-direction:column;align-items:center}
+.dr-res b{font:600 56px/1.1 system-ui,-apple-system,sans-serif;color:var(--strong);font-variant-numeric:tabular-nums}
+.dr-result .actions button{flex:1}
+/* the coordinates board: the square to find in big letters (the next one small), the square to name lit up */
+.dr-ov{position:absolute;inset:0;z-index:5;pointer-events:none;container-type:size}
+.dr-big{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:4%;color:rgba(255,255,255,.95);text-shadow:0 2px 10px rgba(0,0,0,.55);font-weight:700;line-height:1}
+.dr-big span{font-size:120px;font-size:30cqw}
+.dr-big small{font-size:44px;font-size:11cqw;align-self:flex-end;margin-bottom:28%;opacity:.8}
+.dr-hl{position:absolute;width:12.5%;height:12.5%;background:rgba(54,146,231,.75);box-shadow:inset 0 0 0 3px rgba(255,255,255,.5)}
+.dr-flash{position:absolute;width:12.5%;height:12.5%;animation:dr-fade .35s forwards}
+.dr-flash.good{background:rgba(98,153,36,.8)}.dr-flash.bad{background:rgba(204,51,51,.8)}
+@keyframes dr-fade{to{opacity:0}}
+.board-wrap.dr-live{cursor:pointer;touch-action:none;-webkit-tap-highlight-color:transparent}
+@media (max-width:600px){.dr-q{font-size:38px;margin:8px 0 6px}.dr-top b{font-size:26px}.dr-slot{font-size:18px}.dr-colours{max-width:280px}.dr-play{padding:10px 12px}.dr-pad button{min-height:44px}}
+/* phones and narrow windows: the drill's name gives way to the board and the buttons during a run */
+@media (max-width:899px){#pane-drills.dr-running > .pane-head{display:none}}
+@media (max-width:480px){.tabs svg.caret{display:none}}

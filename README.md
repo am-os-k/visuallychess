@@ -93,6 +93,32 @@ for game imports). `node test-lean.mjs` checks the parked state; the other tests
   top of Settings that reloads. The app also checks for an update when it comes back to the front (at
   most every 10 minutes) and hourly while open.
 
+## More: drills (December 2026)
+
+The **More** tab (after Games, before Stats) opens a drop-down of five short drills (`src/drills.js`,
+`#pane-drills`). Each has its few options on its start screen, a brief description and Start (Enter starts
+on a computer). Squares are typed (a letter then a number, no Enter) or tapped on the a–h / 1–8 buttons;
+there is no text box, so phones never open their keyboard.
+
+- **Coordinates:** like Lichess's coordinate trainer, on a board without coordinates (show pieces off by
+  default). Find square: the square is named on the board (the next one small), click it. Name square: a
+  square lights up, enter its name. White / Random / Black side.
+- **Square colours:** light or dark (← / →, or the two boxes in the board colours). Always 1:00; a wrong
+  answer costs a point so guessing doesn't pay.
+- **Diagonals:** both diagonals through a square, end to end, either order (corners left out).
+- **Bishop moves:** the square(s) a bishop passes through between two squares of one colour (pairs on one
+  diagonal left out; one box stays empty when there is only one); one time in ten the colours differ and
+  the answer is Impossible!. Next / Impossible!; a wrong answer shows the right one for a moment.
+- **Knight moves:** All squares (every jump from a square, then Next; a missed one is shown) or Journey (from
+  one square to another, any route; ⌫ takes back a jump).
+
+Every drill but colours also has ∞ (untimed practice). Only 1:00 runs that run to the end are saved, as
+`progress.drills` entries `{ u, t, d, s, m }` (drill key such as `coord:find` or `knight:path`, score,
+mistakes); they merge, back up and sync like other results. The best is the drill's high score: Stats →
+Drills (best, average of the last 10, runs). The sync function merges with its own copy of
+`progress-model.js`, so it keeps drill runs only after it has been rebuilt and uploaded again
+(`node sync/build.mjs`); until then each device keeps its own. Test: `test-drills.mjs`.
+
 ## Build
 
     npm install

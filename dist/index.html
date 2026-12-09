@@ -26,10 +26,19 @@
     <button role="tab" data-tab="opening">Opening</button>
     <button role="tab" data-tab="endgames">Endgame</button>
     <button role="tab" data-tab="games">Games</button>
+    <button role="tab" data-tab="drills" id="more-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="more-menu">More<svg class="caret" viewBox="0 0 10 6" width="10" height="6" aria-hidden="true"><path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
     <button role="tab" data-tab="stats" class="icon" aria-label="Stats" title="Stats"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>
     <button role="tab" data-tab="settings" class="icon" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></button>
   </nav>
 </header>
+<!-- More: the drills (src/drills.js), a drop-down under the More tab (main.js) -->
+<div class="more-menu" id="more-menu" role="menu" aria-label="Drills" hidden>
+  <button type="button" role="menuitem" data-drill="coord">Coordinates</button>
+  <button type="button" role="menuitem" data-drill="colour">Square colours</button>
+  <button type="button" role="menuitem" data-drill="diag">Diagonals</button>
+  <button type="button" role="menuitem" data-drill="bishop">Bishop moves</button>
+  <button type="button" role="menuitem" data-drill="knight">Knight moves</button>
+</div>
 
 <main class="layout noboard" id="layout">
   <section class="board-col">
@@ -66,6 +75,9 @@
         <div class="eg-bottom"><span id="pl-bottom">You</span><span id="pl-clock-me" class="clock" hidden></span></div>
         <div id="pl-an" class="an an-under" hidden></div>
       </div>
+    </div>
+    <div id="dr-col" hidden>
+      <div class="board-wrap"><div id="dr-board" class="cg-wrap"></div><div class="dr-ov" id="dr-ov" aria-live="polite"></div></div>
     </div>
     <div class="board-wrap" id="pz-board"><div id="board" class="cg-wrap"></div></div>
     <div id="round-pop" class="board-pop page-pop" role="alertdialog" aria-labelledby="round-pop-title" aria-describedby="round-pop-text" hidden>
@@ -511,6 +523,45 @@
     </div>
 
     <!-- STATS -->
+    <!-- MORE → DRILLS (src/drills.js): options and Start, the run, the result -->
+    <div class="pane" id="pane-drills" hidden>
+      <div class="rating-strip pane-head"><div class="ph-text"><b id="dr-name">Coordinates</b></div></div>
+      <div class="box" id="dr-intro">
+        <p class="dr-desc" id="dr-desc"></p>
+        <div class="dr-opts" id="dr-opts"></div>
+        <p class="muted small" id="dr-best"></p>
+        <button type="button" class="primary dr-go" id="dr-start">Start</button>
+      </div>
+      <div class="box dr-play" id="dr-play" hidden>
+        <div class="dr-top">
+          <div class="dr-sc"><span class="muted small">Score</span><b id="dr-score">0</b><span class="dr-mist" id="dr-mist"></span></div>
+          <div class="dr-sc"><b id="dr-time">1:00</b><button type="button" id="dr-stop" class="dr-stop">Stop</button></div>
+        </div>
+        <div class="dr-bar" id="dr-bar"><i></i></div>
+        <div class="dr-q" id="dr-q" hidden></div>
+        <div class="dr-colours" id="dr-colours" hidden>
+          <button type="button" id="dr-light" aria-label="Light square"></button>
+          <button type="button" id="dr-dark" aria-label="Dark square"></button>
+        </div>
+        <div class="dr-slots" id="dr-slots" hidden></div>
+        <div class="feedback" id="dr-fb" role="status"></div>
+        <div class="dr-pad" id="dr-pad" hidden></div>
+        <div class="actions dr-acts" id="dr-acts">
+          <button type="button" id="dr-back" aria-label="Delete" hidden>⌫</button>
+          <span class="dr-acts-r">
+            <button type="button" id="dr-impossible" hidden>Impossible!</button>
+            <button type="button" id="dr-next" class="primary" hidden>Next ⏎</button>
+          </span>
+        </div>
+      </div>
+      <div class="box dr-result" id="dr-result" hidden>
+        <div class="pop-title" id="dr-res-title">Time's up</div>
+        <div class="dr-res"><b id="dr-res-score">0</b><span class="muted" id="dr-res-mist"></span></div>
+        <p class="feedback" id="dr-res-note"></p>
+        <div class="actions"><button type="button" id="dr-options">Options</button><button type="button" class="primary" id="dr-again">Again ⏎</button></div>
+      </div>
+    </div>
+
     <div class="pane" id="pane-stats" hidden>
       <div class="remind" id="bk-remind" hidden>
         <span id="bk-remind-text"></span>
@@ -553,6 +604,14 @@
         <table class="rtable" id="th-table">
           <thead><tr><th>Theme</th><th>Played</th><th>Solved</th><th>Perf.</th><th></th></tr></thead>
           <tbody id="th-body"></tbody>
+        </table>
+      </div>
+      <div class="box" id="st-drills">
+        <h2>Drills</h2>
+        <p class="muted small">High scores of the 1:00 runs under More; the average is of your last 10 runs.</p>
+        <table class="rtable">
+          <thead><tr><th>Drill</th><th>Best</th><th>Average</th><th>Runs</th></tr></thead>
+          <tbody id="dr-stats"></tbody>
         </table>
       </div>
     </div>
@@ -599,7 +658,7 @@
           <div class="actions wrap"><button type="button" id="li-sync-now">Sync now</button><button type="button" id="li-logout">Log out</button></div>
           <details class="small li-more" id="li-more">
             <summary>What is synced, and deleting it</summary>
-            <p>Your results (puzzles, endgames, games against Maia, thumbs up and down), so your ratings and statistics are the same on every device, and your saved opening lines. Settings stay as they are on each device. They are kept with your Lichess username on a server of Scaleway in Paris, and merged the same way as backup files: nothing is lost when two devices change things.</p>
+            <p>Your results (puzzles, endgames, games against Maia, drill scores, thumbs up and down), so your ratings and statistics are the same on every device, and your saved opening lines. Settings stay as they are on each device. They are kept with your Lichess username on a server of Scaleway in Paris, and merged the same way as backup files: nothing is lost when two devices change things.</p>
             <div class="actions wrap"><button type="button" id="li-delete" class="danger">Delete my synced data…</button></div>
             <div id="li-delete-ask" hidden>
               <p>Delete the copy on the server? The progress on this device stays, and sync switches off here. Other devices that still sync send theirs again, so switch sync off there first.</p>
