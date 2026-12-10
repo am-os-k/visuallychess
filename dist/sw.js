@@ -2,9 +2,9 @@
 //  - shell (app code, styles, icons): renewed on every deploy, refreshed in the background;
 //  - data (puzzle file named by its content hash, engine wasm): kept across deploys, so a
 //    code update never re-downloads the multi-megabyte puzzle file.
-const SHELL_CACHE = 'bt-shell-20261210174601', DATA_CACHE = 'bt-data';
+const SHELL_CACHE = 'bt-shell-20261210225825', DATA_CACHE = 'bt-data';
 const SHELL = ['./', 'index.html', 'app.js', 'app.css', 'manifest.webmanifest', 'knight-192.png', 'knight-512.png',
-  'knight-180.png', 'openings.json', 'endgames.json', 'stockfish-19-lite-single.js', 'maia-worker.js'].concat([]);   // + files of features that are switched on (build.mjs)
+  'knight-180.png', 'openings.json', 'endgames.json', 'stockfish-19-lite-single.js', 'maia-worker.js'].concat(["games.json"]);   // + files of features that are switched on (build.mjs)
 const DATA = ['puzzles-91c63ecb90.json', 'stockfish-19-lite-single.wasm'];
 // Maia-3 (22 MB) is only downloaded when you first use it, then kept like the data files.
 const ON_DEMAND = ['maia3-5m-q8.onnx', 'ort-wasm-simd-1.31.1.wasm'];

@@ -15,6 +15,9 @@
 //   votes[]       thumbs up/down: { u, id, v: 1 | -1, t } after a puzzle (Tactics and Opening, id =
 //                 the Lichess puzzle id) or an endgame position (id = its key, e.g. "pz:abc12" or
 //                 "drill:kq", plus its fen); an item's vote is its latest one (voteOf)
+//   memo[], mygames[]  More → Memorisation: finished runs from memory and the games you added
+//                 (src/memo.js). Logs this build doesn't list in KNOWN, so builds from before them
+//                 and the sync server carry them along unchanged (no MODEL change).
 //   drills[]      timed runs of the drills under More: { u, t, d: drill key (e.g. "coord:find",
 //                 "colour", "knight:path"), s: score, m: mistakes }; the best score per drill is its high score
 //   del[]         ids of results removed afterwards (e.g. a retried endgame), so they stay removed
@@ -258,17 +261,19 @@ export function deriveRatings(p, { puzzleRd, puzzlePly } = {}) {
 // ------------------------------------------------------------- summaries ---
 /** Ids of every result, for comparing two copies. */
 export function resultIds(p) {
-  return { attempts: new Set(p.attempts.map((x) => x.u)), endgames: new Set(p.endgames.map((x) => x.u)),
-    maia: new Set((p.maia?.games || []).map((x) => x.u)), drills: new Set((p.drills || []).map((x) => x.u)) };
+  const ids = (l) => new Set((Array.isArray(l) ? l : []).map((x) => x.u));
+  return { attempts: ids(p.attempts), endgames: ids(p.endgames), maia: ids(p.maia?.games), drills: ids(p.drills),
+    memo: ids(p.memo), mygames: ids(p.mygames) };
 }
 export function counts(p) {
   return { attempts: p.attempts.length, endgames: p.endgames.length, maia: p.maia?.games?.length || 0,
-    miniatures: Object.values(p.games).filter((g) => g.n > 0).length, drills: (p.drills || []).length };
+    miniatures: Object.values(p.games).filter((g) => g.n > 0).length, drills: (p.drills || []).length,
+    memo: (p.memo || []).length, mygames: (p.mygames || []).length };
 }
 /** Number of results in p newer than time t (for the backup reminder). */
 export function resultsSince(p, t) {
   let n = 0;
-  for (const list of [p.attempts, p.endgames, p.maia?.games || [], p.drills || []]) for (const x of list) if (x.t > t) n++;
+  for (const list of [p.attempts, p.endgames, p.maia?.games || [], p.drills || [], p.memo || []]) for (const x of list) if (x.t > t) n++;
   return n;
 }
 /** What changed from `before` to `after` (e.g. a merge): results added and removed, per kind. */

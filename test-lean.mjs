@@ -1,5 +1,5 @@
-// The lean app (src/features.js with miniatures, speed endgames, game imports, and Maia's clock and
-// board view parked; since December 2026 each section's settings sit behind its icon):
+// The lean app (src/features.js with speed endgames, game imports, and Maia's clock and board view
+// parked; miniatures came back as More → Memorisation in December 2026, see test-memo.mjs; since December 2026 each section's settings sit behind its icon):
 // what is shown, what isn't, and that the remaining modes still start. Screenshots: shot-lean-*.png
 //   node test-lean.mjs            (with dist/ served on :8765)
 import puppeteer from 'puppeteer-core';
@@ -25,7 +25,7 @@ await page.evaluate(() => {
 await page.setViewport({ width: 1280, height: 860 });
 await page.goto('http://localhost:8765/', { waitUntil: 'networkidle0' });
 await page.waitForFunction(() => window.__bt && window.__bt.cur);
-check(FEATURES.miniatures === false && FEATURES.speedEndgames === false && FEATURES.gameImport === false && FEATURES.maiaClock === false && FEATURES.maiaBoard === false, 'features.js: all five parked');
+check(FEATURES.speedEndgames === false && FEATURES.gameImport === false && FEATURES.maiaClock === false && FEATURES.maiaBoard === false, 'features.js: the four still parked');
 check(!(await shown('#filter-note')) || !/openings from/.test(await page.$eval('#filter-note', (e) => e.textContent)), 'old "my games" opening filter no longer applies');
 check((await page.evaluate(() => window.__bt.pool().length)) > 1000, 'tactics pool is the full set again');
 await page.screenshot({ path: 'shot-lean-1-tactics.png' });
@@ -76,7 +76,7 @@ check(await page.$$eval('#pl-view button', (bs) => bs.filter((b) => b.offsetHeig
 await page.click('.tune[data-tune=games]'); await wait(300);
 check(await shown('#pl-color') && !(await shown('#pl-tc')) && !(await shown('#pl-view [data-v=board]')), 'Games settings: colour, no time controls, no normal-board mode');
 await page.click('.tune[data-tune=games]'); await wait(200);
-check(!(await shown('#gm-listbox')) && !(await shown('#gm-boardbox')), 'Games: no miniature list or board');
+check(!(await shown('#gm-listbox')) && !(await shown('#gm-boardbox')), 'Games: no memorisation list or board');
 check(await shown('#pl-board'), 'Games: Maia board shown');
 await page.screenshot({ path: 'shot-lean-4-games.png', fullPage: true });
 
@@ -89,7 +89,7 @@ await page.screenshot({ path: 'shot-lean-5-settings.png', fullPage: true });
 // Stored choices for the parked parts are kept
 const st = await page.evaluate(() => JSON.parse(localStorage.getItem('bt.v1.settings')));
 check(st.gmSection === 'mini' && st.eg.mode === 'speed' && st.rep?.user === 'someone', 'stored settings of parked features kept');
-check(!requested.some((p) => p.endsWith('/games.json')), 'games.json never requested');
+check(!requested.some((p) => p.endsWith('/games.json')), 'games.json only loaded when Memorisation opens');
 check([...hosts].filter(Boolean).every((h) => h === 'localhost:8765'), `only this site contacted (${[...hosts].filter(Boolean).join(', ')}; data: URLs aside)`);
 const csp = await page.$eval('meta[http-equiv="Content-Security-Policy"]', (m) => m.content).catch(() => '');
 // lichess.org stays for "Log in with Lichess" (src/features.js lichessLogin), api.chess.com goes

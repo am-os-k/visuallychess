@@ -48,15 +48,14 @@ export function playSettings(S) {
   // Untimed is the default until you pick a time control yourself. Settings from before December
   // 2026 (time controls were new and got tried out) start on Untimed once.
   if (!S.pl.tcV) { S.pl.tc = 'untimed'; S.pl.tcV = 1; }
-  S.gmSection ||= 'mini';
 }
 
 export function initPlay(ctx) {
   // ctx: { settings, save(), progress (getter), saveProgress(), boardLook(el) }
   const S = ctx.settings;
   playSettings(S);
-  // With miniatures parked (src/features.js) the Games tab is Play Maia only; the stored choice is kept.
-  const section = () => (FEATURES.miniatures ? S.gmSection : 'maia');
+  // The Games tab is Play Maia only (the miniatures moved to More → Memorisation, src/memo.js).
+  const section = () => 'maia';
   // parked: the stored choices are kept for when the features come back
   const views = () => PLAY_VIEWS.map(([v]) => v).concat(FEATURES.maiaBoard ? ['board'] : []);
   const viewNow = () => (views().includes(S.pl.view) ? S.pl.view : 'blind');
@@ -460,12 +459,10 @@ export function initPlay(ctx) {
     const m = section() === 'maia';
     $('pane-games').classList.toggle('maia', m);
     $('gm-col').classList.toggle('maia', m);
-    for (const b of $('gm-section').querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.v === section()));
     if (m && visible) { ensureBoard(); if (!g) cg.set({ fen: 'start', orientation: S.pl.color === 'black' ? 'black' : 'white', lastMove: undefined }); look(); cg.redrawAll(); render(); renderHist(); }
   }
 
   // -------------------------------------------------------------- wire ---
-  $('gm-section').onclick = (e) => { const b = e.target.closest('button[data-v]'); if (b) { S.gmSection = b.dataset.v; ctx.save(); renderSection(); } };
   $('pl-new').onclick = start;
   $('pl-moves').onclick = (e) => { const m = e.target.closest('.m.click'); if (m && an?.active) an.goto(Number(m.dataset.p)); };
   $('pl-resign').onclick = () => { if (g && !g.done) finish(0, 'You resigned'); };

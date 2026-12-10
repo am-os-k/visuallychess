@@ -39,7 +39,7 @@ writeFileSync('dist/sw.js', readFileSync('src/sw.js', 'utf8').replace('__BUILD__
   .replace('/*EXTRA_SHELL*/[]', JSON.stringify(extraShell)));
 let html = readFileSync('index.html', 'utf8');
 // lichess.org stays while the Lichess login exists (also when it is only on for testing)
-const dropHosts = [...(FEATURES.gameImport ? [] : ['api\\.chess\\.com']), ...(FEATURES.gameImport || FEATURES.lichessLogin ? [] : ['lichess\\.org'])];
+const dropHosts = [...(FEATURES.gameImport ? [] : ['api\\.chess\\.com']), ...(FEATURES.gameImport || FEATURES.lichessLogin || FEATURES.miniatures ? [] : ['lichess\\.org'])];
 if (dropHosts.length) {
   const re = new RegExp(` https://(${dropHosts.join('|')})(?=[ ;"]|$)`, 'g');
   html = html.replace(/(<meta http-equiv="Content-Security-Policy" content="[^"]*connect-src [^;"]*)/, (m) => m.replace(re, ''));

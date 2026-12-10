@@ -110,9 +110,8 @@ check(await page.$eval('#eg-an', (e) => e.hidden), 'next position: analysis clos
 if (FEATURES.miniatures) {   // parked in src/features.js: nothing to test then
   // ------------------------------------------------------------ miniatures ---
   step = 'mini';
-  await page.click('[data-tab=games]'); await wait(300);
-  await page.click('#gm-section [data-v=mini]'); await wait(300);
-  await page.click('#gm-list .gm-row'); await wait(400);
+  await page.evaluate(() => window.__bt.showTab('memo')); await wait(400);
+  await page.click('#mm-learn .gm-row[data-id]'); await wait(400);
   s = await anState('#gm-an-browse');
   check(s.shown, 'Browse: Stockfish switch there too');
   await page.click('#gm-next'); await page.click('#gm-next'); await wait(300);
@@ -125,11 +124,11 @@ if (FEATURES.miniatures) {   // parked in src/features.js: nothing to test then
   step = 'memory';
   await page.click('#gm-mode button[data-v=memory]'); await wait(300);
   check(await page.$eval('#gm-an-mem', (e) => e.hidden), 'no analysis during a Memory run');
-  const moves = await page.evaluate(() => window.__bt.gm.game.pos.slice(1).map((p) => [p.from, p.to]));
-  for (const [f, t] of moves) await boardMove('#gm-board', f, t);
+  const moves = await page.evaluate(() => window.__bt.memo.game.moves);
+  for (const m of moves) { await page.$eval('#gm-move', (e) => { e.value = ''; }); await page.type('#gm-move', m); await page.keyboard.press('Enter'); await wait(60); }
   await wait(400);
   s = await anState('#gm-an-mem');
-  check(s.shown && (await page.evaluate(() => window.__bt.gm.pr.done)), 'after the Memory run: analysis shown');
+  check(s.shown && (await page.evaluate(() => window.__bt.memo.pr.done)), 'after the Memory run: analysis shown');
   await page.click('#gm-an-mem [data-a=first]'); await wait(300);
   check(await page.$$eval('#gm-pmoves .m.click', (m) => m.length) === moves.length, 'move list clickable after the run');
   await (await page.$$('#gm-pmoves .m.click'))[0].click(); await wait(300);
@@ -139,7 +138,7 @@ if (FEATURES.miniatures) {   // parked in src/features.js: nothing to test then
   // three lines (Settings), shown when the board is back in view
   await page.click('[data-tab=settings]'); await wait(300);
   await page.$eval('#set-lines', (e) => { e.value = '3'; e.dispatchEvent(new Event('input')); e.dispatchEvent(new Event('change')); }); await wait(200);
-  await page.click('[data-tab=games]'); await wait(300);
+  await page.evaluate(() => window.__bt.showTab('memo')); await wait(300);
   await page.waitForFunction(() => document.querySelectorAll('#gm-an-mem .an-pv').length === 3, { timeout: 15000 });
   check(await arrows('#gm-board') === 3, 'three lines: three arrows', (await anState('#gm-an-mem')).out);
   await page.screenshot({ path: `${SHOTS}/an-mini3.png` });

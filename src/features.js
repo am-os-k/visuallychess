@@ -10,9 +10,9 @@
 // site once with ?test=1 (?test=0 switches them off again) or tap the title of the About page five
 // times (that works inside an installed app too). Used to try a new feature on the live site first.
 export const FEATURES = {
-  // Games → Miniatures: famous short games, Browse then Memory (src/games.js, public/games.json).
-  // Waiting for a curated set of really good miniatures.
-  miniatures: false,
+  // More → Memorisation: famous miniatures (public/games.json) and games you add yourself, learnt by
+  // heart (src/memo.js, src/pgn.js). Back in December 2026 with a curated set.
+  miniatures: true,
   // Endgame → Speed: converting on a clock (premoves, your game's time) and
   // "From your bullet games". The Endgame tab is then blindfold only.
   speedEndgames: false,

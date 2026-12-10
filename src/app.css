@@ -240,6 +240,26 @@ input.num{width:64px;min-height:36px;border:1px solid var(--line);border-radius:
 #gm-listbox .actions{justify-content:flex-start;margin:4px 0 8px}
 .gm-row .tag{font-size:11px;padding:0 6px}
 .gm-mine{margin:10px 0 0}.gm-mine button.link{font-size:13px}
+/* More → Memorisation (src/memo.js) */
+.more-sep{border:0;border-top:1px solid var(--line);margin:4px 8px}
+#mm-listbox h2{margin:4px 0 4px}#mm-mine-box{margin-bottom:14px}
+.mm-list{max-height:none}
+.mm-addrow b{color:var(--link)}
+#mm-flash{margin:0 0 8px}
+.gm-about{margin:4px 0 0}
+#gm-stat{margin:10px 0 0}
+.mm-add-acts{justify-content:flex-start;margin:8px 0 0}
+#mm-found{margin-top:4px}
+.mm-found-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 14px;margin:10px 0 6px}
+.mm-found-head button.link{font-size:14px}
+#mm-q{margin:0 0 6px}
+.mm-picks{max-height:50vh;overflow:auto;border-top:1px solid var(--line)}
+.mm-pick{display:flex;align-items:flex-start;gap:10px;padding:8px 4px;border-bottom:1px solid var(--line);cursor:pointer;min-height:44px}
+.mm-pick input{width:20px;height:20px;margin:2px 0 0;flex:none}
+.mm-pick.off{opacity:.7;cursor:default}
+.mm-pick .bad{color:var(--bad)}
+#mm-found .actions{justify-content:flex-start;margin-top:10px}
+#mm-found label.row{gap:10px;margin-top:10px}#mm-found label.row .text{flex:1}
 #gm-moves,#gm-pmoves{max-height:260px;overflow:auto;margin-top:8px}
 @media (max-width:600px){.tabs{gap:0}.tabs button{padding:8px 6px;font-size:13px}.tabs button.icon{min-width:36px;padding:0 6px}}
 .privacy-list{margin:4px 0 8px;padding-left:18px}.privacy-list li{margin:3px 0}
@@ -254,13 +274,11 @@ input.num{width:64px;min-height:36px;border:1px solid var(--line);border-radius:
 .pl-rating{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px}.pl-rating b{font-size:26px}
 #pl-moves{max-height:260px;overflow:auto;align-content:start}
 #pl-actions{flex-wrap:wrap}#pl-actions button{flex:1 1 auto;white-space:nowrap}
-#gm-section{margin-bottom:12px}
 .progress{height:6px;border-radius:3px;background:var(--box2);overflow:hidden;margin:6px 0}.progress>i{display:block;height:100%;background:var(--accent);width:0}
 .pl-row{display:flex;justify-content:space-between;gap:8px;padding:7px 4px;border-bottom:1px solid var(--line);font-size:14px}
 .pl-row .ok{color:var(--good)}.pl-row .ko{color:var(--bad)}.pl-row .dr{color:var(--muted)}
 #pane-games:not(.maia) #pl-box,#pane-games:not(.maia) #pl-setup,#pane-games:not(.maia) #pl-hist{display:none!important}
 #pane-games.maia #gm-listbox,#pane-games.maia #gm-play{display:none!important}
-#gm-col:not(.maia) #pl-boardbox,#gm-col.maia #gm-boardbox{display:none!important}
 .pgn-box{width:100%;font:13px/1.4 ui-monospace,monospace;background:var(--box2);color:inherit;border:1px solid var(--line);border-radius:4px;padding:6px}
 
 /* Result popup over the endgame board: the win slipped, or the game is over. */

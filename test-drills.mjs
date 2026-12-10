@@ -261,7 +261,7 @@ check(rows.length === 9 && rows[fi].join('|') === `Coordinates: find, ${SIDE ===
 await page.evaluate(() => { window.__bt.progress.drills.push({ u: 'old1', t: Date.now() - 1e6, d: 'coord:find', s: 7, m: 0 }); window.__bt.showTab('home'); window.__bt.showTab('stats'); });
 const rows2 = await page.$$eval('#dr-stats tr', (tr) => tr.map((r) => r.cells[0].textContent + '|' + r.cells[1].textContent));
 check(rows2.length === 10 && rows2.includes('Coordinates: find, either side|7'), 'runs saved before sides counted show as "either side"', JSON.stringify(rows2));
-check(await page.$eval('#st-drills', (e) => !e.nextElementSibling), 'the Drills box is at the bottom of Stats');
+check(await page.$eval('#st-drills', (e) => !e.nextElementSibling || (e.nextElementSibling.id === 'st-memo' && !e.nextElementSibling.nextElementSibling)), 'the Drills box is at the bottom of Stats (only Memorised games below it, as in the More menu)');
 await page.screenshot({ path: '/tmp/drills-stats.png', fullPage: false, clip: await page.$eval('#st-drills', (e) => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y + window.scrollY, width: r.width, height: r.height }; }) }).catch(() => {});
 await page.close();
 
