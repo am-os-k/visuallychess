@@ -25,6 +25,8 @@
 },
 {"id":"marshall-burn-1900","white":"Frank Marshall","black":"Amos Burn","year":"1900","event":"Paris","result":"1-0","ending":"resign","moves":["d4","d5","c4","e6","Nc3","Nf6","Bg5","Be7","e3","O-O","Nf3","b6","Bd3","Bb7","cxd5","exd5","Bxf6","Bxf6","h4","g6","h5","Re8","hxg6","hxg6","Qc2","Bg7","Bxg6","fxg6","Qxg6","Nd7","Ng5","Qf6","Rh8+"]
 },
+{"id":"fischer-fine-1963","white":"Bobby Fischer","black":"Reuben Fine","year":"1963","event":"New York (offhand)","result":"1-0","ending":"resign","moves":["e4","e5","Nf3","Nc6","Bc4","Bc5","b4","Bxb4","c3","Ba5","d4","exd4","O-O","dxc3","Qb3","Qe7","Nxc3","Nf6","Nd5","Nxd5","exd5","Ne5","Nxe5","Qxe5","Bb2","Qg5","h4","Qxh4","Bxg7","Rg8","Rfe1+","Kd8","Qg3"]
+},
 {"id":"hammer-carlsen-2003","white":"Jon Ludvig Hammer","black":"Magnus Carlsen","year":"2003","event":"World Youth Championship U14, Halkidiki","result":"0-1","ending":"resign","moves":["Nf3","d6","d4","Nf6","Nbd2","g6","e4","Bg7","Bd3","O-O","O-O","Nc6","c3","e5","h3","Nh5","dxe5","Nf4","Bb5","Nxe5","Nxe5","Qg5","Ng4","Qxb5","Nb3","Ne2+","Kh1","Bxg4","hxg4","Rae8","Be3","Rxe4","Re1","Qh5+"]
 },
 {"id":"edward-lasker-thomas-1912","white":"Edward Lasker","black":"George Alan Thomas","year":"1912","event":"London (offhand)","result":"1-0","ending":"mate","moves":["d4","e6","Nf3","f5","Nc3","Nf6","Bg5","Be7","Bxf6","Bxf6","e4","fxe4","Nxe4","b6","Ne5","O-O","Bd3","Bb7","Qh5","Qe7","Qxh7+","Kxh7","Nxf6+","Kh6","Neg4+","Kg5","h4+","Kf4","g3+","Kf3","Be2+","Kg2","Rh2+","Kg1","Kd2#"]
@@ -36,6 +38,8 @@
 {"id":"alfons-lasker-edward-lasker-1909","white":"Alfons Lasker","black":"Edward Lasker","year":"1909","event":"Breslau (simultaneous)","result":"0-1","ending":"resign","moves":["e4","e5","Nf3","Nc6","Bc4","Nf6","d3","Bc5","Bg5","d6","h3","Be6","Bb5","a6","Bxc6+","bxc6","d4","exd4","Nxd4","Bxd4","Qxd4","c5","Qc3","Nxe4","Qxg7","Qxg5","Qxh8+","Kd7","Qxa8","Qc1+","Ke2","Qxc2+","Ke3","Qxf2+","Kd3","c4+"]
 },
 {"id":"keres-vilkins-1933","white":"Paul Keres","black":"Viļķins","year":"1933","event":"Correspondence","result":"1-0","ending":"mate","moves":["e4","e5","Nf3","Nf6","Bc4","Nc6","d4","exd4","O-O","Bc5","c3","Nxe4","Re1","d5","Ng5","dxc4","Rxe4+","Be6","Nxe6","fxe6","Qh5+","g6","Qxc5","dxc3","Nxc3","Qd7","Bg5","h6","Rd1","Qf7","Rf4","Qg8","Nb5","Rc8","Qxc6+","bxc6","Nxc7+","Rxc7","Rd8#"]
+},
+{"id":"carlsen-drabke-2003","white":"Magnus Carlsen","black":"L. Drabke","year":"2003","event":"First Saturday GM, Budapest","result":"1-0","ending":"resign","moves":["d4","d5","c4","c6","Nf3","Nf6","Nc3","dxc4","a4","Bf5","Nh4","Bd7","e3","b5","Nf3","Qb6","Ne5","Bc8","axb5","cxb5","Nxb5","Qxb5","Bxc4","Qb7","Bxf7+","Kd8","Bd2","e6","Ba5+","Ke7","Qa4","Nd5","Qe8+","Kf6","Ng4+","Kg5","h4+","Kxg4","Bxe6+"]
 },
 {"id":"marache-morphy-1857","white":"Napoleon Marache","black":"Paul Morphy","year":"1857","event":"New York (offhand)","result":"0-1","ending":"mate","moves":["e4","e5","Nf3","Nc6","Bc4","Bc5","b4","Bxb4","c3","Ba5","d4","exd4","e5","d5","exd6","Qxd6","O-O","Nge7","Ng5","O-O","Bd3","Bf5","Bxf5","Nxf5","Ba3","Qg6","Bxf8","Qxg5","Ba3","dxc3","Bc1","Qg6","Bf4","Rd8","Qc2","Ncd4","Qe4","Ng3","Qxg6","Nde2#"]
 },
