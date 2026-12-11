@@ -101,10 +101,10 @@ check(await page.evaluate(() => window.__bt.tab) === 'memo' && await page.$eval(
 check(await page.$eval('#layout', (e) => e.classList.contains('noboard')) && !(await shown('#gm-board')), 'list without a board');
 check(!(await shown('#mm-mine-box')), 'no Memorised list yet');
 const learn = await rows('#mm-learn');
-check(learn[0] === '+ Add a game' && learn.length === 11, 'Games to learn: Add a game first, then the 10 games', learn.length);
+check(learn[0] === '+ Add a game' && learn.length === 16, 'Games to learn: Add a game first, then the 15 games', learn.length);
 const lens = await page.evaluate(async () => (await (await fetch('games.json')).json()).games.map((g) => g.moves.length));
 check(lens.every((n, i) => !i || lens[i - 1] <= n), 'sorted by length', lens.join(','));
-check(learn[1].includes('Légal') && learn[10].includes('Petrov'), 'shortest first (Légal), longest last (Petrov)', `${learn[1]} … ${learn[10]}`);
+check(learn[1].includes('Légal') && learn[15].includes('Petrov'), 'shortest first (Légal), longest last (Petrov)', `${learn[1]} … ${learn[15]}`);
 await page.screenshot({ path: '/tmp/memo-1-list.png' });
 
 // Browse a game
@@ -142,7 +142,7 @@ check(/Memorised: 1 perfect run/.test(await page.$eval('#gm-stat', (e) => e.text
 await page.screenshot({ path: '/tmp/memo-3-perfect.png' });
 await page.click('#gm-tolist'); await wait(400);
 check(await shown('#mm-mine-box') && (await rows('#mm-mine')).length === 1 && (await rows('#mm-mine'))[0].includes('Réti'), 'Réti moved up to Memorised');
-check(/1 perfect run/.test(await page.$eval('#mm-mine .gm-row', (e) => e.textContent)) && (await rows('#mm-learn')).length === 10, 'with its count, out of Games to learn');
+check(/1 perfect run/.test(await page.$eval('#mm-mine .gm-row', (e) => e.textContent)) && (await rows('#mm-learn')).length === 15, 'with its count, out of Games to learn');
 // a second perfect run from the Memorised list (opens straight in From memory)
 await page.click('#mm-mine .gm-row'); await wait(400);
 check((await memo()).mode === 'memory', 'a memorised game opens in From memory');

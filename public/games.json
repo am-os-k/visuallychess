@@ -5,6 +5,8 @@
 },
 {"id":"r-ti-tartakower-1910","white":"Richard Réti","black":"Savielly Tartakower","year":"1910","event":"Vienna","result":"1-0","ending":"mate","moves":["e4","c6","d4","d5","Nc3","dxe4","Nxe4","Nf6","Qd3","e5","dxe5","Qa5+","Bd2","Qxe5","O-O-O","Nxe4","Qd8+","Kxd8","Bg5+","Kc7","Bd8#"]
 },
+{"id":"alekhine-vasic-1931","white":"Alexander Alekhine","black":"Vasić","year":"1931","event":"Banja Luka (simultaneous)","result":"1-0","ending":"mate","moves":["e4","e6","d4","d5","Nc3","Bb4","Bd3","Bxc3+","bxc3","h6","Ba3","Nd7","Qe2","dxe4","Bxe4","Ngf6","Bd3","b6","Qxe6+","fxe6","Bg6#"]
+},
 {"id":"marquez-sterling-nn-1893","white":"Manuel Márquez Sterling","black":"NN","year":"c.1893","event":"Published in Mexico","result":"1-0","ending":"mate","moves":["e4","e5","d4","exd4","Bc4","Nc6","Nf3","Nf6","e5","Qe7","O-O","Ne4","Re1","Nc5","Bg5","f6","exf6","Qxe1+","Qxe1+","Kd8","Qe8+","Kxe8","f7#"]
 },
 {"id":"victor-knorre-mikhail-chigorin-1874","white":"Victor Knorre","black":"Mikhail Chigorin","year":"1874","event":"St Petersburg","result":"0-1","ending":"resign","moves":["e4","e5","Nf3","Nc6","Bc4","Bc5","O-O","Nf6","d3","d6","Bg5","h6","Bh4","g5","Bg3","h5","Nxg5","h4","Nxf7","hxg3","Nxd8","Bg4","Qd2","Nd4","Nc3","Nf3+","gxf3","Bxf3"]
@@ -16,6 +18,14 @@
 {"id":"edward-lasker-thomas-1912","white":"Edward Lasker","black":"George Alan Thomas","year":"1912","event":"London (offhand)","result":"1-0","ending":"mate","moves":["d4","e6","Nf3","f5","Nc3","Nf6","Bg5","Be7","Bxf6","Bxf6","e4","fxe4","Nxe4","b6","Ne5","O-O","Bd3","Bb7","Qh5","Qe7","Qxh7+","Kxh7","Nxf6+","Kh6","Neg4+","Kg5","h4+","Kf4","g3+","Kf3","Be2+","Kg2","Rh2+","Kg1","Kd2#"]
 },
 {"id":"nimzowitsch-alapin-1914","white":"Aron Nimzowitsch","black":"Semyon Alapin","year":"1914","event":"St Petersburg (offhand)","result":"1-0","ending":"mate","moves":["e4","e6","d4","d5","Nc3","Nf6","exd5","Nxd5","Nf3","c5","Nxd5","Qxd5","Be3","cxd4","Nxd4","a6","Be2","Qxg2","Bf3","Qg6","Qd2","e5","O-O-O","exd4","Bxd4","Nc6","Bf6","Qxf6","Rhe1+","Be7","Bxc6+","Kf8","Qd8+","Bxd8","Re8#"]
+},
+{"id":"marshall-burn-1900","white":"Frank Marshall","black":"Amos Burn","year":"1900","event":"Paris","result":"1-0","ending":"mate","moves":["d4","d5","c4","e6","Nc3","Nf6","Bg5","Be7","e3","O-O","Nf3","b6","Bd3","Bb7","cxd5","exd5","Bxf6","Bxf6","h4","g6","h5","Re8","hxg6","hxg6","Qc2","Bg7","Bxg6","fxg6","Qxg6","Nd7","Ng5","Qf6","Rh8+","Kxh8","Qh7#"]
+},
+{"id":"steinitz-rock-1863","white":"Wilhelm Steinitz","black":"J. Rock","year":"1863","event":"London (rook odds)","result":"1-0","ending":"mate","fen":"rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/1NBQKBNR w Kkq - 0 1","moves":["e4","e5","Nf3","Nc6","Bc4","Bc5","b4","Bxb4","c3","Ba5","O-O","Nf6","Ba3","Bb6","d4","exd4","Qb3","d5","exd5","Na5","Re1+","Be6","dxe6","Nxb3","exf7+","Kd7","Be6+","Kc6","Ne5+","Kb5","Bc4+","Ka5","Bb4+","Ka4","axb3#"]
+},
+{"id":"tal-tringov-1964","white":"Mikhail Tal","black":"Georgi Tringov","year":"1964","event":"Amsterdam Interzonal","result":"1-0","ending":"mate","moves":["e4","g6","d4","Bg7","Nc3","d6","Nf3","c6","Bg5","Qb6","Qd2","Qxb2","Rb1","Qa3","Bc4","Qa5","O-O","e6","Rfe1","a6","Bf4","e5","dxe5","dxe5","Qd6","Qxc3","Red1","Nd7","Bxf7+","Kxf7","Ng5+","Ke8","Qe6+","Kd8","Nf7+","Kc7","Qd6#"]
+},
+{"id":"keres-vilkins-1933","white":"Paul Keres","black":"Viļķins","year":"1933","event":"Correspondence","result":"1-0","ending":"mate","moves":["e4","e5","Nf3","Nf6","Bc4","Nc6","d4","exd4","O-O","Bc5","c3","Nxe4","Re1","d5","Ng5","dxc4","Rxe4+","Be6","Nxe6","fxe6","Qh5+","g6","Qxc5","dxc3","Nxc3","Qd7","Bg5","h6","Rd1","Qf7","Rf4","Qg8","Nb5","Rc8","Qxc6+","bxc6","Nxc7+","Rxc7","Rd8#"]
 },
 {"id":"hoffmann-petrov-1844","white":"Alexander Hoffmann","black":"Alexander Petrov","year":"1844","event":"Warsaw","result":"0-1","ending":"mate","moves":["e4","e5","Nf3","Nc6","Bc4","Bc5","c3","Nf6","d4","exd4","e5","Ne4","Bd5","Nxf2","Kxf2","dxc3+","Kg3","cxb2","Bxb2","Ne7","Ng5","Nxd5","Nxf7","O-O","Nxd8","Bf2+","Kh3","d6+","e6","Nf4+","Kg4","Nxe6","Nxe6","Bxe6+","Kg5","Rf5+","Kg4","h5+","Kh3","Rf3#"]
 }]
