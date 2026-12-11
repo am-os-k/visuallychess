@@ -1424,6 +1424,41 @@ function bindData() {
 const PANES = ['home', 'about', 'train', 'endgames', 'games', 'drills', 'memo', 'stats', 'settings'];
 const NO_BOARD = new Set(['home', 'about', 'stats', 'settings']);
 const KEY_TAB = 'bt.v1.tab';
+// Stats and Settings open over the page you were on, and pressing their icon again takes you back
+// to it as you left it: an open game, open section settings, how far down you were. They stack
+// like a back button: Memorisation → Stats → Settings, then the Settings icon goes back to Stats
+// and the Stats icon to Memorisation. Only the page names outlive a reload. Going to any other
+// page forgets the trail.
+const OVERLAYS = new Set(['stats', 'settings']);
+const KEY_BACK = 'bt.v1.back';
+let backTrail = [];   // [{ tab, tune, y }] under the open Stats/Settings, newest last
+let barHold = 0;      // until then, scrolling back to where you were doesn't slide the top bar away
+function saveTrail() { try { localStorage.setItem(KEY_BACK, JSON.stringify(backTrail.map((e) => e.tab))); } catch { /* storage off */ } }
+function loadTrail() {
+  try {
+    const t = JSON.parse(localStorage.getItem(KEY_BACK) || '[]');
+    if (Array.isArray(t)) backTrail = t.filter((x) => typeof x === 'string').slice(-2).map((tab) => ({ tab }));
+  } catch { /* storage off or garbled */ }
+}
+// before showTab leaves the page you are on for `name`
+function noteTrail(name) {
+  if (!OVERLAYS.has(name)) backTrail = [];
+  else {
+    const i = backTrail.findIndex((e) => e.tab === name);
+    if (i >= 0) backTrail.length = i;   // it was under this page (Stats → Settings → Stats)
+    else if (currentTab) backTrail.push({ tab: currentTab, tune: tuning, y: window.scrollY });
+  }
+  saveTrail();
+}
+function goBack() { const e = backTrail.pop() || { tab: 'home' }; showTab(e.tab, e); }
+function restorePage(e) {
+  const pane = e.tune && $(TUNE_PANES[e.tune]);
+  if (pane && !pane.hidden) setTune(e.tune, true);
+  if (e.y == null) return;
+  const to = () => { barHold = performance.now() + 400; window.scrollTo(0, e.y); };
+  to();
+  requestAnimationFrame(() => { if (Math.abs(window.scrollY - e.y) > 2) to(); });   // a board drawn late
+}
 // More: a drop-down of the drills under its tab, and Memorisation below them. Picking a drill opens
 // it (its options and Start).
 function openMore() {
@@ -1466,12 +1501,18 @@ function bindMore() {
   window.addEventListener('scroll', closeMore, { passive: true });
 }
 
-function showTab(name) {
+// back: the trail entry when going back from Stats/Settings (goBack), to put the page back as it was
+function showTab(name, back = null) {
   if (name !== 'opening' && !PANES.includes(name)) name = 'home';
+  if (back) saveTrail(); else if (name !== currentTab) noteTrail(name);
   if (tuning) setTune(tuning, false);
   const moved = name !== currentTab;
   currentTab = name;
   for (const b of document.querySelectorAll('.tabs button')) b.setAttribute('aria-selected', String(b.dataset.tab === name || (name === 'memo' && b.id === 'more-btn')));
+  for (const [t, label] of [['stats', 'Stats'], ['settings', 'Settings']]) {
+    const b = document.querySelector(`.tabs [data-tab="${t}"]`), l = t === name ? `Close ${label.toLowerCase()}` : label;
+    b.title = l; b.setAttribute('aria-label', l);
+  }
   const pane = name === 'opening' ? 'train' : name;
   for (const t of PANES) $('pane-' + t).hidden = t !== pane;
   // the drills under More: only Coordinates has a board
@@ -1480,7 +1521,7 @@ function showTab(name) {
   placePlayControls();
   closeMore();
   try { localStorage.setItem(KEY_TAB, name); } catch { /* storage off */ }
-  if (moved) window.scrollTo(0, 0);
+  if (moved && !back) window.scrollTo(0, 0);
   if (name === 'train' || name === 'opening') setTrainMode(name === 'opening' ? 'opening' : 'tactics');
   renderHints();
   syncBoards();
@@ -1489,9 +1530,10 @@ function showTab(name) {
   if (name === 'drills') drillsUI.show(); else drillsUI.hide();
   if (name === 'memo') memoUI?.show(); else memoUI?.hide();
   if (name === 'train' || name === 'opening') cg.redrawAll();   // (a redraw of a hidden board would draw NaN arrows)
-  if (name === 'stats') { initStatsViews(); renderStats(); }
+  if (name === 'stats') { if (!back || stView.op == null) initStatsViews(); renderStats(); }   // back: the views you picked stay
   if (name === 'settings') { renderSettings(); renderBackup(); renderAccount(); refreshAccount(); }
   if (name === 'stats') renderBackupNotice();
+  if (back) restorePage(back);
 }
 
 // ---------------------------------------------------------- Lichess login --
@@ -1631,7 +1673,8 @@ function bind() {
   document.querySelector('.tabs').onclick = (e) => {
     const b = e.target.closest('button'); if (!b) return;
     if (b.id === 'more-btn') { if ($('more-menu').hidden) openMore(); else closeMore(); return; }
-    showTab(b.dataset.tab);
+    if (OVERLAYS.has(b.dataset.tab) && b.dataset.tab === currentTab) goBack();   // pressed again: back where you were
+    else showTab(b.dataset.tab);
   };
   bindMore();
   // links between pages (home cards, about, the name in the header)
@@ -1658,6 +1701,7 @@ function bind() {
   window.addEventListener('scroll', () => {
     const y = window.scrollY, d = y - lastY;
     lastY = y;
+    if (performance.now() < barHold) return;
     const away = topBar.classList.contains('away');
     if (!phone.matches || y <= topBar.offsetHeight || d < -3) { if (away) { topBar.classList.remove('away'); setHdr(); } }
     else if (d > 3 && !away) { topBar.classList.add('away'); setHdr(); }
@@ -1829,6 +1873,7 @@ async function init() {
   // the page used last; the home page on a first visit
   let last = null;
   try { last = localStorage.getItem(KEY_TAB); } catch { /* storage off */ }
+  loadTrail();
   showTab(last || 'home');
   try {
     const res = await fetch(typeof __PUZZLE_FILE__ !== 'undefined' ? __PUZZLE_FILE__ : 'puzzles.json');
