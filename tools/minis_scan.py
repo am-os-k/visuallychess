@@ -360,13 +360,16 @@ def main():
     ap.add_argument("--data", default="minis-data")
     ap.add_argument("--out", default=os.path.join("overnight", "minis"))
     ap.add_argument("--app-games", default=APP_GAMES, help="URL or file of the app's games.json")
+    ap.add_argument("--book-max-moves", type=int, default=0, help="move limit for the Karpov book games (default: --max-moves)")
     ap.add_argument("--no-book", action="store_true")
+    ap.add_argument("--only-book", action="store_true", help="skip the player scans (quick)")
     ap.add_argument("--no-open", action="store_true")
     ap.add_argument("--offline", action="store_true", help="use only files already in --data")
     a = ap.parse_args()
+    a.book_max_moves = a.book_max_moves or a.max_moves
     t0 = time.time()
     os.makedirs(a.data, exist_ok=True); os.makedirs(a.out, exist_ok=True)
-    scan = [s for s in SCAN if s[2].lower() in [p.strip().lower() for p in a.players.split(",")]]
+    scan = [] if a.only_book else [s for s in SCAN if s[2].lower() in [p.strip().lower() for p in a.players.split(",")]]
     files = []
     for f in [s[2] for s in scan] + ([] if a.no_book else BOOK_FILES) + APP_FILES:
         if f not in files:
@@ -414,11 +417,13 @@ def main():
                 found = [g for g in db if pair(g, [y + d for y in years for d in (-1, 1)])]
             passed, why_not = [], []
             for g in found:
-                r, why = judge_game(g, judge, a.max_moves)
+                r, why = judge_game(g, judge, a.book_max_moves)
                 if r:
                     passed.append((g, r))
                 else:
                     why_not.append(why)
+            decisive = [g for g in found if winner_of(g["h"]) is not None]
+            dlen = sorted((len(g["t"]) + 1) // 2 for g in decisive)
             label = f"{bn}. {title} ({wn}-{bn2}, {place} {'/'.join(map(str, years))})"
             if passed:
                 for g, r in sorted(passed, key=lambda x: len(x[0]["t"])):
@@ -429,11 +434,15 @@ def main():
                 print(f"  {label}: {len(found)} found, {len(passed)} shown")
             else:
                 if not found:
-                    reason = "not in these database files"
+                    cat, reason = "missing", "not in these database files"
+                elif not decisive:
+                    cat, reason = "draws", f"{len(found)} game{'s' if len(found) > 1 else ''} found, all draws"
+                elif dlen[0] > a.book_max_moves:
+                    cat, reason = "long", f"{len(found)} found; shortest decisive game {dlen[0]} moves"
                 else:
-                    lens = sorted(set(why_not))
-                    reason = f"{len(found)} game{'s' if len(found) > 1 else ''} found, none pass ({'; '.join(lens[:4])}{'…' if len(lens) > 4 else ''})"
-                book_missing.append(dict(n=bn, title=title, players=f"{wn}-{bn2}, {place} {'/'.join(map(str, years))}", reason=reason))
+                    short = ", ".join(str(x) for x in dlen if x <= a.book_max_moves)
+                    cat, reason = "nomate", f"{len(found)} found; decisive games of {short} moves, no mate in {a.mate_in} at the end"
+                book_missing.append(dict(n=bn, title=title, players=f"{wn}-{bn2}, {place} {'/'.join(map(str, years))}", reason=reason, cat=cat))
                 print(f"  {label}: {reason}")
         print()
 
@@ -471,7 +480,7 @@ def main():
 
     # 3. The app's games against the database
     app_check = []
-    if app:
+    if app and not a.only_book:
         print("\nMemorisation games against the database:")
         index = {}
         for g in db:
@@ -486,16 +495,18 @@ def main():
             ay = int(ym.group(0)) if ym else None
             named = [g for g in db if len(sn) == 2 and sn[0] and sn[1] and sn[0] in g["ws"] and sn[1] in g["bs"]
                      and (ay is None or year_of(g["h"]) is None or abs(year_of(g["h"]) - ay) <= 2)]
+            known = [x for x in sn if x not in ("nn", "")]
             def shares_name(g):
-                return any(x and (x in g["ws"] or x in g["bs"]) for x in sn if x not in ("nn", ""))
+                return bool(known) and all(x in g["ws"] or x in g["bs"] for x in known)
             if same:
                 g0 = next((g for g in same if shares_name(g)), same[0])
                 h = g0["h"]
                 who = f"{nice(h.get('White', ''))} vs {nice(h.get('Black', ''))}, {h.get('Event', '')} {year_of(h) or ''} ({g0['src']})"
                 st, det = "same", (who if shares_name(g0) else "same moves, listed as " + who)
             else:
-                ids = set(map(id, pref))
-                near = [g for g in pref if shares_name(g)] + [g for g in named if id(g) not in ids]
+                near = [g for g in pref if shares_name(g)]
+                ids = set(map(id, near))
+                near += [g for g in named if id(g) not in ids]
                 best, bi = None, -1
                 for g in near:
                     i = 0
@@ -525,7 +536,7 @@ def main():
         s["count"] = sum(1 for x in games if x["sec"] == s["key"])
     stamp = datetime.now().strftime("%Y-%m-%d %H:%M")
     data = dict(games=games, sections=sections, bookMissing=book_missing, appCheck=app_check, stamp=stamp,
-                maxMoves=a.max_moves, mateIn=a.mate_in)
+                maxMoves=a.max_moves, bookMaxMoves=a.book_max_moves, mateIn=a.mate_in)
     out_json = os.path.join(a.out, "minis-scan.json")
     with open(out_json, "w", encoding="utf-8") as f:
         json.dump(dict(data, games=[{k: v for k, v in x.items() if k not in ("fen", "lm", "mk")} for x in games]), f, ensure_ascii=False, indent=1)
@@ -534,7 +545,8 @@ def main():
     out_html = os.path.join(a.out, "minis-preview.html")
     with open(out_html, "w", encoding="utf-8") as f:
         f.write(html)
-    lines = [f"visuallychess miniature scan {stamp}: up to {a.max_moves} moves, mate or mate in {a.mate_in} or less", ""]
+    lines = [f"visuallychess miniature scan {stamp}: up to {a.max_moves} moves, mate or mate in {a.mate_in} or less" +
+             (" (Karpov book only)" if a.only_book else ""), ""]
     for s in sections:
         lines.append(f"{s['title']}: {s['count']} shown")
     lines += [""] + report
@@ -548,7 +560,14 @@ def main():
         f.write("\n".join(lines) + "\n")
     short = [lines[0]]
     if not a.no_book:
-        short.append(f"Karpov book: {sum(1 for x in games if x['sec'] == 'book')} shown; {len(book_missing)} of {len(BOOK)} entries without a game that passes (reasons on the page)")
+        short.append(f"Karpov book (up to {a.book_max_moves} moves): {sum(1 for x in games if x['sec'] == 'book')} shown; {len(book_missing)} of {len(BOOK)} entries without a game that passes:")
+        for cat, label in (("missing", "not in the files"), ("draws", "only draws"), ("long", f"longer than {a.book_max_moves} moves"), ("nomate", f"short, but no mate in {a.mate_in}")):
+            ms = [m for m in book_missing if m["cat"] == cat]
+            if ms:
+                short.append(f"  {label}: {len(ms)} ({', '.join(str(m['n']) for m in ms)})")
+        for m in book_missing:
+            if m["cat"] == "nomate":
+                short.append(f"    {m['n']}. {m['players']}: {m['reason']}")
     short += report
     if app_check:
         short += [l for l in lines if l.startswith("Memorisation games vs")]
@@ -683,7 +702,7 @@ const D=/*DATA*/null, G=D.games;
 const NAME={K:"white-king",Q:"white-queen",R:"white-rook",B:"white-bishop",N:"white-knight",P:"white-pawn",k:"black-king",q:"black-queen",r:"black-rook",b:"black-bishop",n:"black-knight",p:"black-pawn"};
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const $=id=>document.getElementById(id);
-$("intro").textContent=`Short wins from the free pgnmentor.com databases, scanned on your Mac on ${D.stamp}: at most ${D.maxMoves} moves, ending in checkmate or with a forced mate in ${D.mateIn} or less on the board (Stockfish). Games end where they ended; no moves are added. Star the ones you like, then Copy picks: it copies the numbers and the moves.`;
+$("intro").textContent=`Short wins from the free pgnmentor.com databases, scanned on your Mac on ${D.stamp}: at most ${D.maxMoves} moves${D.bookMaxMoves!==D.maxMoves?` (Karpov's book: ${D.bookMaxMoves})`:""}, ending in checkmate or with a forced mate in ${D.mateIn} or less on the board (Stockfish). Games end where they ended; no moves are added. Star the ones you like, then Copy picks: it copies the numbers and the moves.`;
 $("foot").textContent="Event types (classical, rapid, blitz, simul, online) are read from the event names, so a few may be wrong. Sorted per player: classical first, then by how much material the winner gave up.";
 let cur=G[0],ply=cur?cur.san.length:0,flip=false,filter="all",picks=[],pvOpen=false;
 try{picks=JSON.parse(localStorage.getItem("minis-scan-picks")||"[]").filter(id=>G.some(g=>g.id===id))}catch(e){picks=[]}
