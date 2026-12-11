@@ -15,6 +15,8 @@
 },
 {"id":"paul-morphy-duke-karl-count-isouard-1858","white":"Paul Morphy","black":"Duke of Brunswick & Count Isouard","year":"1858","event":"Paris Opera","result":"1-0","ending":"mate","moves":["e4","e5","Nf3","d6","d4","Bg4","dxe5","Bxf3","Qxf3","dxe5","Bc4","Nf6","Qb3","Qe7","Nc3","c6","Bg5","b5","Nxb5","cxb5","Bxb5+","Nbd7","O-O-O","Rd8","Rxd7","Rxd7","Rd1","Qe6","Bxd7+","Nxd7","Qb8+","Nxb8","Rd8#"]
 },
+{"id":"tal-tringov-1964","white":"Mikhail Tal","black":"Georgi Tringov","year":"1964","event":"Amsterdam Interzonal","result":"1-0","ending":"resign","moves":["e4","g6","d4","Bg7","Nc3","d6","Nf3","c6","Bg5","Qb6","Qd2","Qxb2","Rb1","Qa3","Bc4","Qa5","O-O","e6","Rfe1","a6","Bf4","e5","dxe5","dxe5","Qd6","Qxc3","Red1","Nd7","Bxf7+","Kxf7","Ng5+","Ke8","Qe6+"]
+},
 {"id":"edward-lasker-thomas-1912","white":"Edward Lasker","black":"George Alan Thomas","year":"1912","event":"London (offhand)","result":"1-0","ending":"mate","moves":["d4","e6","Nf3","f5","Nc3","Nf6","Bg5","Be7","Bxf6","Bxf6","e4","fxe4","Nxe4","b6","Ne5","O-O","Bd3","Bb7","Qh5","Qe7","Qxh7+","Kxh7","Nxf6+","Kh6","Neg4+","Kg5","h4+","Kf4","g3+","Kf3","Be2+","Kg2","Rh2+","Kg1","Kd2#"]
 },
 {"id":"nimzowitsch-alapin-1914","white":"Aron Nimzowitsch","black":"Semyon Alapin","year":"1914","event":"St Petersburg (offhand)","result":"1-0","ending":"mate","moves":["e4","e6","d4","d5","Nc3","Nf6","exd5","Nxd5","Nf3","c5","Nxd5","Qxd5","Be3","cxd4","Nxd4","a6","Be2","Qxg2","Bf3","Qg6","Qd2","e5","O-O-O","exd4","Bxd4","Nc6","Bf6","Qxf6","Rhe1+","Be7","Bxc6+","Kf8","Qd8+","Bxd8","Re8#"]
@@ -24,8 +26,6 @@
 {"id":"steinitz-rock-1863","white":"Wilhelm Steinitz","black":"J. Rock","year":"1863","event":"London (rook odds)","result":"1-0","ending":"mate","fen":"rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/1NBQKBNR w Kkq - 0 1","moves":["e4","e5","Nf3","Nc6","Bc4","Bc5","b4","Bxb4","c3","Ba5","O-O","Nf6","Ba3","Bb6","d4","exd4","Qb3","d5","exd5","Na5","Re1+","Be6","dxe6","Nxb3","exf7+","Kd7","Be6+","Kc6","Ne5+","Kb5","Bc4+","Ka5","Bb4+","Ka4","axb3#"]
 },
 {"id":"alfons-lasker-edward-lasker-1909","white":"Alfons Lasker","black":"Edward Lasker","year":"1909","event":"Breslau (simultaneous)","result":"0-1","ending":"resign","moves":["e4","e5","Nf3","Nc6","Bc4","Nf6","d3","Bc5","Bg5","d6","h3","Be6","Bb5","a6","Bxc6+","bxc6","d4","exd4","Nxd4","Bxd4","Qxd4","c5","Qc3","Nxe4","Qxg7","Qxg5","Qxh8+","Kd7","Qxa8","Qc1+","Ke2","Qxc2+","Ke3","Qxf2+","Kd3","c4+"]
-},
-{"id":"tal-tringov-1964","white":"Mikhail Tal","black":"Georgi Tringov","year":"1964","event":"Amsterdam Interzonal","result":"1-0","ending":"mate","moves":["e4","g6","d4","Bg7","Nc3","d6","Nf3","c6","Bg5","Qb6","Qd2","Qxb2","Rb1","Qa3","Bc4","Qa5","O-O","e6","Rfe1","a6","Bf4","e5","dxe5","dxe5","Qd6","Qxc3","Red1","Nd7","Bxf7+","Kxf7","Ng5+","Ke8","Qe6+","Kd8","Nf7+","Kc7","Qd6#"]
 },
 {"id":"keres-vilkins-1933","white":"Paul Keres","black":"Viļķins","year":"1933","event":"Correspondence","result":"1-0","ending":"mate","moves":["e4","e5","Nf3","Nf6","Bc4","Nc6","d4","exd4","O-O","Bc5","c3","Nxe4","Re1","d5","Ng5","dxc4","Rxe4+","Be6","Nxe6","fxe6","Qh5+","g6","Qxc5","dxc3","Nxc3","Qd7","Bg5","h6","Rd1","Qf7","Rf4","Qg8","Nb5","Rc8","Qxc6+","bxc6","Nxc7+","Rxc7","Rd8#"]
 },
