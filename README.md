@@ -134,6 +134,8 @@ no clock, one skip per run (plays the move you're stuck on, as on Lichess), kept
 puzzles from ~1050 to ~2500; `PuzzleStreak.scala`: 149 from ~1050 to ~2800). Puzzles come from the app's
 puzzle file, only those with at least two moves of yours; fresh ones first (not played in Tactics/Opening,
 nor among the last 3,000 storm/streak puzzles on this device, `bt.v1.runseen`).
+Speed as on Lichess: the opponent's moves come at once (storm: its last move and every reply; streak:
+the reply at once, its last move after 250 ms, and the solved position shows its pieces for 450 ms).
 
 Finished runs are `progress.pzruns` entries `{ u, t, m: 'storm' | 'streak', s, end, hi }` (a log older
 builds and the sync function carry along, so no MODEL change). A storm you leave or stop doesn't count.

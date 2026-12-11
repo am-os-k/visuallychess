@@ -64,9 +64,11 @@ const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 const KEY_STREAK = 'bt.v1.streak';     // the streak on, so it survives a reload
 const KEY_RECENT = 'bt.v1.runseen';    // ids of the last storm/streak puzzles (this device only)
 const RECENT_MAX = 3000;
-const OPP_MS = { storm: 150, streak: 400 };   // the opponent's last move, before yours
-const REPLY_MS = { storm: 250, streak: 350 }; // the opponent's reply to your move
-const SOLVED_MS = 700;                        // streak: the solved position, pieces shown, before the next
+// Timings, like Lichess: storm plays the opponent's moves at once (they still slide, 200 ms, and you can
+// move while they do); streak waits a moment before the opponent's last move so you see it happen.
+const OPP_MS = { storm: 0, streak: 250 };     // the opponent's last move, before yours
+const REPLY_MS = { storm: 0, streak: 0 };     // the opponent's reply to your move
+const SOLVED_MS = 450;                        // streak: the solved position, pieces shown, before the next
 const fmtTime = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 const DESC = {
@@ -171,7 +173,7 @@ export function initRuns(ctx) {
     drawBoard(false);
     if (run.mode === 'streak') keepStreak();
     render();
-    setTimeout(() => {
+    const go = () => {
       if (R !== run || run.P !== P || run.over) return;
       const m = ch.move(last);
       P.startFen = ch.fen();
@@ -180,7 +182,8 @@ export function initRuns(ctx) {
       drawBoard();
       renderMoves();
       if (shown && !S.keypad) $('rn-move').focus({ preventScroll: true });
-    }, OPP_MS[run.mode]);
+    };
+    if (OPP_MS[run.mode]) setTimeout(go, OPP_MS[run.mode]); else go();
   }
   const canMove = () => !!(R && !R.over && R.P && R.P.ready && !R.P.done && !R.P.busy && !an.active);
 
@@ -231,11 +234,7 @@ export function initRuns(ctx) {
     if (!run.started) { run.started = true; if (run.mode === 'storm') startClock(); }
     if (P.step >= P.p.solution.length || P.ch.isCheckmate()) { solved(); return; }
     fb('✓ Keep going…', 'good');
-    P.busy = true;
-    drawBoard();
-    renderMoves();
-    render();
-    setTimeout(() => {
+    const reply = () => {
       if (R !== run || run.P !== P || run.over) return;
       const r = P.ch.move(P.p.solution[P.step]);
       P.line.push({ san: r.san, from: r.from, to: r.to, color: r.color, kind: 'reply' });
@@ -244,7 +243,13 @@ export function initRuns(ctx) {
       drawBoard();
       renderMoves();
       render();
-    }, REPLY_MS[run.mode]);
+    };
+    if (!REPLY_MS[run.mode]) { reply(); return; }      // at once: your move and the reply in one go
+    P.busy = true;
+    drawBoard();
+    renderMoves();
+    render();
+    setTimeout(reply, REPLY_MS[run.mode]);
   }
   function skip() {
     if (!R || R.mode !== 'streak' || R.skip < 1 || !canMove()) return;
