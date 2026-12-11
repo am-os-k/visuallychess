@@ -36,7 +36,8 @@ async function solve(page, wrong = false) {
   await page.click('#btn-next'); await wait(300);
 }
 // ($eval: on phone width the top bar may be hidden after a scroll; the phone emulation reloads the page)
-async function openSettings(page) { await page.$eval('[data-tab=settings]', (e) => e.click()); await wait(300); }
+// (pressing the Settings icon on Settings goes back to the page before it, so only when not there yet)
+async function openSettings(page) { if (await page.evaluate(() => window.__bt.tab) !== 'settings') await page.$eval('[data-tab=settings]', (e) => e.click()); await wait(300); }
 async function saveBackup(d) {
   const before = new Set(readdirSync(d.dir));
   await openSettings(d.page); await d.page.click('#bk-save');
