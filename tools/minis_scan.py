@@ -188,7 +188,7 @@ def kind_of(h):
     e = " ".join(h.get(k, "") for k in ("Event", "Site", "Round")).lower()
     tc = h.get("TimeControl", "")
     if re.search(r"blind", e): return "Blindfold"
-    if re.search(r"simul|simultan|exhib|tandem", e): return "Simul"
+    if re.search(r"simul|simultan|exhib|tandem|\bsim\b|\bsimul\b", e): return "Simul"
     if re.search(r"online|internet|titled|banter|\bicc\b|chess\.com|lichess|playchess|chess24|lindores|meltwater|champions chess tour|"
                  r"carlsen inv|chessable masters|airthings|opera euro|goldmoney|ftx|skilling|aimchess|clutch|legends of chess|"
                  r"julius baer|speed ?chess|pro chess league|nations cup|charity cup|esports|play magnus", e): return "Online"
@@ -200,7 +200,7 @@ def kind_of(h):
         if base < 3600: return "Rapid"
     if re.search(r"blitz|bullet|lightning|armageddon|\bbl\b", e): return "Blitz"
     if re.search(r"rapid|active|quick|amber|\bkoth\b|tie-?break|playoff|\bmatch tb\b", e): return "Rapid"
-    if re.search(r"casual|offhand|off-hand|training|friendly|consult|odds|thematic|exhibition", e): return "Casual"
+    if re.search(r"casual|offhand|off-hand|training|friendly|consult|odds|thematic|exhibition|play live", e): return "Casual"
     return "Classical"
 
 VAL = {chess.PAWN: 1, chess.KNIGHT: 3, chess.BISHOP: 3, chess.ROOK: 5, chess.QUEEN: 9, chess.KING: 0}
