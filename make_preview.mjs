@@ -16,7 +16,12 @@ for (const f of readdirSync('dist')) {
   if (f.endsWith('.onnx')) { copyFileSync(`dist/${f}`, `${OUT}/${f}.wasm`); continue; }
   copyFileSync(`dist/${f}`, `${OUT}/${f}`);
 }
-const html = readFileSync(`${OUT}/index.html`, 'utf8').replace(/<meta http-equiv="Content-Security-Policy"[^>]*>\n?/, '');
+// the preview page also gets a short description for claude.ai's search (the live site doesn't need it)
+const SEARCH = 'A chess training web app for visualisation and blindfold play. You solve Lichess puzzles after picturing the moves before them, '
+  + 'race through puzzle storms and streaks where the pieces vanish after your first move, play blindfold games against a human-like engine '
+  + 'and do short board drills. It looks like a Lichess-style board beside a side panel; similar to blindfold chess trainers and puzzle rush.';
+const html = readFileSync(`${OUT}/index.html`, 'utf8').replace(/<meta http-equiv="Content-Security-Policy"[^>]*>\n?/, '')
+  .replace(/(<title>[^<]*<\/title>)/, `$1\n<meta name="claude:search" content="${SEARCH}">`);
 writeFileSync(`${OUT}/index.html`, html);
 const worker = readFileSync(`${OUT}/maia-worker.js`, 'utf8');
 if (!worker.includes('maia3-5m-q8.onnx')) throw new Error('model name not found in maia-worker.js');
