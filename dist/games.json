@@ -13,9 +13,17 @@
 },
 {"id":"rodzynski-alekhine-1913","white":"Rodzynski","black":"Alexander Alekhine","year":"1913","event":"Paris","result":"0-1","ending":"mate","moves":["e4","e5","Nf3","d6","Bc4","Nc6","c3","Bg4","Qb3","Qe7","Ng5","Nh6","Bxf7+","Nxf7","Nxf7","Qxf7","Qxb7","Kd7","Qxa8","Qc4","f3","Bxf3","gxf3","Nd4","d3","Qxd3","cxd4","Be7","Qxh8","Bh4#"]
 },
+{"id":"fischer-mcdermott-1964","white":"Bobby Fischer","black":"M. McDermott","year":"1964","event":"New York (simultaneous)","result":"1-0","ending":"resign","moves":["e4","e5","Bc4","Nf6","Nc3","Bc5","f4","d6","Nf3","Bg4","h3","Bxf3","Qxf3","Nc6","d3","Nd4","Qg3","Nxc2+","Kd1","Nxa1","Qxg7","Rf8","fxe5","dxe5","Rf1","Be7","Bg5","Nxe4","Nxe4","f5","Qxh7","Bxg5","Qg6+"]
+},
+{"id":"shirov-lapinski-1990","white":"Alexei Shirov","black":"J. Lapinski","year":"1990","event":"Daugavpils","result":"1-0","ending":"mate","moves":["e4","e5","f4","exf4","Nf3","g5","Bc4","g4","O-O","gxf3","Qxf3","Qf6","e5","Qxe5","Bxf7+","Kxf7","d4","Qxd4+","Be3","Qf6","Bxf4","Ke8","Nc3","Nc6","Nd5","Qg6","Rae1+","Be7","Bd6","Kd8","Qf8+","Bxf8","Bxc7#"]
+},
+{"id":"polgar-chilingirova-1988","white":"Judit Polgar","black":"Pavlina Chilingirova","year":"1988","event":"Thessaloniki Olympiad (women)","result":"1-0","ending":"resign","moves":["e4","c5","Nf3","Nc6","Bb5","g6","O-O","Bg7","c3","e5","d4","exd4","cxd4","Nxd4","Nxd4","cxd4","e5","Ne7","Bg5","O-O","Qxd4","Nc6","Qh4","Qb6","Nc3","Bxe5","Rae1","Bxc3","bxc3","Qxb5","Qh6","Qf5","Qxf8+"]
+},
 {"id":"paul-morphy-duke-karl-count-isouard-1858","white":"Paul Morphy","black":"Duke of Brunswick & Count Isouard","year":"1858","event":"Paris Opera","result":"1-0","ending":"mate","moves":["e4","e5","Nf3","d6","d4","Bg4","dxe5","Bxf3","Qxf3","dxe5","Bc4","Nf6","Qb3","Qe7","Nc3","c6","Bg5","b5","Nxb5","cxb5","Bxb5+","Nbd7","O-O-O","Rd8","Rxd7","Rxd7","Rd1","Qe6","Bxd7+","Nxd7","Qb8+","Nxb8","Rd8#"]
 },
 {"id":"tal-tringov-1964","white":"Mikhail Tal","black":"Georgi Tringov","year":"1964","event":"Amsterdam Interzonal","result":"1-0","ending":"resign","moves":["e4","g6","d4","Bg7","Nc3","d6","Nf3","c6","Bg5","Qb6","Qd2","Qxb2","Rb1","Qa3","Bc4","Qa5","O-O","e6","Rfe1","a6","Bf4","e5","dxe5","dxe5","Qd6","Qxc3","Red1","Nd7","Bxf7+","Kxf7","Ng5+","Ke8","Qe6+"]
+},
+{"id":"hammer-carlsen-2003","white":"Jon Ludvig Hammer","black":"Magnus Carlsen","year":"2003","event":"World Youth Championship U14, Halkidiki","result":"0-1","ending":"resign","moves":["Nf3","d6","d4","Nf6","Nbd2","g6","e4","Bg7","Bd3","O-O","O-O","Nc6","c3","e5","h3","Nh5","dxe5","Nf4","Bb5","Nxe5","Nxe5","Qg5","Ng4","Qxb5","Nb3","Ne2+","Kh1","Bxg4","hxg4","Rae8","Be3","Rxe4","Re1","Qh5+"]
 },
 {"id":"edward-lasker-thomas-1912","white":"Edward Lasker","black":"George Alan Thomas","year":"1912","event":"London (offhand)","result":"1-0","ending":"mate","moves":["d4","e6","Nf3","f5","Nc3","Nf6","Bg5","Be7","Bxf6","Bxf6","e4","fxe4","Nxe4","b6","Ne5","O-O","Bd3","Bb7","Qh5","Qe7","Qxh7+","Kxh7","Nxf6+","Kh6","Neg4+","Kg5","h4+","Kf4","g3+","Kf3","Be2+","Kg2","Rh2+","Kg1","Kd2#"]
 },
