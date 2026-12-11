@@ -22,7 +22,7 @@
   <button type="button" class="brand" data-go="home" aria-label="visuallychess: home"><svg class="logo" viewBox="0 0 312 272" width="32" height="28" aria-hidden="true"><use href="#knight"/></svg><span class="brand-text">visuallychess</span></button>
   <nav class="tabs" role="tablist">
     <button role="tab" data-tab="home" class="icon" aria-label="Home" title="Home"><svg class="tab-knight" viewBox="0 0 312 272" width="28" height="24" aria-hidden="true"><use href="#knight"/></svg><svg class="tab-house" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 11.5 12 4.5l8.5 7"/><path d="M6.2 9.6V19.5h11.6V9.6"/></svg></button>
-    <button role="tab" data-tab="train">Tactics</button>
+    <button role="tab" data-tab="train" id="tac-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="tac-menu">Tactics<svg class="caret" viewBox="0 0 10 6" width="10" height="6" aria-hidden="true"><path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
     <button role="tab" data-tab="opening">Opening</button>
     <button role="tab" data-tab="endgames">Endgame</button>
     <button role="tab" data-tab="games">Games</button>
@@ -31,6 +31,12 @@
     <button role="tab" data-tab="settings" class="icon" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></button>
   </nav>
 </header>
+<!-- Tactics: a drop-down under its tab (main.js): Tactics itself, Blind storm and Blind streak (src/runs.js) -->
+<div class="more-menu" id="tac-menu" role="menu" aria-label="Tactics" hidden>
+  <button type="button" role="menuitem" data-go="train">Tactics</button>
+  <button type="button" role="menuitem" data-go="storm">Blind storm</button>
+  <button type="button" role="menuitem" data-go="streak">Blind streak</button>
+</div>
 <!-- More: the drills (src/drills.js) and Memorisation (src/memo.js), a drop-down under the More tab (main.js) -->
 <div class="more-menu" id="more-menu" role="menu" aria-label="More" hidden>
   <button type="button" role="menuitem" data-drill="coord">Coordinates</button>
@@ -83,6 +89,10 @@
     <div id="dr-col" hidden>
       <div class="board-wrap"><div id="dr-board" class="cg-wrap"></div><div class="dr-ov" id="dr-ov" aria-live="polite"></div></div>
       <div class="eg-bottom dr-sidebox"><span id="dr-side"></span></div>
+    </div>
+    <div id="rn-col" hidden>
+      <div class="board-wrap"><div id="rn-board" class="cg-wrap"></div></div>
+      <div id="rn-an" class="an an-under" hidden></div>
     </div>
     <div class="board-wrap" id="pz-board"><div id="board" class="cg-wrap"></div></div>
     <div id="round-pop" class="board-pop page-pop" role="alertdialog" aria-labelledby="round-pop-title" aria-describedby="round-pop-text" hidden>
@@ -547,6 +557,39 @@
       </div>
     </div>
 
+    <!-- TACTICS → BLIND STORM / BLIND STREAK (src/runs.js): one pane for both; the run, then its result -->
+    <div class="pane" id="pane-runs" hidden>
+      <div class="rating-strip pane-head"><div class="ph-text"><b id="rn-name">Blind storm</b></div><div class="muted" id="rn-hs"></div></div>
+      <div class="box rn-play" id="rn-play">
+        <div class="dr-top">
+          <div class="dr-sc"><span class="muted small">Score</span><b id="rn-score">0</b></div>
+          <div class="dr-sc" id="rn-clockbox"><b id="rn-time">3:00</b></div>
+        </div>
+        <div class="dr-bar" id="rn-bar"><i></i></div>
+        <p class="muted small rn-desc" id="rn-desc"></p>
+        <ol id="rn-moves" class="moves" aria-live="polite"></ol>
+        <form id="rn-form" class="move-form" autocomplete="off">
+          <input id="rn-move" type="text" spellcheck="false" autocapitalize="off" autocorrect="off" enterkeyhint="send"
+                 placeholder="White to move, e.g. Nxe5" aria-label="Your move in algebraic notation">
+          <button type="submit" class="primary">Play</button>
+        </form>
+        <div id="rn-keypad" class="keypad" hidden></div>
+        <div id="rn-fb" class="feedback" role="status"></div>
+        <div class="actions rn-acts">
+          <button type="button" id="rn-skip" hidden>Skip this move</button>
+          <button type="button" id="rn-stop" hidden>Stop</button>
+        </div>
+      </div>
+      <div class="box dr-result" id="rn-result" hidden>
+        <div class="pop-title" id="rn-res-title">Run over</div>
+        <div class="dr-res"><b id="rn-res-score">0</b><span class="muted" id="rn-res-sub">puzzles solved</span></div>
+        <p class="rn-why" id="rn-res-why"></p>
+        <p class="feedback" id="rn-res-note"></p>
+        <div class="rn-list" id="rn-list"></div>
+        <div class="actions"><button type="button" class="primary" id="rn-again">Play again</button></div>
+      </div>
+    </div>
+
     <!-- MORE → MEMORISATION (src/memo.js): the games to learn and the memorised ones, adding a game, one game -->
     <div class="pane" id="pane-memo" hidden>
       <div class="hint" data-hint="memo" hidden><span>Browse a game until you know it, then play every move from memory, for both sides. Your first run without a mistake moves it up to Memorised.</span><button type="button" class="hint-x" aria-label="Close this tip" title="Close this tip">✕</button></div>
@@ -619,6 +662,14 @@
         </table>
         <div class="fig"><svg id="chart-t" class="chart" role="img" aria-label="Tactics rating history per number of hidden plies"></svg></div>
         <div id="legend-t" class="legend"></div>
+      </div>
+      <div class="box" id="st-runs">
+        <h2>Blind storm &amp; streak</h2>
+        <p class="muted small">High scores (puzzles solved in one run, under Tactics); the average is of your last 10 runs.</p>
+        <table class="rtable">
+          <thead><tr><th>Mode</th><th>Best</th><th>This week</th><th>Average</th><th>Runs</th></tr></thead>
+          <tbody id="rn-stats"></tbody>
+        </table>
       </div>
       <div class="box" id="st-opening">
         <h2>Openings</h2>

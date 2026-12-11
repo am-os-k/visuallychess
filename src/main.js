@@ -12,6 +12,7 @@ import { initMemo } from './memo.js';
 import { createAnalysis } from './analysis.js';
 import { initPlay, PLAY_VIEWS, playSettings } from './play.js';
 import { initDrills, drillSettings, DRILL_ROWS } from './drills.js';
+import { initRuns, RUN_NAMES } from './runs.js';
 import { FEATURES, parkFeatures, isOn, testFeatures, setTestFeatures } from './features.js';
 import { LICHESS, startLogin, loadAuth, onAuthChange, checkAuth, logout } from './lichess.js';
 import { createSync } from './sync.js';
@@ -20,7 +21,7 @@ import { TIME_CONTROLS, tcName, tcSpeed } from './timecontrol.js';
 import { net } from './net.js';
 import { interpret, sameMove, normalise, resolveMove, isPromotion, notationPrefs } from './notation.js';
 import { normaliseProgress, mergeProgress, deriveRatings, newId, makeBackup, readBackup, compare, counts,
-  unionSavedLines, NEW_RATING, provisional, PUZZLE_RD, opTrack, roundStart, roundsOf, isRated, maiaKey, drillStats } from './progress-model.js';
+  unionSavedLines, NEW_RATING, provisional, PUZZLE_RD, opTrack, roundStart, roundsOf, isRated, maiaKey, drillStats, runStats } from './progress-model.js';
 import { loadMeta, saveMeta, backupFileName, canShareFile, shareFirst, downloadFile, shareFile, keepStorage,
   backupStatus, ago, REMIND_EVERY } from './backup.js';
 import { $, esc } from './util.js';
@@ -285,7 +286,7 @@ function lookFor(el) {
   if (settings.board !== 'brown') el.classList.add('t-' + settings.board);
   el.classList.toggle('coords', settings.coords);
 }
-function applyBoardLook() { applyInputPrefs(); document.body.classList.toggle('compact-moves', settings.moveRows === 'compact'); lookFor(boardEl); for (const id of ['eg-board', 'gm-board', 'pl-board', 'dr-board']) { const el = document.getElementById(id); if (el) lookFor(el); } }
+function applyBoardLook() { applyInputPrefs(); document.body.classList.toggle('compact-moves', settings.moveRows === 'compact'); lookFor(boardEl); for (const id of ['eg-board', 'gm-board', 'pl-board', 'dr-board', 'rn-board']) { const el = document.getElementById(id); if (el) lookFor(el); } }
 
 // ------------------------------------------------------------------ puzzles --
 let PUZZLES = [];
@@ -439,11 +440,13 @@ const blindFen = () => (cur.mode === 'opening' && settings.opView === 'empty' ? 
 
 function syncBoards() {
   const eg = currentTab === 'endgames', gm = currentTab === 'games', dr = currentTab === 'drills', mm = currentTab === 'memo';
-  const other = eg || gm || dr || mm;
+  const rn = RUN_TABS.has(currentTab);
+  const other = eg || gm || dr || mm || rn;
   const noBoard = !other && trainMode === 'opening' && settings.opView === 'none' && cur && !cur.done;
   $('eg-col').hidden = !eg; $('gm-col').hidden = !gm;
   $('dr-col').hidden = !(dr && drillsUI?.hasBoard());
   $('mm-col').hidden = !(mm && memoUI?.hasBoard());
+  $('rn-col').hidden = !rn;
   $('pz-board').hidden = other || noBoard;
   $('pz-none').hidden = !noBoard;
   $('review').hidden = other || !(cur && cur.done);
@@ -978,7 +981,7 @@ function bindSettings() {
 // the box gets inputmode="none" so phones don't open their own keyboard. "Play" submits the box's
 // form, so each section handles the move exactly as if Enter was pressed. A keypad right after a
 // hidden form is hidden too (CSS).
-const KEYPADS = [['keypad', 'move-in'], ['eg-keypad', 'eg-move'], ['pl-keypad', 'pl-move'], ['gm-keypad', 'gm-move']];
+const KEYPADS = [['keypad', 'move-in'], ['eg-keypad', 'eg-move'], ['pl-keypad', 'pl-move'], ['gm-keypad', 'gm-move'], ['rn-keypad', 'rn-move']];
 function applyKeypad() {
   for (const [kid, iid] of KEYPADS) {
     const k = $(kid), inp = $(iid);
@@ -1039,9 +1042,9 @@ function renderOverview() {
   // today
   const att = since(p.attempts, today), solved = att.filter((a) => a.ok).length;
   const eg = since(p.endgames || [], today).length, mg = since(games, today).length, runs = since(p.drills || [], today).length;
-  const mm = since(p.memo || [], today).length;
+  const mm = since(p.memo || [], today).length, pz = since(p.pzruns || [], today).length;
   const todayTxt = [att.length ? `${plural(att.length, 'puzzle')}, ${solved.toLocaleString()} solved` : 'no puzzles yet',
-    eg && plural(eg, 'endgame'), mg && `${plural(mg, 'game')} vs Maia`, runs && plural(runs, 'drill run'), mm && `${plural(mm, 'game')} from memory`].filter(Boolean).join(' · ');
+    eg && plural(eg, 'endgame'), mg && `${plural(mg, 'game')} vs Maia`, runs && plural(runs, 'drill run'), pz && plural(pz, 'storm or streak run'), mm && `${plural(mm, 'game')} from memory`].filter(Boolean).join(' · ');
   // ratings played in the last 7 days (the most played first), each with its change in those 7 days
   const moved = [];
   const n = new Map();
@@ -1074,6 +1077,10 @@ function renderOverview() {
   $('st-sum-list').innerHTML = `<dt>Today</dt><dd>${esc(todayTxt)}</dd>`
     + `<dt>Last 7 days</dt><dd>${ratingsHtml}</dd>`
     + `<dt>Drill high scores</dt><dd>${drills || '<span class="muted">No 1:00 drill runs yet (under More).</span>'}</dd>`;
+  // Blind storm and streak, once played
+  const pzHigh = ['storm', 'streak'].map((k) => [k, runStats(p, k)]).filter(([, st]) => st)
+    .map(([k, st]) => `<span class="sum-i">${RUN_NAMES[k]} <b>${st.best}</b></span>`).join('');
+  if (pzHigh) $('st-sum-list').innerHTML += `<dt>Storm &amp; streak</dt><dd>${pzHigh}</dd>`;
 }
 
 function renderStats() {
@@ -1158,6 +1165,7 @@ function renderStats() {
   drawChart('chart-m', 'legend-m', mSeries, 'Your ratings against Maia will appear here.');
   renderThemeStats();
   drillsUI.renderStats($('dr-stats'));
+  runsUI.renderStats($('rn-stats'));
   if (memoUI) memoUI.renderStats($('st-memo'), $('mm-stats')); else $('st-memo').hidden = true;
 }
 // trackKey() for a mode other than the current one
@@ -1251,6 +1259,7 @@ function describe(c, runsWord = null) {
   if (c.maia) parts.push(plural(c.maia, 'Maia game'));
   if (c.miniatures) parts.push(plural(c.miniatures, 'miniature'));
   if (c.drills) parts.push(plural(c.drills, 'drill run'));
+  if (c.pzruns) parts.push(plural(c.pzruns, 'storm or streak run'));
   if (c.memo) parts.push(plural(c.memo, 'memorisation run'));
   if (c.mygames) parts.push(plural(c.mygames, 'own game'));
   if (runsWord && c.runs) parts.push(plural(c.runs, runsWord));
@@ -1421,7 +1430,10 @@ function bindData() {
 // Pages: home (the first page on a first visit; the home icon), about (only from the home page),
 // the four training sections, stats and settings. Home, about, stats and settings have no board.
 // The app reopens on the page used last.
-const PANES = ['home', 'about', 'train', 'endgames', 'games', 'drills', 'memo', 'stats', 'settings'];
+const PANES = ['home', 'about', 'train', 'endgames', 'games', 'drills', 'memo', 'runs', 'stats', 'settings'];
+// Tactics → Blind storm and Blind streak (src/runs.js): two pages that share one pane, as Tactics and Opening do
+const RUN_TABS = new Set(['storm', 'streak']);
+const paneOf = (name) => (name === 'opening' ? 'train' : RUN_TABS.has(name) ? 'runs' : name);
 const NO_BOARD = new Set(['home', 'about', 'stats', 'settings']);
 const KEY_TAB = 'bt.v1.tab';
 // Stats and Settings open over the page you were on, and pressing their icon again takes you back
@@ -1459,67 +1471,88 @@ function restorePage(e) {
   to();
   requestAnimationFrame(() => { if (Math.abs(window.scrollY - e.y) > 2) to(); });   // a board drawn late
 }
-// More: a drop-down of the drills under its tab, and Memorisation below them. Picking a drill opens
-// it (its options and Start).
-function openMore() {
-  const btn = $('more-btn'), m = $('more-menu');
+// Drop-downs under two tabs: Tactics (Tactics, Blind storm, Blind streak) and More (the drills, then
+// Memorisation). With a mouse a menu opens as the pointer comes over its tab and closes when it leaves
+// tab and menu; a click on Tactics opens Tactics itself, a click on More only opens its menu. A tap
+// (touch screens) or Enter / Space (keyboard) on either tab opens or closes its menu.
+const MENUS = { 'tac-btn': 'tac-menu', 'more-btn': 'more-menu' };
+let menuOpen = null, menuTimer = 0, tabPointer = '';
+function openMenu(id) {
+  if (menuOpen && menuOpen !== id) closeMenus();
+  const btn = $(id), m = $(MENUS[id]);
+  menuOpen = id;
   m.hidden = false;
   btn.setAttribute('aria-expanded', 'true');
   for (const b of m.querySelectorAll('[data-drill]')) b.setAttribute('aria-current', String(currentTab === 'drills' && b.dataset.drill === settings.dr?.cur));
-  m.querySelector('[data-memo]')?.setAttribute('aria-current', String(currentTab === 'memo'));
+  for (const b of m.querySelectorAll('[data-go]')) b.setAttribute('aria-current', String(currentTab === b.dataset.go));
   const r = btn.getBoundingClientRect(), w = m.offsetWidth;
   m.style.top = `${Math.round(r.bottom + 4)}px`;
   m.style.left = `${Math.round(Math.max(6, Math.min(r.left + r.width / 2 - w / 2, document.documentElement.clientWidth - w - 6)))}px`;
 }
-function closeMore() {
-  const m = $('more-menu');
-  if (m.hidden) return;
-  m.hidden = true;
-  $('more-btn').setAttribute('aria-expanded', 'false');
+function closeMenus() {
+  clearTimeout(menuTimer);
+  if (!menuOpen) return;
+  $(MENUS[menuOpen]).hidden = true;
+  $(menuOpen).setAttribute('aria-expanded', 'false');
+  menuOpen = null;
 }
-function bindMore() {
-  const m = $('more-menu');
-  m.onclick = (e) => {
-    if (e.target.closest('[data-memo]')) { closeMore(); showTab('memo'); return; }
+function bindMenus() {
+  $('more-menu').onclick = (e) => {
+    if (e.target.closest('[data-memo]')) { closeMenus(); showTab('memo'); return; }
     const b = e.target.closest('[data-drill]'); if (!b) return;
-    closeMore();
+    closeMenus();
     drillsUI.select(b.dataset.drill);
     showTab('drills');
   };
-  document.addEventListener('pointerdown', (e) => { if (!m.hidden && !m.contains(e.target) && !e.target.closest('#more-btn')) closeMore(); }, true);
+  // (the Tactics menu's items are [data-go] links: the page-wide handler in bind() opens them)
+  for (const [id, mid] of Object.entries(MENUS)) {
+    const enter = (e) => { if (e.pointerType !== 'mouse') return; clearTimeout(menuTimer); if (menuOpen !== id) openMenu(id); };
+    const leave = (e) => {
+      if (e.pointerType !== 'mouse') return;
+      clearTimeout(menuTimer);
+      menuTimer = setTimeout(() => { if (menuOpen === id) closeMenus(); }, 250);   // time to cross the gap to the menu
+    };
+    for (const el of [$(id), $(mid)]) { el.addEventListener('pointerenter', enter); el.addEventListener('pointerleave', leave); }
+  }
+  document.querySelector('.tabs').addEventListener('pointerdown', (e) => { tabPointer = e.pointerType; }, true);
+  document.addEventListener('pointerdown', (e) => {
+    if (menuOpen && !$(MENUS[menuOpen]).contains(e.target) && !e.target.closest(`#${menuOpen}`)) closeMenus();
+  }, true);
   document.addEventListener('keydown', (e) => {
-    if (m.hidden) return;
-    const items = [...m.querySelectorAll('[role=menuitem]')], i = items.indexOf(document.activeElement);
-    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeMore(); $('more-btn').focus(); }
+    if (!menuOpen) return;
+    const items = [...$(MENUS[menuOpen]).querySelectorAll('[role=menuitem]')], i = items.indexOf(document.activeElement);
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); const id = menuOpen; closeMenus(); $(id).focus(); }
     else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault(); e.stopPropagation();
       const n = items.length, down = e.key === 'ArrowDown';   // from outside the list: the first or the last item
       items[i < 0 ? (down ? 0 : n - 1) : (i + (down ? 1 : n - 1)) % n]?.focus();
     }
   }, true);
-  window.addEventListener('resize', closeMore);
-  window.addEventListener('scroll', closeMore, { passive: true });
+  window.addEventListener('resize', closeMenus);
+  window.addEventListener('scroll', closeMenus, { passive: true });
 }
 
 // back: the trail entry when going back from Stats/Settings (goBack), to put the page back as it was
 function showTab(name, back = null) {
-  if (name !== 'opening' && !PANES.includes(name)) name = 'home';
+  if (!PANES.includes(paneOf(name))) name = 'home';
   if (back) saveTrail(); else if (name !== currentTab) noteTrail(name);
   if (tuning) setTune(tuning, false);
   const moved = name !== currentTab;
   currentTab = name;
-  for (const b of document.querySelectorAll('.tabs button')) b.setAttribute('aria-selected', String(b.dataset.tab === name || (name === 'memo' && b.id === 'more-btn')));
+  for (const b of document.querySelectorAll('.tabs button')) {
+    b.setAttribute('aria-selected', String(b.dataset.tab === name || (name === 'memo' && b.id === 'more-btn') || (RUN_TABS.has(name) && b.id === 'tac-btn')));
+  }
   for (const [t, label] of [['stats', 'Stats'], ['settings', 'Settings']]) {
     const b = document.querySelector(`.tabs [data-tab="${t}"]`), l = t === name ? `Close ${label.toLowerCase()}` : label;
     b.title = l; b.setAttribute('aria-label', l);
   }
-  const pane = name === 'opening' ? 'train' : name;
+  const pane = paneOf(name);
   for (const t of PANES) $('pane-' + t).hidden = t !== pane;
   // the drills under More: only Coordinates has a board
   $('layout').classList.toggle('noboard', NO_BOARD.has(name) || (name === 'drills' && !drillsUI.hasBoard())
     || (name === 'games' && !!playUI && !playUI.hasBoard()) || (name === 'memo' && !memoUI?.hasBoard()));
   placePlayControls();
-  closeMore();
+  closeMenus();
   try { localStorage.setItem(KEY_TAB, name); } catch { /* storage off */ }
   if (moved && !back) window.scrollTo(0, 0);
   if (name === 'train' || name === 'opening') setTrainMode(name === 'opening' ? 'opening' : 'tactics');
@@ -1529,6 +1562,7 @@ function showTab(name, back = null) {
   if (name === 'games') playUI.show(); else playUI.hide();
   if (name === 'drills') drillsUI.show(); else drillsUI.hide();
   if (name === 'memo') memoUI?.show(); else memoUI?.hide();
+  if (RUN_TABS.has(name)) runsUI.show(name); else runsUI.hide();
   if (name === 'train' || name === 'opening') cg.redrawAll();   // (a redraw of a hidden board would draw NaN arrows)
   if (name === 'stats') { if (!back || stView.op == null) initStatsViews(); renderStats(); }   // back: the views you picked stay
   if (name === 'settings') { renderSettings(); renderBackup(); renderAccount(); refreshAccount(); }
@@ -1672,11 +1706,17 @@ function setTune(sec, on) {
 function bind() {
   document.querySelector('.tabs').onclick = (e) => {
     const b = e.target.closest('button'); if (!b) return;
-    if (b.id === 'more-btn') { if ($('more-menu').hidden) openMore(); else closeMore(); return; }
+    if (MENUS[b.id]) {
+      // a mouse click (not the keyboard: detail 0): More keeps its menu open, Tactics opens Tactics
+      const mouse = e.detail > 0 && tabPointer === 'mouse';
+      if (!mouse) { if (menuOpen === b.id) closeMenus(); else openMenu(b.id); return; }
+      if (b.id === 'more-btn') { openMenu(b.id); return; }
+      closeMenus();
+    }
     if (OVERLAYS.has(b.dataset.tab) && b.dataset.tab === currentTab) goBack();   // pressed again: back where you were
     else showTab(b.dataset.tab);
   };
-  bindMore();
+  bindMenus();
   // links between pages (home cards, about, the name in the header)
   document.addEventListener('click', (e) => { const g = e.target.closest('[data-go]'); if (g) { e.preventDefault(); showTab(g.dataset.go); } });
   $('update-box').onclick = () => location.reload();   // the new version is already installed (sw.js)
@@ -1745,6 +1785,8 @@ function bind() {
   playUI = initPlay({ settings, save: saveSettings, get progress() { return progress; }, saveProgress, boardLook: lookFor,
     closeSettings: () => setTune('games', false), layout: gamesLayout });
   drillsUI = initDrills({ settings, save: saveSettings, get progress() { return progress; }, saveProgress, boardLook: lookFor });
+  runsUI = initRuns({ settings, save: saveSettings, get progress() { return progress; }, saveProgress, boardLook: lookFor,
+    puzzles: () => PUZZLES, seen: () => seen });
   $('op-plies').oninput = (e) => showOpBin(opStops()[Number(e.target.value)]);
   $('op-plies').onchange = (e) => { settings.opBin = opStops()[Number(e.target.value)]; changed(true); };
   $('op-pairs').onchange = (e) => { settings.opPairs = e.target.checked; fixOpBin(); changed(true); };
@@ -1763,7 +1805,7 @@ function bind() {
     else { syncBoards(); renderRating(); }
   };
 }
-let openingsUI = null, endgameUI = null, memoUI = null, playUI = null, drillsUI = null;
+let openingsUI = null, endgameUI = null, memoUI = null, playUI = null, drillsUI = null, runsUI = null;
 
 // Narrow layout (board above the panel, as on phones): the move box, result and buttons of the
 // endgame trainer and of Maia games go right under the section's top line instead of below the move list.
@@ -1895,6 +1937,7 @@ async function init() {
   upgradeStoredProgress();
   renderOpView();
   nextPuzzle();
+  runsUI.ready();   // Blind storm / streak opened before the puzzles were in
 }
 // Results saved before format 2 get their ids (done by normaliseProgress) and the puzzle's RD,
 // so ratings can be recalculated from the results alone; then the upgraded copy is saved.
@@ -1913,4 +1956,4 @@ function upgradeStoredProgress() {
 init();
 
 // Read-only hook for automated tests.
-window.__bt = { showTab: (t) => showTab(t), tune: (sec, on = true) => setTune(sec, on), get tab() { return currentTab; }, choose: () => choosePuzzle(), get cur() { return cur; }, get board() { return cg; }, get progress() { return progress; }, pool, get eg() { return endgameUI?.state; }, egStart: (p) => endgameUI?.start(p), get memo() { return memoUI?.state; }, get pl() { return playUI?.state; }, maia, get drills() { return drillsUI; } };
+window.__bt = { showTab: (t) => showTab(t), tune: (sec, on = true) => setTune(sec, on), get tab() { return currentTab; }, choose: () => choosePuzzle(), get cur() { return cur; }, get board() { return cg; }, get progress() { return progress; }, pool, get eg() { return endgameUI?.state; }, egStart: (p) => endgameUI?.start(p), get memo() { return memoUI?.state; }, get pl() { return playUI?.state; }, maia, get drills() { return drillsUI; }, get runs() { return runsUI; } };

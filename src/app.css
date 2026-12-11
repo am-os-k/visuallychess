@@ -607,3 +607,13 @@ details.fold .op-pick{border-bottom:0;margin-top:0}
 .pl-legal button{min-height:44px;border:2px solid var(--accent);border-radius:6px;background:var(--box);color:var(--strong);font-size:18px;cursor:pointer;touch-action:manipulation;font-variant-numeric:tabular-nums}
 .pl-legal button:hover{background:var(--box2)}
 .layout.noboard #pl-moves{max-height:40vh}
+/* Tactics → Blind storm and Blind streak (src/runs.js); the score, clock and result look like the drills' */
+.rn-desc{margin:8px 0 4px}
+.rn-desc[hidden]{display:none}
+.rn-acts{justify-content:flex-end}
+.rn-why{margin:6px 0 2px}
+.rn-why .bad{color:var(--bad);font-weight:600}
+.rn-list{display:flex;flex-wrap:wrap;gap:4px;justify-content:center;margin:8px 0 12px}
+.rn-list[hidden]{display:none}
+.rn-list a{padding:2px 7px;border-radius:4px;background:var(--box2);font-size:13px;text-decoration:none;font-variant-numeric:tabular-nums}
+.rn-list a.ok{color:var(--good)}.rn-list a.bad{color:var(--bad)}

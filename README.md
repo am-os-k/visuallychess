@@ -119,6 +119,26 @@ end are saved, as `progress.drills` entries `{ u, t, d, s, m }` (drill key such 
 high score: Stats → Drills (best, average of the last 10, runs; coordinates runs from before the per-side
 scores show as "either side"). Test: `test-drills.mjs`.
 
+## Tactics: Blind storm and Blind streak (December 2026)
+
+The **Tactics** tab opens a drop-down (like More): Tactics itself, **Blind storm** and **Blind streak**
+(`src/runs.js`, `#pane-runs`, pages `storm` and `streak`). With a mouse both drop-downs open on hover; a
+click on Tactics opens Tactics, a click on More only its menu; a tap or Enter/Space opens a menu.
+
+Lichess's Puzzle Storm and Puzzle Streak, played blind: each puzzle starts on a normal board, the
+opponent's last move is played, you make your first move with the pieces in view, and from then on the
+pieces are hidden (last move marked, the opponent's reply as an arrow if that setting is on). One wrong or
+impossible move ends the run in both modes. Storm: 3:00 from your first move, one colour per run. Streak:
+no clock, one skip per run (plays the move you're stuck on, as on Lichess), kept over a reload
+(`bt.v1.streak`). The difficulty follows Lichess's own curves exactly (lila `StormSelector.scala`: 137
+puzzles from ~1050 to ~2500; `PuzzleStreak.scala`: 149 from ~1050 to ~2800). Puzzles come from the app's
+puzzle file, only those with at least two moves of yours; fresh ones first (not played in Tactics/Opening,
+nor among the last 3,000 storm/streak puzzles on this device, `bt.v1.runseen`).
+
+Finished runs are `progress.pzruns` entries `{ u, t, m: 'storm' | 'streak', s, end, hi }` (a log older
+builds and the sync function carry along, so no MODEL change). A storm you leave or stop doesn't count.
+Stats → Blind storm & streak: best, best this week, average of the last 10, runs. Test: `test-runs.mjs`.
+
 ## Build
 
     npm install

@@ -18,6 +18,9 @@
 //   memo[], mygames[]  More → Memorisation: finished runs from memory and the games you added
 //                 (src/memo.js). Logs this build doesn't list in KNOWN, so builds from before them
 //                 and the sync server carry them along unchanged (no MODEL change).
+//   pzruns[]      Tactics → Blind storm and Blind streak (src/runs.js): { u, t, m: 'storm' | 'streak',
+//                 s: puzzles solved, end: 'mistake' | 'time' | 'all' | 'stop', hi: hardest solved };
+//                 the best score per mode is its high score. Not in KNOWN either (like memo).
 //   drills[]      timed runs of the drills under More: { u, t, d: drill key (e.g. "coord:find",
 //                 "colour", "knight:path"), s: score, m: mistakes }; the best score per drill is its high score
 //   del[]         ids of results removed afterwards (e.g. a retried endgame), so they stay removed
@@ -123,6 +126,15 @@ export function drillStats(p, d) {
   const last10 = runs.slice(-10);
   return { best: Math.max(...runs.map((x) => x.s)), n: runs.length, last: runs[runs.length - 1],
     avg: last10.reduce((a, x) => a + x.s, 0) / last10.length };
+}
+/** High score of Blind storm or Blind streak (m): { best, week: best of the last 7 days, n, avg of
+ *  the last 10, last } or null. now: for tests. */
+export function runStats(p, m, now = Date.now()) {
+  const runs = (Array.isArray(p.pzruns) ? p.pzruns : []).filter((x) => x.m === m && Number.isFinite(x.s)).sort(byTime);
+  if (!runs.length) return null;
+  const last10 = runs.slice(-10), week = runs.filter((x) => x.t >= now - 7 * 864e5);
+  return { best: Math.max(...runs.map((x) => x.s)), week: week.length ? Math.max(...week.map((x) => x.s)) : null,
+    n: runs.length, last: runs[runs.length - 1], avg: last10.reduce((a, x) => a + x.s, 0) / last10.length };
 }
 /** A puzzle's thumbs up (1) or down (-1): its latest vote, or 0. */
 export function voteOf(p, id) {
@@ -263,17 +275,17 @@ export function deriveRatings(p, { puzzleRd, puzzlePly } = {}) {
 export function resultIds(p) {
   const ids = (l) => new Set((Array.isArray(l) ? l : []).map((x) => x.u));
   return { attempts: ids(p.attempts), endgames: ids(p.endgames), maia: ids(p.maia?.games), drills: ids(p.drills),
-    memo: ids(p.memo), mygames: ids(p.mygames) };
+    memo: ids(p.memo), mygames: ids(p.mygames), pzruns: ids(p.pzruns) };
 }
 export function counts(p) {
   return { attempts: p.attempts.length, endgames: p.endgames.length, maia: p.maia?.games?.length || 0,
     miniatures: Object.values(p.games).filter((g) => g.n > 0).length, drills: (p.drills || []).length,
-    memo: (p.memo || []).length, mygames: (p.mygames || []).length };
+    memo: (p.memo || []).length, mygames: (p.mygames || []).length, pzruns: (p.pzruns || []).length };
 }
 /** Number of results in p newer than time t (for the backup reminder). */
 export function resultsSince(p, t) {
   let n = 0;
-  for (const list of [p.attempts, p.endgames, p.maia?.games || [], p.drills || [], p.memo || []]) for (const x of list) if (x.t > t) n++;
+  for (const list of [p.attempts, p.endgames, p.maia?.games || [], p.drills || [], p.memo || [], p.pzruns || []]) for (const x of list) if (x.t > t) n++;
   return n;
 }
 /** What changed from `before` to `after` (e.g. a merge): results added and removed, per kind. */

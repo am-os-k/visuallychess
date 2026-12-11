@@ -1,0 +1,241 @@
+// Tactics → Blind storm and Blind streak (src/runs.js): Lichess's curves, puzzles with at least two
+// moves of yours, the pieces hidden after your first move, one mistake ends a run, the storm's 3:00
+// clock and single colour, the streak's one skip and its survival of a reload, runs saved
+// (progress.pzruns) and merged, high scores in Stats; the Tactics drop-down (hover with a mouse, a
+// click on Tactics opens Tactics, a click on More only its menu; a tap opens a menu). Computer and
+// phone sizes. Screenshots go to /tmp/runs-*.png.
+// Needs dist/ served on :8765.   node test-runs.mjs
+import puppeteer from 'puppeteer-core';
+import { readFileSync, readdirSync } from 'node:fs';
+import { mergeProgress, normaliseProgress, runStats, progressSince, counts } from './src/progress-model.js';
+import { CURVES, band, pickRun, eligible } from './src/runs.js';
+
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+let failures = 0;
+const check = (ok, msg, extra = '') => { console.log(`${ok ? 'PASS' : 'FAIL'} ${msg}${extra ? ' — ' + extra : ''}`); if (!ok) failures++; };
+
+// ---------------------------------------------------------------- model ---
+const a = normaliseProgress({ pzruns: [{ u: 'r1', t: 10, m: 'storm', s: 12, end: 'mistake' }, { u: 'r2', t: 11, m: 'streak', s: 5, end: 'mistake' }] });
+const b2 = normaliseProgress({ pzruns: [{ u: 'r3', t: 20, m: 'storm', s: 19, end: 'time' }, { u: 'r1', t: 10, m: 'storm', s: 12, end: 'mistake' }] });
+const m = mergeProgress(a, b2), m2 = mergeProgress(b2, a);
+check(m.pzruns.length === 3 && JSON.stringify(m.pzruns) === JSON.stringify(m2.pzruns), 'storm/streak runs merge as a union, in any order');
+const st = runStats(m, 'storm', 30);
+check(st.best === 19 && st.n === 2 && st.week === 19 && Math.abs(st.avg - 15.5) < 1e-9, 'storm high score, best this week, average, runs', JSON.stringify(st));
+check(runStats(m, 'storm', 30 + 8 * 864e5).week === null, 'nothing this week after 8 days');
+check(runStats(normaliseProgress({}), 'streak') === null, 'no runs, no high score');
+check(mergeProgress(m, normaliseProgress({ clearedAt: 15 })).pzruns.length === 1, 'a reset clears older runs');
+check(progressSince(m, 15).pzruns.length === 1 && counts(m).pzruns === 3, 'sync sends new runs; backups count them');
+
+// ---------------------------------------------------------------- curves ---
+check(CURVES.storm.reduce((s, [, n]) => s + n, 0) === 137 && CURVES.streak.reduce((s, [, n]) => s + n, 0) === 149, 'Lichess curves: 137 storm, 149 streak puzzles');
+check(String(band(1050)) === '1000,1100' && String(band(1900)) === '1830,2000' && String(band(2799)) === '2650,2800', 'rating bands around the targets', `${band(1050)} ${band(1900)} ${band(2799)}`);
+const file = readdirSync('dist').find((f) => /^puzzles-.*\.json$/.test(f));
+const data = JSON.parse(readFileSync(`dist/${file}`, 'utf8'));
+const pz = data.rows.map((r) => ({ id: r[0], ss: r[3], hlen: r[2] ? 1 : 0, st: r[20] || '', rating: r[5], color: r[4] === 'w' ? 'white' : 'black' }));
+const pool = pz.filter(eligible);
+check(pool.length > 80000 && pool.every((p) => p.ss.split(' ').length >= 3), 'pool: only puzzles with at least two moves of yours', String(pool.length));
+for (const mode of ['storm', 'streak']) {
+  const run = pickRun(pool, mode, { color: mode === 'storm' ? 'black' : null });
+  const n = CURVES[mode].reduce((s, [, k]) => s + k, 0);
+  check(run.length === n && new Set(run.map((p) => p.id)).size === n, `${mode}: a full run of distinct puzzles`, String(run.length));
+  check(run.every((p, i) => !i || run[i - 1].rating <= p.rating), `${mode}: easiest first`);
+  check(run[0].rating >= 1000 && run[n - 1].rating <= (mode === 'storm' ? 2500 : 2800), `${mode}: ratings ${run[0].rating}–${run[n - 1].rating}`);
+  if (mode === 'storm') check(run.every((p) => p.color === 'black'), 'storm: one colour for the whole run');
+}
+const firstBand = pool.filter((p) => p.rating >= 1000 && p.rating <= 1100).map((p) => p.id);
+const avoid = new Set(firstBand.slice(0, firstBand.length - 3));
+const fr = pickRun(pool, 'storm', { fresh: (p) => !avoid.has(p.id) });
+check(fr.slice(0, 7).filter((p) => !avoid.has(p.id)).length === 3, 'fresh puzzles first, played ones only to fill up');
+
+// ------------------------------------------------------------------ app ---
+const b = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome', headless: 'new', args: ['--no-sandbox'] });
+const errors = [];
+async function open(vp, ctx0 = null) {
+  const ctx = ctx0 || await b.createBrowserContext();
+  const page = await ctx.newPage();
+  page.on('pageerror', (e) => errors.push(String(e)));
+  await page.setViewport(vp);
+  await page.evaluateOnNewDocument(() => { try { if (!localStorage.getItem('bt.v1.tab')) localStorage.setItem('bt.v1.tab', 'home'); } catch { /* */ } });
+  await page.goto('http://localhost:8765/', { waitUntil: 'networkidle0' });
+  await page.waitForFunction(() => window.__bt && window.__bt.runs && window.__bt.cur, { timeout: 60e3 });
+  return page;
+}
+const vis = (page, sel) => page.$eval(sel, (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== 'hidden'; }).catch(() => false);
+const S = (page) => page.evaluate(() => window.__bt.runs.state);
+const ready = (page) => page.waitForFunction(() => { const s = window.__bt.runs.state; return s.puzzle && s.puzzle.ready && !s.puzzle.busy && !s.puzzle.done; }, { timeout: 5000 });
+async function type(page, san) { await page.$eval('#rn-move', (e) => { e.value = ''; }); await page.type('#rn-move', san); await page.keyboard.press('Enter'); }
+// the right move now, from the solution (SAN of the puzzle's file)
+const right = async (page) => { const s = await S(page); return s.puzzle.solution[s.puzzle.step]; };
+async function solveOne(page) {
+  const i0 = (await S(page)).i;
+  for (let k = 0; k < 20; k++) {
+    await ready(page).catch(() => {});
+    const s = await S(page);
+    if (s.i !== i0 || s.over) break;
+    await type(page, await right(page));
+    await wait(30);
+  }
+  await page.waitForFunction((i) => window.__bt.runs.state.i > i || window.__bt.runs.state.over, {}, i0);
+}
+
+// --- computer: the Tactics drop-down ---
+let page = await open({ width: 1280, height: 860 });
+const tabs = await page.$$eval('.tabs button', (bs) => bs.map((x) => x.dataset.tab));
+check(tabs.join() === 'home,train,opening,endgames,games,drills,stats,settings', 'tabs unchanged', tabs.join());
+const box = async (sel) => page.$eval(sel, (e) => { const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
+let p0 = await box('#tac-btn');
+await page.mouse.move(p0.x, p0.y);
+await wait(60);
+check(await vis(page, '#tac-menu'), 'mouse over Tactics: its menu opens');
+const items = await page.$$eval('#tac-menu [role=menuitem]', (bs) => bs.map((x) => x.textContent));
+check(items.join() === 'Tactics,Blind storm,Blind streak', 'menu: Tactics, Blind storm, Blind streak', items.join());
+await page.screenshot({ path: '/tmp/runs-menu.png' });
+await page.mouse.move(640, 600);
+await wait(400);
+check(!(await vis(page, '#tac-menu')), 'mouse away: the menu closes');
+await page.click('#tac-btn');
+await wait(80);
+check(await page.evaluate(() => window.__bt.tab) === 'train', 'a click on Tactics opens Tactics');
+p0 = await box('#more-btn');
+await page.mouse.move(p0.x, p0.y);
+await wait(60);
+check(await vis(page, '#more-menu') && !(await vis(page, '#tac-menu')), 'mouse over More: its menu opens (and only it)');
+await page.click('#more-btn');
+await wait(80);
+check(await vis(page, '#more-menu') && await page.evaluate(() => window.__bt.tab) === 'train', 'a click on More changes nothing: the menu stays open');
+await page.mouse.move(640, 600); await wait(400);
+await page.focus('#tac-btn'); await page.keyboard.press('Enter'); await wait(60);
+check(await vis(page, '#tac-menu'), 'keyboard: Enter on Tactics opens its menu');
+await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowDown'); await page.keyboard.press('Enter');
+await wait(150);
+check(await page.evaluate(() => window.__bt.tab) === 'storm', 'arrow keys + Enter open Blind storm');
+
+// --- Blind storm ---
+await page.waitForFunction(() => window.__bt.runs.state.puzzle?.ready);
+let s = await S(page);
+check(await vis(page, '#rn-board') && await vis(page, '#rn-move') && !(await vis(page, '#board')), 'storm: its own board and move box');
+check(s.n === 137 && s.colors.length === 1 && !s.started && !s.blind, 'storm: 137 puzzles of one colour, pieces shown before the first move', JSON.stringify({ n: s.n, c: s.colors }));
+check(await page.$eval('#rn-time', (e) => e.textContent) === '3:00' && await vis(page, '#rn-desc'), 'storm: 3:00 and the rules before the first move');
+check(await page.$eval('#rn-hs', (e) => e.textContent) === 'No high score yet', 'no high score yet');
+await page.screenshot({ path: '/tmp/runs-storm-start.png' });
+await type(page, await right(page));
+await wait(60);
+s = await S(page);
+check(s.started && s.end > Date.now() + 170e3 && s.blind, 'first move: the clock runs and the pieces are hidden', JSON.stringify({ started: s.started, blind: s.blind }));
+check(!(await vis(page, '#rn-desc')) && await vis(page, '#rn-stop'), 'the rules go, Stop appears');
+const pcs = await page.$$eval('#rn-board piece', (ps) => ps.filter((p) => getComputedStyle(p).opacity !== '0').length);
+check(pcs === 0, 'no piece can be seen', String(pcs));
+if (s.puzzle && !s.puzzle.done && s.i === 0) {
+  await ready(page);
+  await wait(100);
+  const arrows = await page.$$eval('#rn-board svg.cg-shapes line', (ls) => ls.length);
+  check(arrows === 1, 'an arrow for the opponent\'s reply', String(arrows));
+  await page.screenshot({ path: '/tmp/runs-storm-blind.png' });
+}
+await solveOne(page);
+s = await S(page);
+check(s.score === 1 && s.i === 1 && !s.blind && !s.over, 'puzzle solved: score 1, the next puzzle with its pieces', JSON.stringify({ score: s.score, i: s.i, blind: s.blind }));
+await solveOne(page);
+check((await S(page)).score === 2, 'second puzzle solved');
+// a wrong move ends the run
+await ready(page);
+s = await S(page);
+// an impossible move counts as a mistake (as in Tactics)
+await type(page, (await right(page)).startsWith('Ka1') ? 'Kh8' : 'Ka1');
+await wait(150);
+s = await S(page);
+check(s.over && s.over.why === 'mistake' && s.over.counted && !s.blind, 'one wrong move ends the storm; pieces back', JSON.stringify(s.over));
+check(await vis(page, '#rn-result') && await page.$eval('#rn-res-score', (e) => e.textContent) === '2', 'result: 2 puzzles solved');
+check((await page.$eval('#rn-res-note', (e) => e.textContent)).includes('first high score'), 'result: first high score');
+check(await page.$$eval('#rn-list a', (as) => as.length) === 3 && await vis(page, '#rn-an'), 'the puzzles of the run, and the failed one to step through');
+await wait(100);
+check(await page.$$eval('#rn-board svg.cg-shapes line', (ls) => ls.length) === 1 && await page.$$eval('#rn-board piece', (ps) => ps.length) > 2, 'the failed puzzle with its pieces and a green arrow for the right move');
+await page.screenshot({ path: '/tmp/runs-storm-over.png' });
+let prog = await page.evaluate(() => window.__bt.progress.pzruns);
+check(prog?.length === 1 && prog[0].m === 'storm' && prog[0].s === 2 && prog[0].end === 'mistake', 'the run is saved', JSON.stringify(prog));
+check(await page.$eval('#rn-hs', (e) => e.textContent) === 'High score 2', 'high score in the strip');
+// time out
+await page.click('#rn-again');
+await page.waitForFunction(() => window.__bt.runs.state.puzzle?.ready && !window.__bt.runs.state.over);
+await type(page, await right(page));
+await page.evaluate(() => { window.__realNow ||= Date.now.bind(Date); Date.now = () => window.__realNow() + 181e3; });
+await wait(300);
+await page.evaluate(() => { Date.now = window.__realNow; });
+s = await S(page);
+check(s.over?.why === 'time' && s.over.counted, 'storm: time\'s up after 3:00', JSON.stringify(s.over));
+check(await page.$eval('#rn-res-title', (e) => e.textContent) === 'Time\'s up', 'result says time\'s up');
+// leaving a storm stops it, not counted
+await page.click('#rn-again');
+await page.waitForFunction(() => window.__bt.runs.state.puzzle?.ready && !window.__bt.runs.state.over);
+await type(page, await right(page));
+await wait(50);
+await page.evaluate(() => window.__bt.showTab('train'));
+await page.evaluate(() => window.__bt.showTab('storm'));
+await page.waitForFunction(() => window.__bt.runs.state.puzzle?.ready);
+s = await S(page);
+prog = await page.evaluate(() => window.__bt.progress.pzruns);
+check(!s.started && prog.length === 2, 'leaving a storm stops it (not counted); a new one waits', String(prog.length));
+// Stats
+await page.evaluate(() => window.__bt.showTab('stats'));
+const rows = await page.$$eval('#rn-stats tr', (tr) => tr.map((r) => [...r.cells].map((c) => c.textContent).join('|')));
+check(rows[0] === 'Blind streak|—|—|—|0' && rows[1].startsWith('Blind storm|2|2|'), 'Stats: high scores per mode', rows.join(' / '));
+check((await page.$eval('#st-sum-list', (e) => e.textContent)).includes('Blind storm 2'), 'Stats overview: storm high score');
+
+// --- Blind streak ---
+await page.evaluate(() => window.__bt.showTab('streak'));
+await page.waitForFunction(() => window.__bt.runs.state.mode === 'streak' && window.__bt.runs.state.puzzle?.ready);
+s = await S(page);
+check(s.n === 149 && s.ratings.every((r, i) => !i || s.ratings[i - 1] <= r) && s.skip === 1, 'streak: 149 puzzles, easiest first, one skip', JSON.stringify({ n: s.n, first: s.ratings[0], last: s.ratings[148] }));
+check(!(await vis(page, '#rn-clockbox')) && await vis(page, '#rn-skip'), 'streak: no clock, a skip button');
+await page.screenshot({ path: '/tmp/runs-streak.png' });
+await page.click('#rn-skip');
+await wait(50);
+s = await S(page);
+check(s.skip === 0 && s.blind && s.puzzle.step >= 1, 'skip plays the move for you, once; pieces hidden', JSON.stringify({ skip: s.skip, step: s.puzzle.step }));
+check(await page.$eval('#rn-skip', (e) => e.disabled), 'skip used up');
+await solveOne(page);
+await page.waitForFunction(() => window.__bt.runs.state.puzzle?.ready && window.__bt.runs.state.i === 1);
+await solveOne(page);
+s = await S(page);
+check(s.score === 2 && !s.over, 'streak: 2 solved');
+// a reload keeps the streak
+await page.reload({ waitUntil: 'networkidle0' });
+await page.waitForFunction(() => window.__bt?.runs?.state?.puzzle?.ready, { timeout: 60e3 });
+s = await S(page);
+check(await page.evaluate(() => window.__bt.tab) === 'streak' && s.mode === 'streak' && s.score === 2 && s.i === 2 && s.skip === 0, 'a reload keeps the streak', JSON.stringify({ i: s.i, score: s.score }));
+await page.click('#rn-stop');
+await wait(100);
+s = await S(page);
+prog = await page.evaluate(() => window.__bt.progress.pzruns.filter((x) => x.m === 'streak'));
+check(s.over?.why === 'stop' && prog.length === 1 && prog[0].s === 2, 'End streak: the score counts', JSON.stringify(prog));
+check(await page.evaluate(() => localStorage.getItem('bt.v1.streak')) === null, 'an ended streak is forgotten');
+await page.close();
+
+// --- phone ---
+const ctx = await b.createBrowserContext();
+page = await open({ width: 390, height: 844, isMobile: true, hasTouch: true, deviceScaleFactor: 2 }, ctx);
+await page.tap('#tac-btn');
+await wait(80);
+check(await vis(page, '#tac-menu') && await page.evaluate(() => window.__bt.tab) === 'home', 'phone: a tap on Tactics opens its menu');
+await page.tap('#tac-btn');
+await wait(80);
+check(!(await vis(page, '#tac-menu')), 'phone: a second tap closes it');
+await page.tap('#tac-btn'); await wait(80);
+await page.tap('#tac-menu [data-go="streak"]');
+await page.waitForFunction(() => window.__bt.runs.state.puzzle?.ready);
+check(await vis(page, '#rn-keypad') && await vis(page, '#rn-board'), 'phone: board and keypad');
+await page.screenshot({ path: '/tmp/runs-phone.png', fullPage: true });
+const san = await right(page);
+const keys = san.replace(/[+#]/g, '').match(/O-O-O|O-O|./g);
+for (const k of keys) await page.tap(`#rn-keypad [data-k="${k}"]`);
+await page.tap('#rn-keypad [data-k="go"]');
+await wait(100);
+check((await S(page)).blind || (await S(page)).score === 1, 'phone: a move on the keypad, pieces hidden');
+await page.screenshot({ path: '/tmp/runs-phone-blind.png' });
+await page.tap('#more-btn'); await wait(80);
+check(await vis(page, '#more-menu'), 'phone: a tap on More opens its menu');
+
+check(!errors.length, 'no page errors', errors.join(' | '));
+await b.close();
+console.log(failures ? `\n${failures} FAILED` : '\nall passed');
+process.exit(failures ? 1 : 0);
