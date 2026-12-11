@@ -23,9 +23,13 @@
 },
 {"id":"steinitz-rock-1863","white":"Wilhelm Steinitz","black":"J. Rock","year":"1863","event":"London (rook odds)","result":"1-0","ending":"mate","fen":"rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/1NBQKBNR w Kkq - 0 1","moves":["e4","e5","Nf3","Nc6","Bc4","Bc5","b4","Bxb4","c3","Ba5","O-O","Nf6","Ba3","Bb6","d4","exd4","Qb3","d5","exd5","Na5","Re1+","Be6","dxe6","Nxb3","exf7+","Kd7","Be6+","Kc6","Ne5+","Kb5","Bc4+","Ka5","Bb4+","Ka4","axb3#"]
 },
+{"id":"alfons-lasker-edward-lasker-1909","white":"Alfons Lasker","black":"Edward Lasker","year":"1909","event":"Breslau (simultaneous)","result":"0-1","ending":"resign","moves":["e4","e5","Nf3","Nc6","Bc4","Nf6","d3","Bc5","Bg5","d6","h3","Be6","Bb5","a6","Bxc6+","bxc6","d4","exd4","Nxd4","Bxd4","Qxd4","c5","Qc3","Nxe4","Qxg7","Qxg5","Qxh8+","Kd7","Qxa8","Qc1+","Ke2","Qxc2+","Ke3","Qxf2+","Kd3","c4+"]
+},
 {"id":"tal-tringov-1964","white":"Mikhail Tal","black":"Georgi Tringov","year":"1964","event":"Amsterdam Interzonal","result":"1-0","ending":"mate","moves":["e4","g6","d4","Bg7","Nc3","d6","Nf3","c6","Bg5","Qb6","Qd2","Qxb2","Rb1","Qa3","Bc4","Qa5","O-O","e6","Rfe1","a6","Bf4","e5","dxe5","dxe5","Qd6","Qxc3","Red1","Nd7","Bxf7+","Kxf7","Ng5+","Ke8","Qe6+","Kd8","Nf7+","Kc7","Qd6#"]
 },
 {"id":"keres-vilkins-1933","white":"Paul Keres","black":"Viļķins","year":"1933","event":"Correspondence","result":"1-0","ending":"mate","moves":["e4","e5","Nf3","Nf6","Bc4","Nc6","d4","exd4","O-O","Bc5","c3","Nxe4","Re1","d5","Ng5","dxc4","Rxe4+","Be6","Nxe6","fxe6","Qh5+","g6","Qxc5","dxc3","Nxc3","Qd7","Bg5","h6","Rd1","Qf7","Rf4","Qg8","Nb5","Rc8","Qxc6+","bxc6","Nxc7+","Rxc7","Rd8#"]
+},
+{"id":"marache-morphy-1857","white":"Napoleon Marache","black":"Paul Morphy","year":"1857","event":"New York (offhand)","result":"0-1","ending":"mate","moves":["e4","e5","Nf3","Nc6","Bc4","Bc5","b4","Bxb4","c3","Ba5","d4","exd4","e5","d5","exd6","Qxd6","O-O","Nge7","Ng5","O-O","Bd3","Bf5","Bxf5","Nxf5","Ba3","Qg6","Bxf8","Qxg5","Ba3","dxc3","Bc1","Qg6","Bf4","Rd8","Qc2","Ncd4","Qe4","Ng3","Qxg6","Nde2#"]
 },
 {"id":"hoffmann-petrov-1844","white":"Alexander Hoffmann","black":"Alexander Petrov","year":"1844","event":"Warsaw","result":"0-1","ending":"mate","moves":["e4","e5","Nf3","Nc6","Bc4","Bc5","c3","Nf6","d4","exd4","e5","Ne4","Bd5","Nxf2","Kxf2","dxc3+","Kg3","cxb2","Bxb2","Ne7","Ng5","Nxd5","Nxf7","O-O","Nxd8","Bf2+","Kh3","d6+","e6","Nf4+","Kg4","Nxe6","Nxe6","Bxe6+","Kg5","Rf5+","Kg4","h5+","Kh3","Rf3#"]
 }]
