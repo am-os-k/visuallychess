@@ -246,8 +246,8 @@ input.num{width:64px;min-height:36px;border:1px solid var(--line);border-radius:
 .mm-list{max-height:none}
 .mm-addrow b{color:var(--link)}
 #mm-flash{margin:0 0 8px}
-.gm-about{margin:4px 0 0}
 #gm-stat{margin:10px 0 0}
+#gm-stat:empty{display:none}
 .mm-add-acts{justify-content:flex-start;margin:8px 0 0}
 #mm-found{margin-top:4px}
 .mm-found-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 14px;margin:10px 0 6px}

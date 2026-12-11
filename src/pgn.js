@@ -147,7 +147,7 @@ export function otherSite(text) {
 /** Download the PGN of a Lichess link (CORS is open on Lichess's API). */
 export async function fetchLichess(src, fetcher = fetch) {
   let res;
-  try { res = await fetcher(src.url, { headers: { Accept: 'application/x-chess-pgn' } }); } catch { throw new Error('Couldn\u2019t reach Lichess. Are you online?'); }
+  try { res = await fetcher(src.url, { headers: { Accept: 'application/x-chess-pgn' } }); } catch { throw Object.assign(new Error('Couldn\u2019t reach Lichess. Are you online?'), { offline: true }); }
   if (res.status === 404 || res.status === 403) throw new Error(`Lichess didn\u2019t give this ${src.what}. Is it public, and is the link right?`);
   if (res.status === 429) throw new Error('Lichess asks to wait a minute before the next download. Try again soon.');
   if (!res.ok) throw new Error(`Lichess answered with an error (${res.status}). Try again later.`);

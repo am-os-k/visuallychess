@@ -26,6 +26,7 @@ check(splitGames('[White "a"]\n1. e4 e5 *\n[White "b"]\n1. d4 d5 *').length === 
 check(lichessSource('https://lichess.org/abcdefgh/black').url.includes('/game/export/abcdefgh'), 'Lichess game link');
 check(lichessSource('lichess.org/study/abcdefgh/ijklmnop').url.includes('/api/study/abcdefgh/ijklmnop.pgn'), 'Lichess study chapter link');
 check(lichessSource('https://lichess.org/broadcast/x/round-1/abcdefgh').url.includes('/api/broadcast/round/abcdefgh.pgn'), 'Lichess broadcast round link');
+check(lichessSource('https://lichess.org/broadcast/fide-world-chess-championship-2026/game-6/b0ACq4LF/q6Dz7E8d').url.includes('/api/study/b0ACq4LF/q6Dz7E8d.pgn'), 'Lichess broadcast game link (his link)');
 check(/Chess\.com/.test(sortInput('https://www.chess.com/game/live/1').notes[0]), 'Chess.com link: what to do instead');
 
 // ------------------------------------------------------------ the model ---
@@ -110,11 +111,11 @@ await page.screenshot({ path: '/tmp/memo-1-list.png' });
 await page.click('#mm-learn .gm-row[data-id="r-ti-tartakower-1910"]'); await wait(500);
 check((await memo()).view === 'game' && await shown('#gm-board') && !(await page.$eval('#layout', (e) => e.classList.contains('noboard'))), 'a game opens with its board');
 check(await page.$eval('#gm-mode button[aria-pressed=true]', (e) => e.textContent) === 'Browse', 'opens in Browse');
-check(/Queen sacrifice/.test(await page.$eval('#gm-about', (e) => e.textContent)), 'one line on why it is famous');
+check(!(await page.$('#gm-about')) && !/Step through|Queen sacrifice/.test(await page.$eval('#gm-play', (e) => e.textContent)), 'no story and no explanation under the moves (his wish)');
 for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowRight');
 await wait(250);
 check((await page.$eval('#gm-pos', (e) => e.textContent)).startsWith('4 / 21'), 'arrow keys step through', await page.$eval('#gm-pos', (e) => e.textContent));
-check(/Not memorised yet/.test(await page.$eval('#gm-stat', (e) => e.textContent)), 'not memorised yet');
+check(await page.$eval('#gm-stat', (e) => e.textContent) === '' && !(await shown('#gm-stat')), 'no status line before the first run');
 await page.screenshot({ path: '/tmp/memo-2-browse.png' });
 
 // From memory (typing, the default) with one wrong move: not perfect
@@ -236,6 +237,25 @@ check(await shown('#gm-board') && await shown('#gm-mode'), 'phone: board and con
 const w = await page.evaluate(() => document.documentElement.scrollWidth);
 check(w <= 390, 'phone: no sideways scroll', String(w));
 await page.screenshot({ path: '/tmp/memo-7-phone-game.png' });
+
+// in the claude.ai preview (a frame that can't reach other sites): a Lichess link says so
+{
+  const pv = await ctx.newPage();
+  pv.on('pageerror', (e) => errors.push(`preview: ${e}`));
+  await pv.setRequestInterception(true);
+  pv.on('request', (req) => (req.url().startsWith('https://lichess.org/') ? req.abort('blockedbyclient') : req.continue()));
+  await pv.setViewport({ width: 1280, height: 900 });
+  await pv.setContent(`<iframe src="${URL}" style="width:1200px;height:880px;border:0"></iframe>`, { waitUntil: 'networkidle0' });
+  const f = pv.frames().find((x) => x.url().startsWith(URL));
+  await f.waitForFunction(() => window.__bt && window.__bt.tab);
+  await f.evaluate(() => window.__bt.showTab('memo')); await wait(600);
+  await f.click('#mm-addbtn'); await wait(200);
+  await f.$eval('#mm-in', (e) => { e.value = 'https://lichess.org/broadcast/fide-world-chess-championship-2026/game-6/b0ACq4LF/q6Dz7E8d'; e.dispatchEvent(new Event('input')); });
+  await wait(1200);
+  const t = await f.$eval('#mm-found', (e) => e.textContent);
+  check(/work on the website itself, not in this preview/.test(t) && !/Are you online/.test(t), 'preview: Lichess links explained, not "are you online?"', t.slice(0, 140));
+  await pv.close();
+}
 
 check(!errors.length, 'no errors on the page', errors.join(' | '));
 await b.close();

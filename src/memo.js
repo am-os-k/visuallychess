@@ -21,6 +21,10 @@ const MAX_MINE = 500;       // games you can add in all (each is stored with you
                             // 500 games take ~5% of the ~5 MB a browser gives the app, see main.js save())
 const CHECK_NOW = 60;       // a paste with up to this many games is checked at once; larger ones when added
 const SHOW_ROWS = 300;      // rows in the "found" list (search to see others)
+// The claude.ai preview runs the app in a frame that may not talk to other sites (as with the
+// Lichess login): there a Lichess link can't be read, so say so instead of "are you online?".
+const PREVIEW = typeof window !== 'undefined' && window.top !== window.self;
+const PREVIEW_NOTE = 'Lichess links work on the website itself, not in this preview. On Lichess, copy the game\u2019s PGN and paste it here.';
 const plural = (n, w) => `${n.toLocaleString()} ${w}${n === 1 ? '' : 's'}`;
 
 export const moveCount = (g) => Math.ceil(g.moves.length / 2);
@@ -135,7 +139,6 @@ export function initMemo(ctx) {
     $('gm-title').textContent = gameName(game);
     $('gm-sub').textContent = [[game.event, game.year].filter(Boolean).join(', '), game.result.replace('-', '–').replace('1/2–1/2', '½–½'),
       plural(moveCount(game), 'move'), endText(game)].filter(Boolean).join(' · ');
-    $('gm-about').textContent = game.about || ''; $('gm-about').hidden = !game.about;
     $('gm-own').hidden = !game.mine; $('gm-remove').textContent = 'Remove this game';
     setMode(m);
   }
@@ -150,7 +153,7 @@ export function initMemo(ctx) {
   function renderStat() {
     const s = memoScores(ctx.progress).get(game.id);
     $('gm-stat').textContent = s?.perfect ? `Memorised: ${plural(s.perfect, 'perfect run')}.`
-      : s ? `Not memorised yet. Best run so far: ${plural(s.best, 'mistake')}.` : 'Not memorised yet: it moves up once you play it from memory without a mistake.';
+      : s ? `Best run so far: ${plural(s.best, 'mistake')}.` : '';
   }
   const goto = (p) => browseAn.goto(p);
   function renderBrowse(inLine = false) {
@@ -276,7 +279,7 @@ export function initMemo(ctx) {
       found = { items: [], notes, busy: inp.links.length > 1 ? `Reading ${inp.links.length} links from Lichess…` : `Reading the ${inp.links[0].what} from Lichess…` };
       renderFound();
       for (const l of inp.links.slice(0, 10)) {
-        try { pgn += `\n\n${await fetchLichess(l)}`; } catch (e) { notes.push(e.message); }
+        try { pgn += `\n\n${await fetchLichess(l)}`; } catch (e) { notes.push(e.offline && PREVIEW ? PREVIEW_NOTE : e.message); }
         if (seq !== readSeq) return;
       }
       if (inp.links.length > 10) notes.push('Only the first 10 links were read.');
