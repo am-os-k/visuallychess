@@ -20,7 +20,7 @@ console.log('clock settings hidden:', await page.$$eval('.eg-speed-only', (els) 
 await page.select('#eb-type', 'rookEndgame'); await page.select('#eb-pieces', '7'); await wait(200);
 console.log('filtered:', await page.$eval('#eb-msg', (e) => e.textContent));
 await page.$eval('#eb-info', (e) => { if (!e.checked) e.click(); });   // position info is off by default since December 2026
-await page.$eval('#eb-start', (e) => e.click()); await wait(500);
+await page.evaluate(() => { window.__bt.tune('endgames', false); window.__bt.egNew(); }); await wait(500);
 console.log('study phase — info:', await page.$eval('#eg-info .status', (e) => e.textContent), '| pieces visible:', await visiblePieces(),
   '| last move squares:', await page.$$eval('#eg-board square.last-move', (s) => s.length));
 await page.screenshot({ path: '/home/claude/shots/eb-study.png' });
@@ -78,7 +78,7 @@ console.log('retry → study again, pieces visible:', await visiblePieces());
 await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
 await page.waitForFunction(() => window.__bt && window.__bt.cur);
 await page.$eval('[data-tab=endgames]', (e) => e.click()); await wait(500);
-await page.$eval('#eb-start', (e) => e.click()); await wait(600);
+await page.evaluate(() => { window.__bt.tune('endgames', false); window.__bt.egNew(); }); await wait(600);
 const s2 = await page.evaluate(() => window.__bt.eg.ch.moves()[0]);
 await page.type('#eg-move', s2); await page.keyboard.press('Enter');
 await page.waitForFunction(() => window.__bt.eg.san.length >= 2, { timeout: 15000 });

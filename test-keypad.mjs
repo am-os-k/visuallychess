@@ -34,7 +34,7 @@ check(await shown('keypad') && await mode('move-in') === 'none', 'tactics: keypa
 
 // endgames
 await page.evaluate(() => window.__bt.showTab('endgames')); await wait(1500);
-if (!(await page.evaluate(() => window.__bt.eg))) await page.$eval('#eb-start', (e) => e.click()); await wait(800);
+if (!(await page.evaluate(() => window.__bt.eg))) await page.evaluate(() => { window.__bt.tune('endgames', false); window.__bt.egNew(); }); await wait(800);
 await page.waitForFunction(() => { const g = window.__bt.eg; return g && !g.thinking && !g.done && g.ch.turn() === g.color[0]; }, { timeout: 30000 });
 check(await shown('eg-keypad'), 'endgames: keypad shown under the move box');
 check(await mode('eg-move') === 'none', 'endgames: move box asks for no phone keyboard');

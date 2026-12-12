@@ -1,4 +1,4 @@
-// Home cards (one per section, every link opens its page), the install page ("Use visuallychess as
+// Home cards (one per section, blind tactics, storm and streak together; every link opens its page), the install page ("Use visuallychess as
 // an app": this device's section first and open, the one-step Install button only when the browser
 // offers its install dialog, a note inside the installed app), and the links between home, about and
 // install.   Needs dist/ on :8765.   node test-install.mjs
@@ -26,13 +26,13 @@ const PANE = { opening: 'train', storm: 'runs', streak: 'runs', blind: 'train' }
 // ---- home: the cards
 let page = await open();
 check(await tab(page) === 'home', 'first visit: home');
-const cards = await page.$$eval('#pane-home .home-card', (cs) => cs.map((c) => ({ h: c.querySelector('h2').textContent, hidden: c.hidden,
+const cards = await page.$$eval('#pane-home .home-card', (cs) => cs.map((c) => ({ h: c.querySelector('h2').textContent,
   go: [...c.querySelectorAll('[data-go]')].map((x) => x.dataset.go), drill: [...c.querySelectorAll('[data-drill]')].map((x) => x.dataset.drill) })));
-check(cards.map((c) => c.h).join('|') === 'Visualisation tactics|Blind tactics|Blind storm & streak|Openings|Endgames|Games against Maia|Memorisation|Drills',
-  'eight cards in menu order', cards.map((c) => c.h).join('|'));
-const blindPage = await page.evaluate(() => { window.__bt.showTab('blind'); const t = window.__bt.tab; window.__bt.showTab('home'); return t === 'blind'; });
-check(cards.find((c) => c.h === 'Blind tactics').hidden === !blindPage, `Blind tactics card ${blindPage ? 'shown (its page exists)' : 'hidden until its page exists'}`);
-for (const c of cards.filter((x) => !x.hidden)) {
+check(cards.map((c) => c.h).join('|') === 'Visualisation tactics|Blind tactics, storm & streak|Openings|Endgames|Games against Maia|Memorisation|Drills',
+  'seven cards in menu order', cards.map((c) => c.h).join('|'));
+check(cards[1].go.join() === 'blind,storm,streak', 'one card for Blind tactics, Blind storm and Blind streak (his wish)', cards[1].go.join());
+check(await page.$$eval('#pane-home .home-card', (cs) => cs.every((c) => !c.hidden && c.offsetHeight > 0)), 'every card shown');
+for (const c of cards) {
   for (const go of c.go) {
     await page.evaluate(() => window.__bt.showTab('home'));
     await page.click(`#pane-home .home-card [data-go="${go}"]`); await wait(250);

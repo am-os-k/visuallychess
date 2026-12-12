@@ -1842,8 +1842,6 @@ function bind() {
   document.addEventListener('click', (e) => { const g = e.target.closest('[data-go]'); if (g) { e.preventDefault(); showTab(g.dataset.go); } });
   // the home page's Drills card: one link per drill, like the More menu
   $('pane-home').addEventListener('click', (e) => { const d = e.target.closest('[data-drill]'); if (d) { drillsUI.select(d.dataset.drill); showTab('drills'); } });
-  // a home card whose page isn't in this version of the app stays hidden
-  for (const b of $('pane-home').querySelectorAll('.home-card [data-go]')) if (!PANES.includes(paneOf(b.dataset.go))) b.closest('.home-card').hidden = true;
   $('update-box').onclick = () => location.reload();   // the new version is already installed (sw.js)
   bindAccount();
   for (const b of document.querySelectorAll('.tune')) b.onclick = () => setTune(b.dataset.tune, tuning !== b.dataset.tune);
@@ -2082,4 +2080,4 @@ function upgradeStoredProgress() {
 init();
 
 // Read-only hook for automated tests.
-window.__bt = { showTab: (t) => showTab(t), tune: (sec, on = true) => setTune(sec, on), get tab() { return currentTab; }, choose: () => choosePuzzle(), get cur() { return cur; }, get board() { return cg; }, get progress() { return progress; }, pool, get eg() { return endgameUI?.state; }, egStart: (p) => endgameUI?.start(p), get memo() { return memoUI?.state; }, get pl() { return playUI?.state; }, maia, get drills() { return drillsUI; }, get runs() { return runsUI; } };
+window.__bt = { showTab: (t) => showTab(t), tune: (sec, on = true) => setTune(sec, on), get tab() { return currentTab; }, choose: () => choosePuzzle(), get cur() { return cur; }, get board() { return cg; }, get progress() { return progress; }, pool, get eg() { return endgameUI?.state; }, egStart: (p) => endgameUI?.start(p), egNew: () => endgameUI?.next(), get memo() { return memoUI?.state; }, get pl() { return playUI?.state; }, maia, get drills() { return drillsUI; }, get runs() { return runsUI; } };

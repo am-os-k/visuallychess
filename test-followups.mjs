@@ -55,7 +55,7 @@ check(/stone/.test(await page.$eval('#pl-view-note', (e) => e.textContent)) && /
 await tap('#pl-view [data-v=blind]'); await tap('#pl-color [data-v=black]');
 await page.click('[data-tab=endgames]'); await wait(400);
 await page.evaluate(() => document.querySelector('#eg-mode [data-v=blind]')?.click()); await wait(200);
-await page.$eval('#eb-start', (e) => e.click());
+await page.evaluate(() => { window.__bt.tune('endgames', false); window.__bt.egNew(); });
 await page.waitForFunction(() => window.__bt.eg && !window.__bt.eg.thinking, { timeout: 20000 }); await wait(400);
 check(await page.$$eval('#eg-board svg.cg-shapes line', (l) => l.length) === 1, 'endgame: its arrow is drawn');
 await page.click('[data-tab=games]'); await wait(300);

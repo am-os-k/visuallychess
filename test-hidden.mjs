@@ -19,7 +19,7 @@ await page.click('[data-tab=endgames]'); await wait(300);
 // two moves each, so the opponent's last move is shown as an arrow on the blind board. A random
 // endgame can still end within those moves (e.g. Stockfish's reply draws): then try another one.
 for (let tries = 0; tries < 4; tries++) {
-  await page.$eval('#eb-start', (e) => e.click()); await wait(400);
+  await page.evaluate(() => { window.__bt.tune('endgames', false); window.__bt.egNew(); }); await wait(400);
   for (let i = 0; i < 2; i++) {
     // a move that doesn't end the game (the arrow is the opponent's reply)
     const san = await page.evaluate(() => { const g = window.__bt.eg, C = g.ch.constructor;

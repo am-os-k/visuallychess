@@ -851,7 +851,6 @@ export function initEndgames(ctx) {
     $('eg-move-form').onsubmit = (e) => { e.preventDefault(); typedMove($('eg-move').value); };
     $('eg-moves').onclick = (e) => { const m = e.target.closest('.m.click'); if (m && an?.active) an.goto(Number(m.dataset.p)); };
     $('eg-mode').onclick = (e) => { const b = e.target.closest('button[data-v]'); if (b) { S.eg.mode = b.dataset.v; ctx.save(); renderMode(); } };
-    $('eb-start').onclick = () => { ctx.closeSettings?.(); startPuzzleEnding(); };
     $('eb-arrow').onchange = (e) => { S.oppArrow = e.target.checked; ctx.save(); if (g) { syncBoard(cg.state.lastMove); renderPlayInfo(); } };
     // Changing a single filter by hand turns the difficulty into "Custom".
     // Changing the advantage range by hand makes the difficulty "Custom"; kind and pieces are separate.
@@ -917,6 +916,7 @@ export function initEndgames(ctx) {
     },
     boardEl: () => $('eg-board'),
     start: (pos) => startGame(pos),     // used by the automated tests
+    next: () => startPuzzleEnding(),    // a new position from the settings (tests; the app starts one by itself)
     get state() { return g; },
   };
 }

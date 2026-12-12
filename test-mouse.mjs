@@ -232,7 +232,7 @@ check(sel.body !== 'none' && sel.input !== 'none' && sel.board === 'none' && sel
 // ------------------------------------------------------------------------ blindfold endgame ---
 await page.click('[data-tab=endgames]'); await wait(300);
 await page.evaluate(() => document.querySelector('#eg-mode [data-v=blind]')?.click()); await wait(800);
-await page.$eval('#eb-start', (e) => e.click());
+await page.evaluate(() => { window.__bt.tune('endgames', false); window.__bt.egNew(); });
 await page.waitForFunction(() => window.__bt.eg && !window.__bt.eg.thinking && window.__bt.eg.ch.turn() === window.__bt.eg.color[0], { timeout: 60000 });
 const E = '#eg-board';
 // moves listed quiet ones first: no promotion (that opens the picker) and not ending the game, so a

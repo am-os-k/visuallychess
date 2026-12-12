@@ -52,7 +52,7 @@ s = await st();
 check(!s.maiaRow && !s.speedRow && !s.tbRow && s.name === 'Stockfish', 'Stockfish: no speed or tablebase options (always 1.2 s), no Maia rating', JSON.stringify(s));
 check(!(await page.$eval('#eg-info', (e) => e.textContent)).trim(), 'position info off by default');
 await page.$eval('#eb-info', (e) => e.click()); await wait(100);
-await page.$eval('#eb-start', (e) => e.click()); await wait(800);
+await page.evaluate(() => { window.__bt.tune('endgames', false); window.__bt.egNew(); }); await wait(800);
 const info = await page.$eval('#eg-info', (e) => e.textContent);
 check(/Opponent: Stockfish, 1\.2 s per move/.test(info), 'with info on: Stockfish, 1.2 s per move', (info.match(/Opponent:[^.]*\.\d s[^.]*\./) || [''])[0]);
 await page.select('#eb-level', 'hard'); await wait(800);

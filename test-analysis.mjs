@@ -94,7 +94,7 @@ const egFirstMove = async (pg) => {
 step = 'endgame';
 await page.click('[data-tab=endgames]'); await wait(400);
 await page.evaluate(() => document.querySelector('#eg-mode [data-v=blind]')?.click()); await wait(300);   // (the switch is parked when speed endgames are off)
-await page.$eval('#eb-start', (e) => e.click()); await page.waitForFunction(() => window.__bt.eg && !window.__bt.eg.thinking, { timeout: 20000 });
+await page.evaluate(() => { window.__bt.tune('endgames', false); window.__bt.egNew(); }); await page.waitForFunction(() => window.__bt.eg && !window.__bt.eg.thinking, { timeout: 20000 });
 await egFirstMove(page);
 await page.click('#eg-giveup'); await wait(400);
 await page.click('#eg-pop-x').catch(() => {}); await wait(200);

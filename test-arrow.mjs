@@ -19,7 +19,7 @@ await page.waitForFunction(() => window.__bt && window.__bt.cur);
 await page.click('[data-tab=endgames]'); await wait(500);
 await page.evaluate(() => document.querySelector('#eg-mode [data-v=blind]')?.click()); await wait(500);   // (the switch is parked when speed endgames are off)
 check(await page.$eval('#eb-arrow', (e) => e.checked), 'arrow setting on by default');
-await page.$eval('#eb-start', (e) => e.click());
+await page.evaluate(() => { window.__bt.tune('endgames', false); window.__bt.egNew(); });
 await page.waitForFunction(() => window.__bt.eg && !window.__bt.eg.thinking, { timeout: 20000 });
 
 const st = () => page.evaluate(() => ({ hidden: document.getElementById('eg-board').classList.contains('blind'),
