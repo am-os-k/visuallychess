@@ -124,9 +124,19 @@
       </div>
       <div class="home-grid">
         <div class="box home-card">
-          <h2>Tactics</h2>
+          <h2>Visualisation tactics</h2>
           <p>The board stops a few moves before a Lichess puzzle. Play those moves in your head, then find the winning move. You choose how far back: from 1 to 10 moves for each side.</p>
-          <button type="button" class="link go" data-go="train">Train tactics →</button>
+          <button type="button" class="link go" data-go="train">Train visualisation →</button>
+        </div>
+        <div class="box home-card">
+          <h2>Blind tactics</h2>
+          <p>A normal Lichess puzzle on a full board, until you make your first move: then the pieces disappear and you finish the combination blindfold. It has its own rating, next to Visualisation tactics in Stats.</p>
+          <button type="button" class="link go" data-go="blind">Train blind tactics →</button>
+        </div>
+        <div class="box home-card">
+          <h2>Blind storm &amp; streak</h2>
+          <p>Lichess's Puzzle Storm and Puzzle Streak, blindfold: in every puzzle the pieces disappear after your first move. Storm is a race against a 3-minute clock, streak a run of ever harder puzzles. One mistake ends the run.</p>
+          <span class="home-links"><button type="button" class="link go" data-go="storm">Blind storm →</button><button type="button" class="link go" data-go="streak">Blind streak →</button></span>
         </div>
         <div class="box home-card">
           <h2>Openings</h2>
@@ -139,27 +149,101 @@
           <button type="button" class="link go" data-go="endgames">Train endgames →</button>
         </div>
         <div class="box home-card">
-          <h2>Games</h2>
-          <p>Play whole blindfold games against Maia, a neural network that plays like a human of your rating. Four ways to play, from round pieces to keyboard only, each with its own rating that Maia's strength follows.</p>
+          <h2>Games against Maia</h2>
+          <p>Play whole games against Maia, a neural network that plays like a human of your rating. Four ways to play, from easiest to hardest: round pieces, hidden pieces, legal moves only and keyboard only. Each has its own rating, and Maia's strength follows it.</p>
           <button type="button" class="link go" data-go="games">Play a game →</button>
         </div>
+        <div class="box home-card">
+          <h2>Memorisation</h2>
+          <p>Learn famous miniatures by heart, from Greco and Morphy to Fischer, Judit Polgar and Carlsen. Browse a game until you know it, then play every move from memory. Add your own games from a PGN or a Lichess link.</p>
+          <button type="button" class="link go" data-go="memo">Learn a game →</button>
+        </div>
+        <div class="box home-card">
+          <h2>Drills</h2>
+          <p>One-minute drills for the board itself, without coordinates on it: find and name squares, tell square colours, and trace diagonals and the routes of bishops and knights.</p>
+          <span class="home-links"><button type="button" class="link go" data-drill="coord">Coordinates</button><button type="button" class="link go" data-drill="colour">Square colours</button><button type="button" class="link go" data-drill="diag">Diagonals</button><button type="button" class="link go" data-drill="bishop">Bishop moves</button><button type="button" class="link go" data-drill="knight">Knight moves</button></span>
+        </div>
       </div>
-      <div class="box home-more">
-        <span>Want to know more about this app?</span>
-        <button type="button" class="link go" data-go="about">Read about it →</button>
+      <div class="home-grid">
+        <div class="box home-more">
+          <span>Use visuallychess as an app</span>
+          <button type="button" class="link go" data-go="install">How to install →</button>
+        </div>
+        <div class="box home-more">
+          <span>Want to know more about this app?</span>
+          <button type="button" class="link go" data-go="about">Read about it →</button>
+        </div>
       </div>
     </div>
 
-    <!-- ABOUT: only reachable from the home page -->
+    <!-- ABOUT: reachable from the home page and the install page -->
     <div class="pane" id="pane-about" hidden>
       <div class="box about">
         <h1 id="about-title">About visuallychess</h1>
         <p class="muted small" id="test-note" role="status" hidden></p>
-        <p>visuallychess trains one skill: seeing the position in your head. It started with blind tactics: the board stays a few moves before a puzzle, and you play those moves in your mind before you solve it. The puzzles come from the <a href="https://database.lichess.org/#puzzles" target="_blank" rel="noopener noreferrer">Lichess puzzle database</a> and are picked strictly: well liked by Lichess players, and without a single mistake or blunder (by Lichess's own analysis) in the moves you visualise, so no strange move distracts you along the way.</p>
-        <p>From there it grew: opening puzzles where you picture the whole game from move 1, blindfold endgames against <a href="https://stockfishchess.org" target="_blank" rel="noopener noreferrer">Stockfish</a> or <a href="https://www.maiachess.com" target="_blank" rel="noopener noreferrer">Maia</a>, and whole blindfold games against Maia, an engine that plays like a human of your level. Each has its own rating, so you can follow your progress.</p>
+        <p>visuallychess trains one skill: seeing the position in your head. It started with what is now Visualisation tactics: the board stays a few moves before a puzzle, and you play those moves in your mind before you solve it. The puzzles come from the <a href="https://database.lichess.org/#puzzles" target="_blank" rel="noopener noreferrer">Lichess puzzle database</a> and are picked strictly: well liked by Lichess players, and without a single mistake or blunder (by Lichess's own analysis) in the moves you visualise, so no strange move distracts you along the way.</p>
+        <p>From there it grew. Blind tactics hides the pieces as soon as you start to solve a normal puzzle, and Blind storm and Blind streak do the same with Lichess's <a href="https://lichess.org/storm" target="_blank" rel="noopener noreferrer">Puzzle Storm</a> and <a href="https://lichess.org/streak" target="_blank" rel="noopener noreferrer">Puzzle Streak</a>. In the opening puzzles you picture a whole game from move 1. You convert endgames blindfold against <a href="https://stockfishchess.org" target="_blank" rel="noopener noreferrer">Stockfish</a> or <a href="https://www.maiachess.com" target="_blank" rel="noopener noreferrer">Maia</a>, an engine that plays like a human of your level, and play whole games against Maia in four ways, from round pieces to keyboard only. Memorisation teaches you famous miniatures move by move, and the drills train the board itself: coordinates, square colours, diagonals and the routes of bishops and knights. Every section keeps its own rating or high scores in Stats, so you can follow your progress.</p>
         <p>The idea came from an episode of the <a href="https://www.perpetualchesspod.com/new-blog/2026/3/3/ep-474-nm-han-schut-on-gm-jan-timmans-legacy-chess-improvement-amp-using-llms-to-create-helpful-chess-tools" target="_blank" rel="noopener noreferrer">Perpetual Chess Podcast with Han Schut</a> and from the <a href="https://listudy.org/en/features/blind-tactics" target="_blank" rel="noopener noreferrer">blind tactics on Listudy</a>.</p>
         <p>The app was built with <a href="https://claude.ai" target="_blank" rel="noopener noreferrer">Claude</a> and open-source material from <a href="https://lichess.org" target="_blank" rel="noopener noreferrer">Lichess</a>: its puzzles, game analysis, opening names and <a href="https://github.com/lichess-org/chessground" target="_blank" rel="noopener noreferrer">board</a>. The code is on <a href="https://github.com/am-os-k/visuallychess" target="_blank" rel="noopener noreferrer">GitHub</a>, and the site is hosted by <a href="https://www.statichost.eu" target="_blank" rel="noopener noreferrer">statichost.eu</a>. There is no tracking and you need no account: your progress stays on your device, unless you log in with Lichess to sync it between your devices.</p>
-        <button type="button" class="link go" data-go="home">← Home</button>
+        <p>You can use visuallychess in the browser or install it as an app on your phone, tablet or computer, from the browser itself, with no app store. Once installed, it works offline too.</p>
+        <span class="home-links"><button type="button" class="link go" data-go="home">← Home</button><button type="button" class="link go" data-go="install">How to install →</button></span>
+      </div>
+    </div>
+
+    <!-- INSTALL: "Use visuallychess as an app", from the home page (src/install.js puts this device's section first) -->
+    <div class="pane" id="pane-install" hidden>
+      <div class="box about inst">
+        <h1>Use visuallychess as an app</h1>
+        <p>visuallychess is a web app: you install it straight from your browser, with no app store and no account. It then gets its own icon and its own window without the browser's address bar, and it works offline: the puzzles and Stockfish are kept on your device, and Maia once you have played it.</p>
+        <p class="feedback good inst-now" id="inst-now" role="status" hidden></p>
+        <div class="actions inst-one" id="inst-one" hidden>
+          <button type="button" class="primary" id="inst-btn">Install visuallychess</button>
+          <span class="muted small">Your browser can install it in one step.</span>
+        </div>
+        <div class="inst-list" id="inst-list">
+          <details class="fold" data-os="ios">
+            <summary><b>iPhone and iPad</b><span class="muted small inst-here" hidden>this device</span></summary>
+            <p><b>Safari:</b></p>
+            <ol>
+              <li>Tap <b>⋯</b> next to the address bar, then <b>Share</b>. (If your tabs sit at the bottom or top, tap the Share button straight away.)</li>
+              <li>Scroll down and tap <b>Add to Home Screen</b>. Not in the list? Tap <b>Edit Actions</b> at the bottom and add it.</li>
+              <li>Leave <b>Open as Web App</b> switched on and tap <b>Add</b>.</li>
+            </ol>
+            <p><b>Chrome, Edge or Firefox:</b> tap the Share button in the address bar, then <b>Add to Home Screen</b> and <b>Add</b>.</p>
+            <p class="muted small">The app on your home screen keeps its own progress, separate from the browser: see “Your progress” below. To remove it, touch and hold its icon.</p>
+          </details>
+          <details class="fold" data-os="android">
+            <summary><b>Android</b><span class="muted small inst-here" hidden>this device</span></summary>
+            <p><b>Chrome:</b> tap <b>⋮</b> at the top right, then <b>Add to home screen</b> and <b>Install</b>. Some phones show <b>Install app</b> in the menu straight away.</p>
+            <p><b>Firefox:</b> tap <b>⋮</b>, then <b>Install</b>. Samsung Internet and Edge have the same option in their menu.</p>
+            <p class="muted small">It then sits among your apps like any other app, and you remove it the same way: touch and hold its icon, then Uninstall.</p>
+          </details>
+          <details class="fold" data-os="mac">
+            <summary><b>Mac</b><span class="muted small inst-here" hidden>this device</span></summary>
+            <p><b>Safari</b> (macOS Sonoma or later): choose <b>File → Add to Dock</b>, or click the Share button and choose <b>Add to Dock</b>, then click <b>Add</b>. The app appears in the Dock and in the Applications folder in your home folder, and Spotlight finds it. It keeps its own progress, separate from Safari.</p>
+            <p><b>Chrome:</b> click <b>⋮</b> at the top right, then <b>Cast, save, and share → Install page as app…</b>, or click the install icon at the right of the address bar.</p>
+            <p><b>Edge:</b> click <b>⋯</b>, then <b>More tools → Apps → Install this site as an app</b>.</p>
+            <p class="muted small">To remove it: drag the Safari app from Applications (in your home folder) to the Bin; in a Chrome or Edge app, open its menu and choose Uninstall.</p>
+          </details>
+          <details class="fold" data-os="windows">
+            <summary><b>Windows</b><span class="muted small inst-here" hidden>this device</span></summary>
+            <p><b>Edge:</b> click <b>⋯</b> at the top right, then <b>More tools → Apps → Install this site as an app</b>, or click the app icon in the address bar.</p>
+            <p><b>Chrome:</b> click <b>⋮</b>, then <b>Cast, save, and share → Install page as app…</b>, or click the install icon at the right of the address bar.</p>
+            <p><b>Firefox</b> (version 143 or later): click the web app icon in the address bar to add it to the taskbar.</p>
+            <p class="muted small">The app gets a Start menu entry and you can pin it to the taskbar. To remove it, open its menu and choose Uninstall, or remove it under Settings → Apps like any program.</p>
+          </details>
+          <details class="fold" data-os="linux">
+            <summary><b>Linux and Chromebook</b><span class="muted small inst-here" hidden>this device</span></summary>
+            <p><b>Chrome, Chromium, Edge or Brave:</b> open the browser's menu (⋮ or ⋯) and choose <b>Install page as app…</b> (in Chrome under <b>Cast, save, and share</b>), or click the install icon at the right of the address bar. On a Chromebook the app appears in the launcher.</p>
+            <p><b>Firefox</b> can't install web apps on Linux (only on Windows): use one of the browsers above, or keep visuallychess as a bookmark.</p>
+            <p class="muted small">To remove it, open the app's menu and choose Uninstall.</p>
+          </details>
+        </div>
+        <h2>Your progress</h2>
+        <p>Chrome and Edge apps (on computers and Android) share your progress with the browser they came from. Apps on iPhone and iPad (from any browser) and Safari apps on a Mac start empty: they keep their own copy, separate from the browser. To bring your progress over, log in with Lichess in both and sync (Settings → Lichess account), or save a backup in the browser and open it in the app with <b>Merge</b> (Settings → Backup &amp; other devices).</p>
+        <h2>Updates</h2>
+        <p>When you're online the app updates itself. A dot on the settings gear means a new version is ready: it loads the next time you open the app, or right away with the button at the top of Settings.</p>
+        <span class="home-links"><button type="button" class="link go" data-go="home">← Home</button><button type="button" class="link go" data-go="about">About visuallychess →</button></span>
       </div>
     </div>
 
@@ -804,7 +888,7 @@
         <div id="bk-msg" class="feedback" role="status"></div>
         <details class="small bk-more">
           <summary>How moving to another device works, and more options</summary>
-          <p>Save a backup file here, open it in the app on the other device and choose <b>Merge</b>. On an iPhone or iPad, send it with AirDrop or keep it in Files; on a computer it goes to your Downloads folder. Merging never loses anything, so you can do it in both directions, as often as you like. Your progress belongs to this exact web address and browser: an app installed on the home screen keeps its own copy, separate from the browser.</p>
+          <p>Save a backup file here, open it in the app on the other device and choose <b>Merge</b>. On an iPhone or iPad, send it with AirDrop or keep it in Files; on a computer it goes to your Downloads folder. Merging never loses anything, so you can do it in both directions, as often as you like. Your progress belongs to this exact web address and browser: an app installed on the home screen keeps its own copy, separate from the browser. <button type="button" class="link" data-go="install">Using visuallychess as an app</button></p>
           <div class="actions wrap">
             <button type="button" id="bk-copy">Copy as text</button>
             <button type="button" id="bk-paste">Paste text…</button>

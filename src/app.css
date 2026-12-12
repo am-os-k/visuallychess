@@ -449,6 +449,17 @@ button.link.go{font-size:15px;font-weight:600;padding:4px 0;align-self:flex-star
 /* about */
 .about h1{font-size:22px;margin:0 0 10px;color:var(--strong);font-weight:600}
 .about p{margin:0 0 12px;line-height:1.6}
+/* links side by side (home cards, foot of about / install) */
+.home-links{display:flex;flex-wrap:wrap;align-items:center;gap:0 18px}
+/* install ("Use visuallychess as an app"): one fold per system, this device's first */
+.inst h2{margin-top:4px}
+.inst ol{margin:0 0 12px;padding-left:22px;line-height:1.6}
+.inst ol li{margin-bottom:4px}
+.inst-list{border-top:1px solid var(--line);margin:0 0 16px}
+.inst-list details.fold > summary{font-size:15px}
+.inst-list details.fold p:last-child{margin-bottom:0}
+.inst-now{margin:0 0 12px;min-height:0}
+.actions.inst-one{justify-content:flex-start;align-items:center;flex-wrap:wrap;gap:8px 12px;margin:0 0 14px}
 /* phones: the home icon replaces the name; the tabs share the width */
 @media (max-width:480px){
   .brand{display:none}

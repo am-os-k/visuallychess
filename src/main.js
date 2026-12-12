@@ -13,6 +13,7 @@ import { createAnalysis } from './analysis.js';
 import { initPlay, PLAY_VIEWS, playSettings } from './play.js';
 import { initDrills, drillSettings, DRILL_ROWS } from './drills.js';
 import { initRuns, RUN_NAMES, eligible as runEligible } from './runs.js';
+import { initInstall } from './install.js';
 import { FEATURES, parkFeatures, isOn, testFeatures, setTestFeatures } from './features.js';
 import { LICHESS, startLogin, loadAuth, onAuthChange, checkAuth, logout } from './lichess.js';
 import { createSync } from './sync.js';
@@ -1537,16 +1538,17 @@ function bindData() {
 }
 
 // -------------------------------------------------------------------- tabs --
-// Pages: home (the first page on a first visit; the home icon), about (only from the home page),
-// the four training sections, stats and settings. Home, about, stats and settings have no board.
+// Pages: home (the first page on a first visit; the home icon), about and install ("Use visuallychess
+// as an app", src/install.js; both only from the home page), the training sections, stats and
+// settings. Home, about, install, stats and settings have no board.
 // The app reopens on the page used last.
-const PANES = ['home', 'about', 'train', 'endgames', 'games', 'drills', 'memo', 'runs', 'stats', 'settings'];
+const PANES = ['home', 'about', 'install', 'train', 'endgames', 'games', 'drills', 'memo', 'runs', 'stats', 'settings'];
 // Tactics → Blind storm and Blind streak (src/runs.js): two pages that share one pane, as Visualisation
 // tactics ("train"), Blind tactics ("blind") and Opening do
 const RUN_TABS = new Set(['storm', 'streak']);
 const TRAIN_TABS = { train: 'tactics', blind: 'blind', opening: 'opening' };   // page → trainMode
 const paneOf = (name) => (TRAIN_TABS[name] ? 'train' : RUN_TABS.has(name) ? 'runs' : name);
-const NO_BOARD = new Set(['home', 'about', 'stats', 'settings']);
+const NO_BOARD = new Set(['home', 'about', 'install', 'stats', 'settings']);
 const KEY_TAB = 'bt.v1.tab';
 // Stats and Settings open over the page you were on, and pressing their icon again takes you back
 // to it as you left it: an open game, open section settings, how far down you were. They stack
@@ -1676,6 +1678,7 @@ function showTab(name, back = null) {
   if (name === 'drills') drillsUI.show(); else drillsUI.hide();
   if (name === 'memo') memoUI?.show(); else memoUI?.hide();
   if (RUN_TABS.has(name)) runsUI.show(name); else runsUI.hide();
+  if (name === 'install') installUI.render();
   if (TRAIN_TABS[name]) cg.redrawAll();   // (a redraw of a hidden board would draw NaN arrows)
   if (name === 'stats') { if (!back || stView.op == null) initStatsViews(); renderStats(); }   // back: the views you picked stay
   if (name === 'settings') { renderSettings(); renderBackup(); renderAccount(); refreshAccount(); }
@@ -1833,6 +1836,10 @@ function bind() {
   bindMenus();
   // links between pages (home cards, about, the name in the header)
   document.addEventListener('click', (e) => { const g = e.target.closest('[data-go]'); if (g) { e.preventDefault(); showTab(g.dataset.go); } });
+  // the home page's Drills card: one link per drill, like the More menu
+  $('pane-home').addEventListener('click', (e) => { const d = e.target.closest('[data-drill]'); if (d) { drillsUI.select(d.dataset.drill); showTab('drills'); } });
+  // a home card whose page isn't in this version of the app stays hidden
+  for (const b of $('pane-home').querySelectorAll('.home-card [data-go]')) if (!PANES.includes(paneOf(b.dataset.go))) b.closest('.home-card').hidden = true;
   $('update-box').onclick = () => location.reload();   // the new version is already installed (sw.js)
   bindAccount();
   for (const b of document.querySelectorAll('.tune')) b.onclick = () => setTune(b.dataset.tune, tuning !== b.dataset.tune);
@@ -1901,6 +1908,7 @@ function bind() {
   drillsUI = initDrills({ settings, save: saveSettings, get progress() { return progress; }, saveProgress, boardLook: lookFor });
   runsUI = initRuns({ settings, save: saveSettings, get progress() { return progress; }, saveProgress, boardLook: lookFor,
     puzzles: () => PUZZLES, seen: () => ({ has: (id) => seen.has(id) || seenB.has(id) }) });
+  installUI = initInstall();
   $('op-plies').oninput = (e) => showOpBin(opStops()[Number(e.target.value)]);
   $('op-plies').onchange = (e) => { settings.opBin = opStops()[Number(e.target.value)]; changed(true); };
   $('op-pairs').onchange = (e) => { settings.opPairs = e.target.checked; fixOpBin(); changed(true); };
@@ -1919,7 +1927,7 @@ function bind() {
     else { syncBoards(); renderRating(); }
   };
 }
-let openingsUI = null, endgameUI = null, memoUI = null, playUI = null, drillsUI = null, runsUI = null;
+let openingsUI = null, endgameUI = null, memoUI = null, playUI = null, drillsUI = null, runsUI = null, installUI = null;
 
 // Narrow layout (board above the panel, as on phones): the move box, result and buttons of the
 // endgame trainer and of Maia games go right under the section's top line instead of below the move list.
