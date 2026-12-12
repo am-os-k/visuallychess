@@ -31,9 +31,11 @@
     <button role="tab" data-tab="settings" class="icon" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></button>
   </nav>
 </header>
-<!-- Tactics: a drop-down under its tab (main.js): Tactics itself, Blind storm and Blind streak (src/runs.js) -->
+<!-- Tactics: a drop-down under its tab (main.js): Visualisation tactics (page "train") and Blind tactics
+     (page "blind", the same pane), Blind storm and Blind streak (src/runs.js) -->
 <div class="more-menu" id="tac-menu" role="menu" aria-label="Tactics" hidden>
-  <button type="button" role="menuitem" data-go="train">Tactics</button>
+  <button type="button" role="menuitem" data-go="train">Visualisation tactics</button>
+  <button type="button" role="menuitem" data-go="blind">Blind tactics</button>
   <button type="button" role="menuitem" data-go="storm">Blind storm</button>
   <button type="button" role="menuitem" data-go="streak">Blind streak</button>
 </div>
@@ -161,26 +163,29 @@
       </div>
     </div>
 
-    <!-- TACTICS and OPENING (one panel, two modes) -->
+    <!-- VISUALISATION TACTICS, BLIND TACTICS and OPENING (one panel, three modes) -->
     <div class="pane" id="pane-train" hidden>
       <div class="hint" data-hint="train" hidden><span>The board stops a few moves before the puzzle: play the listed moves in your head, then make the winning move.</span><button type="button" class="hint-x" aria-label="Close this tip" title="Close this tip">✕</button></div>
+      <div class="hint" data-hint="blind" hidden><span>A normal puzzle, but after your first move the pieces disappear: only the last move stays marked. Keep the position in your head and solve it to the end.</span><button type="button" class="hint-x" aria-label="Close this tip" title="Close this tip">✕</button></div>
       <div class="hint" data-hint="opening" hidden><span>Follow the game from move 1 in your head until one side slips up, then make the move that punishes it.</span><button type="button" class="hint-x" aria-label="Close this tip" title="Close this tip">✕</button></div>
       <div class="rating-strip pane-head">
         <div class="ph-play"><span id="r-plies">6 plies</span> <button type="button" class="filt-tag" id="filt-tag" hidden><svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true" fill="currentColor"><path d="M3 5h18l-7 8v6l-4-2v-4z"/></svg><span id="filt-tag-text"></span></button></div>
         <div class="ph-set"><b>Settings</b> <span class="muted" id="ss-count-train"></span></div>
         <div class="ph-end">
           <div class="r-val ph-play"><span id="r-val">1500?</span><span id="r-delta" class="delta"></span></div>
-          <button type="button" class="tune" data-tune="train" aria-expanded="false" aria-controls="ss-train" aria-label="Tactics settings" title="Settings"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h9.5M18.5 7H20M4 17h1.5M10.5 17H20"/><circle cx="16" cy="7" r="2.5"/><circle cx="8" cy="17" r="2.5"/></svg></button>
+          <button type="button" class="tune" data-tune="train" aria-expanded="false" aria-controls="ss-train" aria-label="Visualisation tactics settings" title="Settings"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h9.5M18.5 7H20M4 17h1.5M10.5 17H20"/><circle cx="16" cy="7" r="2.5"/><circle cx="8" cy="17" r="2.5"/></svg></button>
         </div>
       </div>
 
       <div class="box sect-set" id="ss-train" hidden>
         <div id="ss-tactics">
+          <div id="ss-plies">
           <div class="row">Hidden plies
             <span class="plies-pick" id="t-bin-pick"><input id="set-plies" type="range" min="2" max="20" step="1" aria-label="Hidden plies"><output id="set-plies-val">6</output></span>
             <span class="plies-pick" id="t-range-pick" hidden><span class="dual" id="t-dual"><span class="dual-fill" id="t-fill"></span><input id="t-lo" type="range" min="2" max="20" step="1" aria-label="Fewest hidden plies"><input id="t-hi" type="range" min="2" max="20" step="1" aria-label="Most hidden plies"></span><output id="t-range-val"></output></span>
           </div>
           <label class="row check"><input id="set-trange" type="checkbox"> Custom range: a random number of hidden plies each time, from the left dot to the right one (each counts for its own rating)</label>
+          </div>
           <div class="row">Middlegame share
             <span class="plies-pick"><input id="set-mg" type="range" min="0" max="100" step="5" aria-label="Share of middlegame puzzles"><output id="set-mg-val">60% middlegame</output></span>
           </div>
@@ -655,12 +660,12 @@
       </div>
       <div class="box" id="st-tactics">
         <h2>Tactics</h2>
-        <p class="muted small">Glicko-2, like Lichess puzzles: one rating per number of hidden plies, from blue (few) to red (many). "?" means the rating is still provisional.</p>
+        <p class="muted small">Glicko-2, like Lichess puzzles: Visualisation tactics has one rating per number of hidden plies, from blue (few) to red (many); Blind tactics is the green line. "?" means the rating is still provisional.</p>
         <table class="rtable">
-          <thead><tr><th>Hidden plies</th><th>Rating</th><th>Puzzles</th><th>Solved</th><th>Best</th></tr></thead>
+          <thead><tr><th>Tactics</th><th>Rating</th><th>Puzzles</th><th>Solved</th><th>Best</th></tr></thead>
           <tbody id="rt-t"></tbody>
         </table>
-        <div class="fig"><svg id="chart-t" class="chart" role="img" aria-label="Tactics rating history per number of hidden plies"></svg></div>
+        <div class="fig"><svg id="chart-t" class="chart" role="img" aria-label="Tactics rating history: Blind tactics and Visualisation tactics per number of hidden plies"></svg></div>
         <div id="legend-t" class="legend"></div>
       </div>
       <div class="box" id="st-runs">

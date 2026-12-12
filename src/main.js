@@ -12,7 +12,7 @@ import { initMemo } from './memo.js';
 import { createAnalysis } from './analysis.js';
 import { initPlay, PLAY_VIEWS, playSettings } from './play.js';
 import { initDrills, drillSettings, DRILL_ROWS } from './drills.js';
-import { initRuns, RUN_NAMES } from './runs.js';
+import { initRuns, RUN_NAMES, eligible as runEligible } from './runs.js';
 import { FEATURES, parkFeatures, isOn, testFeatures, setTestFeatures } from './features.js';
 import { LICHESS, startLogin, loadAuth, onAuthChange, checkAuth, logout } from './lichess.js';
 import { createSync } from './sync.js';
@@ -21,7 +21,8 @@ import { TIME_CONTROLS, tcName, tcSpeed } from './timecontrol.js';
 import { net } from './net.js';
 import { interpret, sameMove, normalise, resolveMove, isPromotion, notationPrefs } from './notation.js';
 import { normaliseProgress, mergeProgress, deriveRatings, newId, makeBackup, readBackup, compare, counts,
-  unionSavedLines, NEW_RATING, provisional, PUZZLE_RD, opTrack, roundStart, roundsOf, isRated, maiaKey, drillStats, runStats } from './progress-model.js';
+  unionSavedLines, NEW_RATING, provisional, PUZZLE_RD, opTrack, roundStart, roundsOf, isRated, maiaKey, drillStats, runStats,
+  BLIND_TRACK, isBlindTrack } from './progress-model.js';
 import { loadMeta, saveMeta, backupFileName, canShareFile, shareFirst, downloadFile, shareFile, keepStorage,
   backupStatus, ago, REMIND_EVERY } from './backup.js';
 import { $, esc } from './util.js';
@@ -70,6 +71,8 @@ const DEFAULTS = { plies: 6, diff: '0', rmin: 1000, rmax: 2000, bmin: 1500, bmax
   // Both training modes filter by themes, openings and blunderer rating, each with its own choice:
   // Tactics uses themes / tOpenFilter / bmin–bmax, Opening uses oThemes / openFilter / oBmin–oBmax.
   tOpenFilter: null, oThemes: [], oBmin: 1500, oBmax: 3200,
+  // Tactics → Blind tactics (December 2026) has its own copy of the Tactics filters (no hidden plies)
+  bDiff: '0', bRmin: 1000, bRmax: 2000, bMg: 60, bSide: 'any', bThemes: [], bOpenFilter: null, bBmin: 1500, bBmax: 3200, bInfo: false,
   hints: {},          // first-open tips per section that were closed with ✕ ({ train: true, … })
   drawArrows: false,  // Settings: draw arrows with the right mouse button (off: it helps you see)
   autoQueen: false,   // Settings: promote to a queen without asking
@@ -108,6 +111,11 @@ function migrateSettings() {
   if (!settings.opSplit2) {   // the opening mode's own blunderer range, taken over once
     settings.oBmin = settings.bmin; settings.oBmax = settings.bmax;
     settings.opSplit2 = 1;
+  }
+  if (!settings.bSplit) {   // Blind tactics (December 2026): starts with the Tactics difficulty, share and blunderer range
+    Object.assign(settings, { bDiff: settings.diff, bRmin: settings.rmin, bRmax: settings.rmax, bMg: settings.mgShare,
+      bBmin: settings.bmin, bBmax: settings.bmax });
+    settings.bSplit = 1;
   }
   settings.close = false;
   if (typeof settings.opening === 'string') {   // v0.2 stored a family name here
@@ -171,12 +179,19 @@ window.addEventListener('storage', (e) => {
     if (missingThere) save(KEY_P, progress);
   } catch { /* ignore a damaged copy */ }
 });
-let seen = new Set(progress.attempts.map((a) => a.id));
+// Puzzles played so far: in Visualisation tactics and Opening (seen), and in Blind tactics (seenB), each
+// rated once on its own (progress-model.js isRated)
+const seenSets = () => [new Set(progress.attempts.filter((a) => !isBlindTrack(a.h)).map((a) => a.id)),
+  new Set(progress.attempts.filter((a) => isBlindTrack(a.h)).map((a) => a.id))];
+let [seen, seenB] = seenSets();
+const seenFor = (h) => (isBlindTrack(h) ? seenB : seen);
 
-// Training modes share the puzzle panel: 'tactics' (N hidden plies) and 'opening'
-// (the whole game from move 1, with a board view of your choice). Each has its own rating track.
+// Training modes share the puzzle panel: 'tactics' (Visualisation tactics: N hidden plies), 'opening'
+// (the whole game from move 1, with a board view of your choice) and 'blind' (Blind tactics, December
+// 2026: the Lichess puzzle itself, and the pieces disappear after your first move). Each has its own
+// rating track(s) and its own settings.
 let trainMode = 'tactics', currentTab = null;
-const curByMode = { tactics: null, opening: null };
+const curByMode = { tactics: null, opening: null, blind: null };
 const OP_VIEWS = { board: 'starting position', empty: 'empty board', none: 'no board' };
 const OP_MAX = 20, OP_MIN = 5;   // opening puzzles: 5 to 20 plies from move 1
 // Opening ratings are kept per board view and per game length (like Tactics per hidden plies):
@@ -194,20 +209,23 @@ function fixOpBin() {   // keep opBin on a stop of the slider (pairs start at an
   settings.opBin = n;
 }
 fixOpBin();
-// The rating track a puzzle counts for: Opening by its own length, Tactics by the hidden plies shown.
-const trackOf = (p, N) => (trainMode === 'opening' ? opTrack(settings.opView, p.ply) : N);
+// The rating track a puzzle counts for: Opening by its own length, Tactics by the hidden plies shown,
+// Blind tactics one track.
+const trackOf = (p, N) => (trainMode === 'opening' ? opTrack(settings.opView, p.ply) : trainMode === 'blind' ? BLIND_TRACK : N);
 // The track shown when no puzzle is on (and highlighted in Stats).
 const trackKey = () => (trainMode === 'opening'
   ? opTrack(settings.opView, settings.opRange.on ? opLengths()[0] ?? 9 : settings.opBin)
-  : tacticsNs()[0]);
+  : trainMode === 'blind' ? BLIND_TRACK : tacticsNs()[0]);
 // The bin you are working through, if it gets a "played through" popup: a single length in
 // Opening, a single number of hidden plies in Tactics. Ranges and pairs don't.
 function binTrack() {
+  if (trainMode === 'blind') return BLIND_TRACK;
   if (trainMode === 'opening') return settings.opRange.on || settings.opPairs ? null : trackKey();
   return settings.tRange.on ? null : settings.plies;
 }
 const binLabel = (b) => (settings.opPairs ? `${b}–${Math.min(OP_MAX, b + 1)} plies` : `${b} plies (${pliesText(b)})`);
 function trackLabel(k) {
+  if (isBlindTrack(k)) return 'Blind tactics';
   const [o, view, n] = String(k).split(':');
   if (o !== 'o' || !view) return `${k} plies`;
   return `Opening · ${OP_VIEWS[view] || view} · ${n === 'w' ? 'warm-up (older, 5–8 plies)' : n ? `${n} plies` : 'mixed lengths'}`;
@@ -304,40 +322,49 @@ const wholeGameClean = (p) => p.ply <= OP_MAX && (p.oc !== undefined ? p.oc > 0 
 const BOOK_STEPS = [[0, 'Off'], [50, '0.5%'], [100, '1%'], [200, '2%']];
 const bookOk = (p) => !settings.bookMin || p.bm == null || p.bm >= settings.bookMin;
 // Each mode has its own filters (its own settings panel): Tactics by hidden plies, middlegame share,
-// difficulty, blunderer rating, side and themes; Opening by game length (which also decides the side),
-// unusual openings, the opening filter and difficulty.
-const diffOf = (mode = trainMode) => (mode === 'opening' ? settings.opDiff : settings.diff);
-// The settings keys of the filters both modes have (themes, openings, blunderer rating, game info).
+// difficulty, blunderer rating, side and themes; Blind tactics the same without hidden plies; Opening by
+// game length (which also decides the side), unusual openings, the opening filter and difficulty.
+// The settings keys of each mode's filters (Opening has no side, middlegame share or custom range).
 const FK = {
-  tactics: { themes: 'themes', open: 'tOpenFilter', bmin: 'bmin', bmax: 'bmax', info: 'tInfo' },
-  opening: { themes: 'oThemes', open: 'openFilter', bmin: 'oBmin', bmax: 'oBmax', info: 'oInfo' },
+  tactics: { themes: 'themes', open: 'tOpenFilter', bmin: 'bmin', bmax: 'bmax', info: 'tInfo',
+    diff: 'diff', rmin: 'rmin', rmax: 'rmax', mg: 'mgShare', side: 'side' },
+  opening: { themes: 'oThemes', open: 'openFilter', bmin: 'oBmin', bmax: 'oBmax', info: 'oInfo', diff: 'opDiff' },
+  blind: { themes: 'bThemes', open: 'bOpenFilter', bmin: 'bBmin', bmax: 'bBmax', info: 'bInfo',
+    diff: 'bDiff', rmin: 'bRmin', rmax: 'bRmax', mg: 'bMg', side: 'bSide' },
 };
-const fk = (mode = trainMode) => FK[mode === 'opening' ? 'opening' : 'tactics'];
+const fk = (mode = trainMode) => FK[mode] || FK.tactics;
+// the keys behind the Tactics settings panel: Blind tactics' own while it is on, else Tactics'
+const tk = () => fk(trainMode === 'blind' ? 'blind' : 'tactics');
+const diffOf = (mode = trainMode) => settings[fk(mode).diff];
+// Blind tactics: puzzles with at least two moves of yours (with one the pieces would never go) and the
+// opponent's last move to show (src/runs.js eligible, as in Blind storm and streak)
+const blindOk = runEligible;
 // pool() goes through every puzzle (about 100,000), and one click in the settings asks for the same
 // pool several times (counts, themes, the next puzzle), so the last few answers are kept, each under
 // everything it depends on. Callers never change the list they get.
 const poolCache = new Map();
 const noCaches = (k, v) => (k.startsWith('_') ? undefined : v);
 function pool(h = tacticsNs()[0], useRange = null, ignoreOpening = false, lens = opLengths(), mode = trainMode, ignoreThemes = false) {
-  const opening = mode === 'opening', k = fk(mode);
-  if (useRange == null) useRange = !opening && settings.diff === 'custom';
+  const opening = mode === 'opening', blind = mode === 'blind', k = fk(mode);
+  if (useRange == null) useRange = !opening && settings[k.diff] === 'custom';
   const themes = ignoreThemes ? [] : settings[k.themes];
-  const side = opening ? 'any' : settings.side;
+  const side = opening ? 'any' : settings[k.side];
   const bmin = settings[k.bmin], bmax = settings[k.bmax], of = ignoreOpening ? null : settings[k.open];
-  const key = JSON.stringify([PUZZLES.length, opening, opening ? [lens, settings.bookMin] : h, themes, side, bmin, bmax,
-    of, of?.kind === 'rep' ? settings.rep : null, useRange ? [settings.rmin, settings.rmax] : null], noCaches);
+  const rmin = settings[k.rmin], rmax = settings[k.rmax];
+  const key = JSON.stringify([PUZZLES.length, mode === 'opening' || mode === 'blind' ? mode : 'tactics', opening ? [lens, settings.bookMin] : blind ? 0 : h,
+    themes, side, bmin, bmax, of, of?.kind === 'rep' ? settings.rep : null, useRange ? [rmin, rmax] : null], noCaches);
   const hit = poolCache.get(key);
   if (hit) return hit;
   const sel = new Set(themes);
   const L = lens && new Set(lens);
   // Tactics never start from the initial position (a puzzle whose hidden moves reach back to move 1
   // at this number of hidden plies): those games belong to opening training.
-  const out = PUZZLES.filter((p) => (opening ? wholeGameClean(p) && bookOk(p) && p.ply >= OP_MIN && (!L || L.has(p.ply)) : p.hlen >= h && p.ply > h)
+  const out = PUZZLES.filter((p) => (opening ? wholeGameClean(p) && bookOk(p) && p.ply >= OP_MIN && (!L || L.has(p.ply)) : blind ? blindOk(p) : p.hlen >= h && p.ply > h)
     && p.blundererRating >= bmin && p.blundererRating <= bmax
     && (side === 'any' || p.color === side)
     && (ignoreOpening || openingMatches(p, of, settings.rep))
     && (!sel.size || p.themes.some((t) => sel.has(t)))
-    && (!useRange || (p.rating >= settings.rmin && p.rating <= settings.rmax)));
+    && (!useRange || (p.rating >= rmin && p.rating <= rmax)));
   if (poolCache.size >= 24) poolCache.clear();
   poolCache.set(key, out);
   return out;
@@ -350,10 +377,12 @@ const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
 // Tactics with a range: a random number of hidden plies from the range first, then a puzzle.
 // A puzzle is "fresh" if it hasn't been played in the current round of its track (before a bin
 // was ever played through: never played at all). Fresh puzzles come first, near the rating of
-// each puzzle's own track.
+// each puzzle's own track. Blind tactics: fresh = not played in Blind tactics (in its current round);
+// puzzles you never played anywhere come first.
 function choosePuzzle() {
   let N = null, P;
-  if (trainMode === 'opening') P = pool();
+  const blind = trainMode === 'blind';
+  if (trainMode === 'opening' || blind) P = pool();
   else {
     const Ns = tacticsNs().filter((n) => pool(n).length);
     if (!Ns.length) return null;
@@ -362,17 +391,19 @@ function choosePuzzle() {
   if (!P.length) return null;
   const rounds = new Map();
   const doneOn = (h) => { if (!rounds.has(h)) rounds.set(h, playedInRound(h)); return rounds.get(h); };
-  const freshIn = (r) => (p) => (r ? !r.has(p.id) : !seen.has(p.id));
-  // Opening: each length is a track of its own; Tactics: every puzzle here counts for N
-  const isFresh = trainMode === 'opening' ? (p) => freshIn(doneOn(String(trackOf(p, N))))(p) : freshIn(doneOn(String(N)));
+  const freshIn = (r, S = seen) => (p) => (r ? !r.has(p.id) : !S.has(p.id));
+  // Opening: each length is a track of its own; Tactics: every puzzle here counts for N; Blind: one track
+  const isFresh = trainMode === 'opening' ? (p) => freshIn(doneOn(String(trackOf(p, N))))(p)
+    : blind ? freshIn(doneOn(BLIND_TRACK), seenB) : freshIn(doneOn(String(N)));
   const fresh = P.filter(isFresh);
   if (trainMode === 'opening') { if (fresh.length) P = fresh; }
   else {
     // Tactics: middlegame or endgame first (Tactics settings → Middlegame share), then a fresh
     // puzzle of that side; when that side has none left in the round, the other side fills in.
-    const mg = Math.random() * 100 < settings.mgShare;
+    const mg = Math.random() * 100 < settings[fk().mg];
     const side = (arr, m) => arr.filter((p) => p.eg !== m);
-    for (const take of [() => side(fresh, mg), () => side(fresh, !mg), () => side(P, mg), () => P]) {
+    const fresher = blind ? fresh.filter((p) => !seen.has(p.id)) : [];
+    for (const take of [() => side(fresher, mg), () => side(fresher, !mg), () => side(fresh, mg), () => side(fresh, !mg), () => side(P, mg), () => P]) {
       const a = take();
       if (a.length) { P = a; break; }
     }
@@ -390,16 +421,22 @@ function choosePuzzle() {
 
 // Does a puzzle (state) still fit the current settings of its mode?
 function fitsSettings(c) {
-  if (trainMode === 'opening') return pool().includes(c.p);
+  if (trainMode === 'opening' || trainMode === 'blind') return pool().includes(c.p);
   return tacticsNs().includes(c.N) && pool(c.N).includes(c.p);
 }
 
 function startPuzzle(p, N = null) {
-  const opening = trainMode === 'opening';
-  if (!opening) N = N ?? settings.plies;
+  const opening = trainMode === 'opening', blind = trainMode === 'blind';
+  if (!opening && !blind) N = N ?? settings.plies;
+  if (blind) N = null;
   let ch, sans;
   if (opening) { ch = new Chess(); sans = p.start; }
-  else {
+  else if (blind) {   // the Lichess puzzle: the position before the opponent's last move, then that move
+    const seq = p.hlen ? p.hidden : p.start;
+    ch = new Chess(p.hlen ? p.fen : START_FEN);
+    for (let i = 0; i < seq.length - 1; i++) ch.move(seq[i]);
+    sans = seq.slice(-1);
+  } else {
     const hh = Math.min(N, p.hidden.length);
     ch = new Chess(p.fen);
     for (let i = 0; i < p.hidden.length - hh; i++) ch.move(p.hidden[i]);
@@ -415,7 +452,8 @@ function startPuzzle(p, N = null) {
   pzAn.close();
   pzInput.cancel();
   cur = { p, h, ch, startFen, line, step: 0, failed: false, rated: false, done: false, delta: null,
-    view: null, t0: Date.now(), mode: trainMode, track: trackOf(p, N), N, result: null };
+    view: null, t0: Date.now(), mode: trainMode, track: trackOf(p, N), N, result: null,
+    shown: !blind, hidden: false };   // Blind tactics: the opponent's last move is on the board; the pieces are gone
   curByMode[trainMode] = cur;
   $('move-in').value = '';
   setFeedback('');
@@ -424,8 +462,8 @@ function startPuzzle(p, N = null) {
   $('btn-solution').disabled = false;
   $('review').hidden = true;
   $('r-delta').textContent = '';
-  cg.set({ fen: blindFen(), orientation: p.color, lastMove: undefined, check: false, animation: { enabled: false } });
-  cg.set({ animation: { enabled: true } });
+  cg.set({ orientation: p.color });
+  drawPuzzle(false);
   syncBoards();
   renderStatus();
   renderMoves();
@@ -433,10 +471,40 @@ function startPuzzle(p, N = null) {
   renderRating();
   renderFilterNote();
   if (!settings.keypad) $('move-in').focus({ preventScroll: true });
+  if (blind) { const me = cur; setTimeout(() => { if (cur === me && !me.shown) showSetup(); }, SETUP_MS); }
+}
+const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+// Blind tactics: the opponent's last move comes after a moment, so you see it played (as on Lichess).
+// You can move before that: the move then simply shows at once.
+const SETUP_MS = 400;
+function showSetup() {
+  cur.shown = true;
+  drawPuzzle(true);
+  renderMoves();
 }
 
 // What the board shows before the puzzle is finished.
 const blindFen = () => (cur.mode === 'opening' && settings.opView === 'empty' ? '8/8/8/8/8/8/8/8' : cur.startFen);
+// The board of the puzzle on, before it is finished. Visualisation tactics and Opening: the position
+// it starts from, unchanged. Blind tactics: the real position, with the pieces hidden from your first
+// move on; only the last move is marked, plus an arrow for the opponent's reply (the setting from
+// Games, as in Blind storm and streak).
+function drawPuzzle(animate = true) {
+  const c = cur, hide = c.mode === 'blind' && c.hidden && !c.done;
+  boardEl.classList.toggle('blind', hide);
+  if (c.mode !== 'blind') {
+    cg.set({ fen: blindFen(), lastMove: undefined, check: false, animation: { enabled: false } });
+    cg.set({ animation: { enabled: true } });
+    cg.setAutoShapes([]);
+    return;
+  }
+  const last = c.shown ? c.line[c.line.length - 1] : null;
+  cg.set({ fen: c.shown ? c.ch.fen() : c.startFen, lastMove: last ? [last.from, last.to] : undefined, check: false,
+    animation: { enabled: animate } });
+  cg.set({ animation: { enabled: true } });
+  cg.setAutoShapes(hide && settings.oppArrow !== false && last && last.color !== c.p.color[0]
+    ? [{ orig: last.from, dest: last.to, brush: 'paleBlue' }] : []);
+}
 
 function syncBoards() {
   const eg = currentTab === 'endgames', gm = currentTab === 'games', dr = currentTab === 'drills', mm = currentTab === 'memo';
@@ -459,7 +527,8 @@ function renderHints() {
   if (!settings.hints || typeof settings.hints !== 'object') settings.hints = {};
   for (const el of document.querySelectorAll('.hint[data-hint]')) {
     const k = el.dataset.hint;
-    el.hidden = !!settings.hints[k] || (k === 'train' && trainMode !== 'tactics') || (k === 'opening' && trainMode !== 'opening');
+    el.hidden = !!settings.hints[k] || (k === 'train' && trainMode !== 'tactics') || (k === 'opening' && trainMode !== 'opening')
+      || (k === 'blind' && trainMode !== 'blind');
   }
 }
 
@@ -469,6 +538,7 @@ function setTrainMode(m) {
   renderHints();
   pzAn.close();
   pzInput.cancel();
+  boardEl.classList.remove('blind');   // (Blind tactics hides the pieces of this board)
   cur = curByMode[m];
   renderOpView();
   renderTuneGroups();
@@ -478,7 +548,7 @@ function setTrainMode(m) {
   // bring back where this mode was
   cg.set({ orientation: cur.p.color });
   if (cur.done) showPly(cur.view ?? cur.line.length);
-  else cg.set({ fen: blindFen(), lastMove: undefined, check: false });
+  else { if (!cur.shown) cur.shown = true; drawPuzzle(false); }
   $('btn-next').hidden = !cur.done; $('btn-solution').hidden = cur.done;
   setFeedback(cur.result ? cur.result[0] : '', cur.result ? cur.result[1] : '');
   syncBoards(); renderStatus(); renderMoves(); renderInfo(); renderRating(); renderFilterNote();
@@ -543,7 +613,8 @@ function nextPuzzle() {
   const c = choosePuzzle();
   if (!c) {
     cur = null;
-    const tip = trainMode === 'opening' ? 'Try another game length (or a custom range of lengths), or fewer filters.' : 'Try other hidden plies or fewer filters.';
+    const tip = trainMode === 'opening' ? 'Try another game length (or a custom range of lengths), or fewer filters.'
+      : trainMode === 'blind' ? 'Try fewer filters.' : 'Try other hidden plies or fewer filters.';
     $('status').innerHTML = `No puzzles match your settings. ${tip} <a href="#" id="go-settings">Change settings</a>`;
     $('go-settings').onclick = (e) => { e.preventDefault(); setTune('train', true); };
     $('moves').innerHTML = ''; $('info').innerHTML = ''; $('info').hidden = true;
@@ -585,6 +656,7 @@ function boardMove(mv) {
 // cands: the legal moves the input could mean (none if it isn't legal); label: how to name it.
 function judge(cands, label) {
   const { ch, p } = cur;
+  if (!cur.shown) showSetup();
   const expected = new Chess(ch.fen()).move(p.solution[cur.step]);
   let played = cands.find((m) => sameMove(m, expected));
   let mateFinish = false;
@@ -604,6 +676,17 @@ function judge(cands, label) {
   cur.step++;
   if (mateFinish || cur.step >= p.solution.length) { finish(true); return; }
   setFeedback('✓ Best move! Keep going…', 'good');
+  if (cur.mode === 'blind') {
+    // the pieces go, and the reply comes at once (no wait, so no move of yours gets lost: as in Blind storm)
+    cur.hidden = true;
+    const r = ch.move(p.solution[cur.step]);
+    cur.line.push({ san: r.san, from: r.from, to: r.to, fen: ch.fen(), color: r.color, kind: 'reply' });
+    cur.step++;
+    drawPuzzle(true);
+    renderMoves();
+    renderStatus();
+    return;
+  }
   cur.busy = true;
   renderMoves();
   const me = cur;   // "Show solution" or another mode within these 350 ms must not get this reply
@@ -634,7 +717,9 @@ function showSolution() {
 
 function finish(solved) {
   cur.done = true;
+  cur.shown = true;
   pzInput.cancel();
+  boardEl.classList.remove('blind');
   if (!cur.failed) rate(true);
   $('btn-next').hidden = false;
   $('btn-solution').hidden = true;
@@ -659,10 +744,10 @@ function finish(solved) {
 function checkRound() {
   const h = binTrack();
   if (h == null || !cur || String(cur.track) !== String(h)) return;
-  const P = trainMode === 'opening' ? pool() : pool(cur.N);
+  const P = trainMode === 'opening' || trainMode === 'blind' ? pool() : pool(cur.N);
   if (!P.length) return;
   const since = roundStart(progress, h);
-  const done = since ? playedSince(h, since) : seen;
+  const done = since ? playedSince(h, since) : seenFor(h);
   if (!P.every((p) => done.has(p.id))) return;
   const now = Date.now(), r = ratingFor(h);
   const att = progress.attempts.filter((a) => String(a.h) === String(h) && a.t > since && a.d != null);
@@ -676,7 +761,8 @@ function checkRound() {
 const pctOf = (x) => (x.n ? `${Math.round((100 * x.w) / x.n)}%` : '—');
 function showRoundPop(h) {
   const list = roundsOf(progress, h), k = list.length, x = list[k - 1];
-  const where = trainMode === 'opening' ? trackLabel(h).replace(/^Opening · /, 'Opening, ') : `Tactics, ${h} hidden plies`;
+  const where = trainMode === 'opening' ? trackLabel(h).replace(/^Opening · /, 'Opening, ') : isBlindTrack(h) ? 'Blind tactics'
+    : `Visualisation tactics, ${h} hidden plies`;
   let title, text;
   if (k === 1) {
     title = 'Bin complete!';
@@ -703,8 +789,8 @@ function rate(win) {
   if (cur.rated) return;
   cur.rated = true;
   const h = cur.track;
-  const first = isRated(progress, { id: cur.p.id, h, t: Date.now() }, seen, playedSince);
-  seen.add(cur.p.id);
+  const first = isRated(progress, { id: cur.p.id, h, t: Date.now() }, seenFor(h), playedSince);
+  seenFor(h).add(cur.p.id);
   const before = ratingFor(h);
   let delta = 0;
   const now = Date.now(), prd = cur.p.rd || PUZZLE_RD;
@@ -743,10 +829,10 @@ function renderFilterNote() {
   const parts = [], opening = trainMode === 'opening', k = fk();
   if (settings[k.themes].length) parts.push(settings[k.themes].map(themeName).join(', '));
   if (settings[k.open]) parts.push(describeFilter(settings[k.open], settings.rep));
-  if (!opening && settings.side !== 'any') parts.push(`solving as ${settings.side}`);
+  if (!opening && settings[k.side] !== 'any') parts.push(`solving as ${settings[k.side]}`);
   const clear = () => {
     settings[k.themes] = []; settings[k.open] = null;
-    if (!opening) settings.side = 'any';
+    if (!opening) settings[k.side] = 'any';
     changed(true);
   };
   // a small tag in the top strip whenever a theme or opening filter is on (it names only the kind of
@@ -774,7 +860,7 @@ function renderStatus() {
 }
 
 function renderMoves() {
-  const { line, startFen } = cur;
+  const { startFen } = cur, line = cur.shown ? cur.line : [];   // (Blind tactics: once the opponent's move is played)
   const [, turn, , , , full] = startFen.split(' ');
   let num = Number(full), html = '', i = 0, plyIdx = 1;
   const cell = (mv, idx) => {
@@ -875,19 +961,22 @@ function renderCount() {
   const n = pool().length;
   $('ss-count-train').textContent = `· ${n.toLocaleString()} puzzle${n === 1 ? '' : 's'}`;
 }
-// Tactics settings (behind the icon in the Tactics section)
+// Tactics settings (behind the icon in the Tactics section); Blind tactics has the same panel without
+// the hidden plies, with its own choices (tk())
 function renderTacticsSettings() {
+  const k = tk(), m = trainMode === 'blind' ? 'blind' : 'tactics';
+  $('ss-plies').hidden = m === 'blind';
   $('set-plies').value = settings.plies;
   $('set-plies-val').textContent = `${settings.plies} (${pliesText(settings.plies)})`;
   const tr = settings.tRange.on;
   $('t-bin-pick').hidden = tr; $('t-range-pick').hidden = !tr; $('set-trange').checked = tr;
   setDual('t', settings.tRange);
-  $('set-diff').value = settings.diff;
-  $('custom-range').hidden = settings.diff !== 'custom';
-  $('set-rmin').value = settings.rmin; $('set-rmax').value = settings.rmax;
-  $('set-mg').value = settings.mgShare; $('set-mg-val').textContent = mgText(settings.mgShare);
-  $('set-side').innerHTML = sideSeg(settings.side);
-  const P = pool(undefined, null, false, undefined, 'tactics'), n = P.length, neg = P.filter((p) => p.eg).length;
+  $('set-diff').value = settings[k.diff];
+  $('custom-range').hidden = settings[k.diff] !== 'custom';
+  $('set-rmin').value = settings[k.rmin]; $('set-rmax').value = settings[k.rmax];
+  $('set-mg').value = settings[k.mg]; $('set-mg-val').textContent = mgText(settings[k.mg]);
+  $('set-side').innerHTML = sideSeg(settings[k.side]);
+  const P = pool(undefined, null, false, undefined, m), n = P.length, neg = P.filter((p) => p.eg).length;
   $('pool-count').textContent = `Now: ${(n - neg).toLocaleString()} middlegame, ${neg.toLocaleString()} endgame.`;
 }
 
@@ -933,15 +1022,15 @@ function bindSettings() {
     $(`t-${k}`).oninput = () => paintDual('t');
     $(`t-${k}`).onchange = () => { settings.tRange = { ...settings.tRange, ...readDual('t') }; changed(true); };
   }
-  $('set-diff').onchange = (e) => { settings.diff = e.target.value; changed(false); };
-  const num = (id, key) => { $(id).onchange = (e) => { const v = Number(e.target.value); if (Number.isFinite(v)) settings[key] = v; changed(false); }; };
+  $('set-diff').onchange = (e) => { settings[tk().diff] = e.target.value; changed(false); };
+  const num = (id, key) => { $(id).onchange = (e) => { const v = Number(e.target.value); if (Number.isFinite(v)) settings[tk()[key]] = v; changed(false); }; };
   num('set-rmin', 'rmin'); num('set-rmax', 'rmax');
   for (const [id, f] of [['set-bmin', 'bmin'], ['set-bmax', 'bmax']]) {
     $(id).onchange = (e) => { const v = Number(e.target.value); if (Number.isFinite(v)) settings[fk()[f]] = v; changed(true); };
   }
   $('set-mg').oninput = (e) => { $('set-mg-val').textContent = mgText(e.target.value); };
-  $('set-mg').onchange = (e) => { settings.mgShare = Number(e.target.value); changed(false); };
-  $('set-side').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; settings.side = b.dataset.v; changed(true); };
+  $('set-mg').onchange = (e) => { settings[tk().mg] = Number(e.target.value); changed(false); };
+  $('set-side').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; settings[tk().side] = b.dataset.v; changed(true); };
   $('op-diff').onchange = (e) => { settings.opDiff = e.target.value; changed(false); };
   $('set-info').onchange = (e) => { settings[fk().info] = e.target.checked; saveSettings(); renderFilterNote(); if (cur) renderInfo(); };
   $('set-book').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; settings.bookMin = Number(b.dataset.v); changed(true); };
@@ -1009,13 +1098,16 @@ function applyKeypad() {
 }
 
 // ------------------------------------------------------------------- stats --
-// Three sections: Tactics (one rating per number of hidden plies), Openings (per game length)
-// and games vs Maia (per time control). Lines go from blue (short / fast) to
-// red (long / slow). Openings and Maia show one view at a time: on opening the Stats tab, the view
+// Three sections: Tactics (Visualisation tactics: one rating per number of hidden plies, and Blind
+// tactics), Openings (per game length) and games vs Maia (per time control). Lines go from blue
+// (short / fast) to red (long / slow); Blind tactics is green (BLIND_COLOR). Openings and Maia show one view at a time: on opening the Stats tab, the view
 // used most in the last 3 days (else the one used last).
 // neighbours alternate darker / lighter so that 11 and 12 plies can be told apart
 const ramp = (t, alt = 0) => `hsl(${Math.round(220 + 140 * Math.max(0, Math.min(1, t)))} 75% ${alt % 2 ? 60 : 43}%)`;
 const GREY = '#888';
+// Blind tactics' line among the blue-to-red ones: a green that stays apart from all of them, also for
+// red-green colour blindness (OKLab ΔE ≥ 8.8, checked), with 3:1 contrast on the light and dark boxes
+const BLIND_COLOR = '#2f9e44';
 const stView = { op: null, pl: null };
 function mostUsedView(items, fallback) {
   const since = Date.now() - 3 * 864e5, n = {};
@@ -1055,7 +1147,8 @@ function renderOverview() {
     let was = NEW_RATING.r;
     for (const [t, v] of r.hist || []) { if (t < week) was = v; else break; }
     const [o, view, len] = k.split(':');
-    const label = o === 'o' ? `Opening ${len === 'w' ? 'warm-up' : len ? `${len} plies` : 'mixed'}${view !== 'board' ? `, ${OP_VIEWS[view] || view}` : ''}` : `Tactics ${k} plies`;
+    const label = o === 'o' ? `Opening ${len === 'w' ? 'warm-up' : len ? `${len} plies` : 'mixed'}${view !== 'board' ? `, ${OP_VIEWS[view] || view}` : ''}`
+      : isBlindTrack(k) ? 'Blind tactics' : `Visualisation tactics, ${k} plies`;
     moved.push({ c, label, now: fmtRating(r), d: Math.round(r.r) - Math.round(was) });
   }
   const mByView = new Map();
@@ -1086,10 +1179,16 @@ function renderOverview() {
 function renderStats() {
   if (!stView.op) initStatsViews();
   renderOverview();
-  // Tactics
-  const curT = trainMode === 'tactics' && cur ? cur.track : settings.plies;
+  // Tactics: Blind tactics first (once played, or while it is on), then Visualisation tactics per hidden plies
+  const curT = trainMode === 'blind' ? BLIND_TRACK : trainMode === 'tactics' && cur ? cur.track : settings.plies;
   let rows = '';
   const tSeries = [];
+  const rb = progress.ratings[BLIND_TRACK];
+  if (rb || trainMode === 'blind') {
+    const x = rb || ratingFor(BLIND_TRACK);
+    rows += rowHtml('Blind tactics', x, curT === BLIND_TRACK, ratingCells(x));
+    if (rb?.hist?.length) tSeries.push({ key: BLIND_TRACK, label: 'blind', color: BLIND_COLOR, pts: rb.hist, bold: curT === BLIND_TRACK });
+  }
   for (let h = 2; h <= 20; h++) {
     const r = progress.ratings[h];
     if (!r && h !== curT) continue;
@@ -1245,7 +1344,7 @@ function puzzleRd(id) { return puzzleById(id)?.rd; }
 function puzzlePly(id) { return puzzleById(id)?.ply; }
 function setProgress(p, persist = true) {
   progress = p;
-  seen = new Set(progress.attempts.map((a) => a.id));
+  [seen, seenB] = seenSets();
   if (persist) saveProgress(); else renderBackupNotice();
   renderRating();
   if (currentTab === 'stats') renderStats();
@@ -1431,9 +1530,11 @@ function bindData() {
 // the four training sections, stats and settings. Home, about, stats and settings have no board.
 // The app reopens on the page used last.
 const PANES = ['home', 'about', 'train', 'endgames', 'games', 'drills', 'memo', 'runs', 'stats', 'settings'];
-// Tactics → Blind storm and Blind streak (src/runs.js): two pages that share one pane, as Tactics and Opening do
+// Tactics → Blind storm and Blind streak (src/runs.js): two pages that share one pane, as Visualisation
+// tactics ("train"), Blind tactics ("blind") and Opening do
 const RUN_TABS = new Set(['storm', 'streak']);
-const paneOf = (name) => (name === 'opening' ? 'train' : RUN_TABS.has(name) ? 'runs' : name);
+const TRAIN_TABS = { train: 'tactics', blind: 'blind', opening: 'opening' };   // page → trainMode
+const paneOf = (name) => (TRAIN_TABS[name] ? 'train' : RUN_TABS.has(name) ? 'runs' : name);
 const NO_BOARD = new Set(['home', 'about', 'stats', 'settings']);
 const KEY_TAB = 'bt.v1.tab';
 // Stats and Settings open over the page you were on, and pressing their icon again takes you back
@@ -1540,7 +1641,8 @@ function showTab(name, back = null) {
   const moved = name !== currentTab;
   currentTab = name;
   for (const b of document.querySelectorAll('.tabs button')) {
-    b.setAttribute('aria-selected', String(b.dataset.tab === name || (name === 'memo' && b.id === 'more-btn') || (RUN_TABS.has(name) && b.id === 'tac-btn')));
+    b.setAttribute('aria-selected', String(b.dataset.tab === name || (name === 'memo' && b.id === 'more-btn')
+      || ((RUN_TABS.has(name) || name === 'blind') && b.id === 'tac-btn')));
   }
   for (const [t, label] of [['stats', 'Stats'], ['settings', 'Settings']]) {
     const b = document.querySelector(`.tabs [data-tab="${t}"]`), l = t === name ? `Close ${label.toLowerCase()}` : label;
@@ -1555,7 +1657,7 @@ function showTab(name, back = null) {
   closeMenus();
   try { localStorage.setItem(KEY_TAB, name); } catch { /* storage off */ }
   if (moved && !back) window.scrollTo(0, 0);
-  if (name === 'train' || name === 'opening') setTrainMode(name === 'opening' ? 'opening' : 'tactics');
+  if (TRAIN_TABS[name]) setTrainMode(TRAIN_TABS[name]);
   renderHints();
   syncBoards();
   if (name === 'endgames') endgameUI.show(); else endgameUI.hide();
@@ -1563,7 +1665,7 @@ function showTab(name, back = null) {
   if (name === 'drills') drillsUI.show(); else drillsUI.hide();
   if (name === 'memo') memoUI?.show(); else memoUI?.hide();
   if (RUN_TABS.has(name)) runsUI.show(name); else runsUI.hide();
-  if (name === 'train' || name === 'opening') cg.redrawAll();   // (a redraw of a hidden board would draw NaN arrows)
+  if (TRAIN_TABS[name]) cg.redrawAll();   // (a redraw of a hidden board would draw NaN arrows)
   if (name === 'stats') { if (!back || stView.op == null) initStatsViews(); renderStats(); }   // back: the views you picked stay
   if (name === 'settings') { renderSettings(); renderBackup(); renderAccount(); refreshAccount(); }
   if (name === 'stats') renderBackupNotice();
@@ -1681,8 +1783,9 @@ const TUNE_PANES = { train: 'pane-train', endgames: 'pane-endgames', games: 'pan
 function renderTuneGroups() {
   const op = trainMode === 'opening';
   $('ss-tactics').hidden = op; $('ss-opening').hidden = !op;
+  $('ss-plies').hidden = trainMode === 'blind';
   const b = document.querySelector('.tune[data-tune=train]');
-  b.setAttribute('aria-label', op ? 'Opening settings' : 'Tactics settings');
+  b.setAttribute('aria-label', op ? 'Opening settings' : trainMode === 'blind' ? 'Blind tactics settings' : 'Visualisation tactics settings');
 }
 function setTune(sec, on) {
   if (on && tuning && tuning !== sec) setTune(tuning, false);
@@ -1786,7 +1889,7 @@ function bind() {
     closeSettings: () => setTune('games', false), layout: gamesLayout });
   drillsUI = initDrills({ settings, save: saveSettings, get progress() { return progress; }, saveProgress, boardLook: lookFor });
   runsUI = initRuns({ settings, save: saveSettings, get progress() { return progress; }, saveProgress, boardLook: lookFor,
-    puzzles: () => PUZZLES, seen: () => seen });
+    puzzles: () => PUZZLES, seen: () => ({ has: (id) => seen.has(id) || seenB.has(id) }) });
   $('op-plies').oninput = (e) => showOpBin(opStops()[Number(e.target.value)]);
   $('op-plies').onchange = (e) => { settings.opBin = opStops()[Number(e.target.value)]; changed(true); };
   $('op-pairs').onchange = (e) => { settings.opPairs = e.target.checked; fixOpBin(); changed(true); };

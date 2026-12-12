@@ -3,6 +3,8 @@
 //
 // Format 2 is built so that progress from several devices can be combined:
 //   attempts[]    puzzle results (Tactics and Opening)   → those ratings are recalculated from them
+//                 h = the rating track: hidden plies (2–20, Visualisation tactics), "o:board:12"
+//                 (Opening), "blind" (Blind tactics, December 2026: own puzzles-seen list, see isRated)
 //   endgames[]    endgame conversion results
 //   maia.games[]  games against Maia                     → Maia ratings are recalculated from them
 //                 (one rating per view and time control: the modes "round", "blind" (hidden pieces),
@@ -83,6 +85,10 @@ export const opTrack = (view, ply) => `o:${view}:${ply}`;
 const OLD_SHORT = /^o:([a-z]+):([1-4])$/;
 const fixTrack = (h) => { const m = OLD_SHORT.exec(String(h)); return m ? `o:${m[1]}:w` : h; };
 const WARMUP = /^o:([a-z]+):w$/;
+// Tactics → Blind tactics (December 2026): one rating, track "blind". Its puzzles were maybe played in
+// Visualisation tactics or Opening already (a different exercise): there they count once more.
+export const BLIND_TRACK = 'blind';
+export const isBlindTrack = (h) => String(h) === BLIND_TRACK;
 /** Maia rating key: untimed games keep the view alone ("blind"), timed ones add the clock ("blind:3+2"). */
 export const maiaKey = (view, tc) => (tc && tc !== 'untimed' ? `${view}:${tc}` : view);
 
@@ -217,7 +223,8 @@ export const roundStart = (p, h, before = Infinity) => {
 /**
  * Is a result rated? The first attempt at a puzzle ever is (as on Lichess). Once a track's bin has
  * been played through, each of its puzzles is rated once more per new round on that track.
- * seen: ids attempted so far; played(h, since): ids attempted on track h since time `since`.
+ * seen: ids attempted so far (Blind tactics: on its own track; the others: on every other track);
+ * played(h, since): ids attempted on track h since time `since`.
  */
 export function isRated(p, a, seen, played) {
   if (!seen.has(a.id)) return true;
@@ -238,9 +245,10 @@ export function deriveRatings(p, { puzzleRd, puzzlePly } = {}) {
       if (ply >= 5 && ply <= 8) a.h = `o:${m[1]}:${ply}`;
     }
   }
-  const tracks = {}, seen = new Set(), byTrack = new Map();   // track → [[t, id]] so far
+  const tracks = {}, seenV = new Set(), seenB = new Set(), byTrack = new Map();   // track → [[t, id]] so far
   const played = (h, since) => new Set((byTrack.get(String(h)) || []).filter(([t]) => t > since).map(([, id]) => id));
   for (const a of [...p.attempts].sort(byTime)) {
+    const seen = isBlindTrack(a.h) ? seenB : seenV;
     const rated = isRated(p, a, seen, played);
     seen.add(a.id);
     if (!byTrack.has(String(a.h))) byTrack.set(String(a.h), []);

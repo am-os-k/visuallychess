@@ -121,7 +121,7 @@ scores show as "either side"). Test: `test-drills.mjs`.
 
 ## Tactics: Blind storm and Blind streak (December 2026)
 
-The **Tactics** tab opens a drop-down (like More): Tactics itself, **Blind storm** and **Blind streak**
+The **Tactics** tab opens a drop-down (like More): Visualisation tactics, Blind tactics (below), **Blind storm** and **Blind streak**
 (`src/runs.js`, `#pane-runs`, pages `storm` and `streak`). With a mouse both drop-downs open on hover; a
 click on Tactics opens Tactics, a click on More only its menu; a tap or Enter/Space opens a menu.
 
@@ -140,6 +140,29 @@ the reply at once, its last move after 250 ms, and the solved position shows its
 Finished runs are `progress.pzruns` entries `{ u, t, m: 'storm' | 'streak', s, end, hi }` (a log older
 builds and the sync function carry along, so no MODEL change). A storm you leave or stop doesn't count.
 Stats → Blind storm & streak: best, best this week, average of the last 10, runs. Test: `test-runs.mjs`.
+
+## Tactics: Visualisation tactics and Blind tactics (December 2026)
+
+The Tactics drop-down: **Visualisation tactics** (page `train`, the hidden-plies tactics, called "Tactics"
+before), **Blind tactics** (page `blind`), Blind storm, Blind streak. Blind tactics is a third mode of the
+puzzle pane (`trainMode = 'blind'` in main.js, next to `tactics` and `opening`): the Lichess puzzle itself,
+no hidden plies. The board shows the position before the opponent's last move, plays that move after
+400 ms (a move typed sooner shows it at once), you make your first move with the pieces in view, and from
+then on the pieces are hidden (`.cg-wrap.blind`): the board follows the real position, only the last move
+is marked, plus the opponent's reply as an arrow (the Games setting `oppArrow`); the reply comes at once.
+A wrong move is a miss (rated as a loss) and you try again, as in Visualisation tactics; Show solution,
+Next, votes and the analysis board work as there. Puzzles: at least two moves of yours (runs.js
+`eligible`, ~86,000). Its own settings (`FK.blind`: `bDiff`, `bRmin`/`bRmax`, `bMg`, `bSide`, `bThemes`,
+`bOpenFilter`, `bBmin`/`bBmax`, `bInfo`; first taken over from Tactics once, `bSplit`).
+
+One rating, track `"blind"` in `progress.attempts` (`BLIND_TRACK`, Glicko-2 like the others). A puzzle is
+rated once in Blind tactics even if it was played in Visualisation tactics or Opening, and the other way
+round (`deriveRatings` keeps a separate puzzles-seen list for the blind track; main.js `seen` / `seenB`).
+Fresh puzzles first: never played in Blind tactics, and preferably nowhere. Stats → Tactics: a "Blind
+tactics" row and a green line (`BLIND_COLOR`) beside the blue-to-red hidden-plies lines; the Overview
+names it. Older builds keep the results (attempts are a known log; no MODEL change) and only label the
+track oddly in their Overview until they update.
+Test: `test-blind.mjs`.
 
 ## Build
 

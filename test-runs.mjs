@@ -88,7 +88,7 @@ await page.mouse.move(p0.x, p0.y);
 await wait(60);
 check(await vis(page, '#tac-menu'), 'mouse over Tactics: its menu opens');
 const items = await page.$$eval('#tac-menu [role=menuitem]', (bs) => bs.map((x) => x.textContent));
-check(items.join() === 'Tactics,Blind storm,Blind streak', 'menu: Tactics, Blind storm, Blind streak', items.join());
+check(items.join() === 'Visualisation tactics,Blind tactics,Blind storm,Blind streak', 'menu: Visualisation tactics, Blind tactics, Blind storm, Blind streak', items.join());
 await page.screenshot({ path: '/tmp/runs-menu.png' });
 await page.mouse.move(640, 600);
 await wait(400);
@@ -106,7 +106,7 @@ check(await vis(page, '#more-menu') && await page.evaluate(() => window.__bt.tab
 await page.mouse.move(640, 600); await wait(400);
 await page.focus('#tac-btn'); await page.keyboard.press('Enter'); await wait(60);
 check(await vis(page, '#tac-menu'), 'keyboard: Enter on Tactics opens its menu');
-await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowDown'); await page.keyboard.press('Enter');
+await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowDown'); await page.keyboard.press('Enter');
 await wait(150);
 check(await page.evaluate(() => window.__bt.tab) === 'storm', 'arrow keys + Enter open Blind storm');
 
