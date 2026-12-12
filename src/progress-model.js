@@ -4,7 +4,8 @@
 // Format 2 is built so that progress from several devices can be combined:
 //   attempts[]    puzzle results (Tactics and Opening)   → those ratings are recalculated from them
 //                 h = the rating track: hidden plies (2–20, Visualisation tactics), "o:board:12"
-//                 (Opening), "blind" (Blind tactics, December 2026: own puzzles-seen list, see isRated)
+//                 (Opening), "blind" (Blind tactics, December 2026: own puzzles-seen list, see isRated);
+//                 c: 1 = played casual (December 2026): never rated, but the puzzle counts as played
 //   endgames[]    endgame conversion results
 //   maia.games[]  games against Maia                     → Maia ratings are recalculated from them
 //                 (one rating per view and time control: the modes "round", "blind" (hidden pieces),
@@ -249,7 +250,7 @@ export function deriveRatings(p, { puzzleRd, puzzlePly } = {}) {
   const played = (h, since) => new Set((byTrack.get(String(h)) || []).filter(([t]) => t > since).map(([, id]) => id));
   for (const a of [...p.attempts].sort(byTime)) {
     const seen = isBlindTrack(a.h) ? seenB : seenV;
-    const rated = isRated(p, a, seen, played);
+    const rated = !a.c && isRated(p, a, seen, played);
     seen.add(a.id);
     if (!byTrack.has(String(a.h))) byTrack.set(String(a.h), []);
     byTrack.get(String(a.h)).push([a.t, a.id]);

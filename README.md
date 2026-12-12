@@ -164,6 +164,13 @@ names it. Older builds keep the results (attempts are a known log; no MODEL chan
 track oddly in their Overview until they update.
 Test: `test-blind.mjs`.
 
+**Rated / Casual** (December 2026): each puzzle mode (Visualisation tactics, Blind tactics, Opening) has a
+switch at the top of its settings (`FK[mode].casual`: `tCasual`, `bCasual`, `oCasual`; default rated). A
+casual result is saved with `c: 1`: it never changes a rating (`deriveRatings` skips it), but the puzzle
+counts as played, so it isn't rated later either. The strip shows "· casual" and, after the puzzle,
+"casual" instead of the change. Older builds would rate such results until they update (no MODEL change:
+ratings are always recalculated from the results).
+
 ## Build
 
     npm install

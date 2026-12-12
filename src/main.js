@@ -73,6 +73,8 @@ const DEFAULTS = { plies: 6, diff: '0', rmin: 1000, rmax: 2000, bmin: 1500, bmax
   tOpenFilter: null, oThemes: [], oBmin: 1500, oBmax: 3200,
   // Tactics → Blind tactics (December 2026) has its own copy of the Tactics filters (no hidden plies)
   bDiff: '0', bRmin: 1000, bRmax: 2000, bMg: 60, bSide: 'any', bThemes: [], bOpenFilter: null, bBmin: 1500, bBmax: 3200, bInfo: false,
+  // Rated or casual puzzles, per mode (December 2026): casual ones never change the rating
+  tCasual: false, oCasual: false, bCasual: false,
   hints: {},          // first-open tips per section that were closed with ✕ ({ train: true, … })
   drawArrows: false,  // Settings: draw arrows with the right mouse button (off: it helps you see)
   autoQueen: false,   // Settings: promote to a queen without asking
@@ -326,10 +328,10 @@ const bookOk = (p) => !settings.bookMin || p.bm == null || p.bm >= settings.book
 // game length (which also decides the side), unusual openings, the opening filter and difficulty.
 // The settings keys of each mode's filters (Opening has no side, middlegame share or custom range).
 const FK = {
-  tactics: { themes: 'themes', open: 'tOpenFilter', bmin: 'bmin', bmax: 'bmax', info: 'tInfo',
+  tactics: { themes: 'themes', open: 'tOpenFilter', bmin: 'bmin', bmax: 'bmax', info: 'tInfo', casual: 'tCasual',
     diff: 'diff', rmin: 'rmin', rmax: 'rmax', mg: 'mgShare', side: 'side' },
-  opening: { themes: 'oThemes', open: 'openFilter', bmin: 'oBmin', bmax: 'oBmax', info: 'oInfo', diff: 'opDiff' },
-  blind: { themes: 'bThemes', open: 'bOpenFilter', bmin: 'bBmin', bmax: 'bBmax', info: 'bInfo',
+  opening: { themes: 'oThemes', open: 'openFilter', bmin: 'oBmin', bmax: 'oBmax', info: 'oInfo', casual: 'oCasual', diff: 'opDiff' },
+  blind: { themes: 'bThemes', open: 'bOpenFilter', bmin: 'bBmin', bmax: 'bBmax', info: 'bInfo', casual: 'bCasual',
     diff: 'bDiff', rmin: 'bRmin', rmax: 'bRmax', mg: 'bMg', side: 'bSide' },
 };
 const fk = (mode = trainMode) => FK[mode] || FK.tactics;
@@ -785,11 +787,13 @@ function showRoundPop(h) {
 function hideRoundPop() { $('round-pop').hidden = true; }
 
 // ------------------------------------------------------------------- rating --
+// Casual (the mode's setting, as it is when the result comes): saved as played (c: 1), never rated.
 function rate(win) {
   if (cur.rated) return;
   cur.rated = true;
   const h = cur.track;
-  const first = isRated(progress, { id: cur.p.id, h, t: Date.now() }, seenFor(h), playedSince);
+  cur.casual = !!settings[fk(cur.mode).casual];
+  const first = !cur.casual && isRated(progress, { id: cur.p.id, h, t: Date.now() }, seenFor(h), playedSince);
   seenFor(h).add(cur.p.id);
   const before = ratingFor(h);
   let delta = 0;
@@ -801,7 +805,8 @@ function rate(win) {
     const best = provisional(after) ? before.best : Math.max(before.best ?? 0, Math.round(after.r));
     progress.ratings[h] = { ...after, n, w, best, hist: [...before.hist, [now, Math.round(after.r), Math.round(after.rd)]] };
   }
-  progress.attempts.push({ u: newId(now), id: cur.p.id, h, ok: win, t: now, d: first ? delta : null, pr: cur.p.rating, prd, th: cur.p.themes });
+  progress.attempts.push({ u: newId(now), id: cur.p.id, h, ok: win, t: now, d: first ? delta : null, pr: cur.p.rating, prd, th: cur.p.themes,
+    ...(cur.casual ? { c: 1 } : {}) });
   saveProgress();
   cur.delta = first ? delta : null;
   renderRating();
@@ -814,13 +819,14 @@ function renderRating() {
   const k = cur?.track ?? trackKey();
   const r = ratingFor(k);
   // on the Opening tab the strip needn't say "Opening" or the board view (both are plain to see)
-  $('r-plies').textContent = trainMode === 'opening' ? trackLabel(k).replace(/^Opening · .* · /, '') : trackLabel(k);
+  const casual = !!settings[fk().casual];
+  $('r-plies').textContent = (trainMode === 'opening' ? trackLabel(k).replace(/^Opening · .* · /, '') : trackLabel(k)) + (casual ? ' · casual' : '');
   $('r-val').textContent = fmtRating(r);
   const d = $('r-delta');
   if (cur && cur.delta != null) {
     d.textContent = (cur.delta >= 0 ? '+' : '−') + Math.abs(cur.delta);
     d.className = 'delta ' + (cur.delta >= 0 ? 'up' : 'down');
-  } else if (cur && cur.rated) { d.textContent = 'replay, unrated'; d.className = 'delta'; }
+  } else if (cur && cur.rated) { d.textContent = cur.casual ? 'casual' : 'replay, unrated'; d.className = 'delta'; }
 }
 
 // What the current mode's filters are, with a Clear button, while solving (below the moves) and only
@@ -938,6 +944,10 @@ function renderOpeningSettings() {
 // counts in the mode's pool), openings, game info.
 function renderModeFilters() {
   const k = fk();
+  const casual = !!settings[k.casual];
+  for (const b of $('set-rated').querySelectorAll('button')) b.setAttribute('aria-pressed', String((b.dataset.v === 'casual') === casual));
+  $('rated-note').textContent = casual ? 'Casual: your rating stays as it is. The puzzles still count as played, so they won\'t be rated later.'
+    : 'Rated: your results count for your rating.';
   $('set-bmin').value = settings[k.bmin]; $('set-bmax').value = settings[k.bmax];
   $('set-info').checked = !!settings[k.info];
   const th = new Map();
@@ -1032,6 +1042,7 @@ function bindSettings() {
   $('set-mg').onchange = (e) => { settings[tk().mg] = Number(e.target.value); changed(false); };
   $('set-side').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; settings[tk().side] = b.dataset.v; changed(true); };
   $('op-diff').onchange = (e) => { settings.opDiff = e.target.value; changed(false); };
+  $('set-rated').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; settings[fk().casual] = b.dataset.v === 'casual'; changed(false); };
   $('set-info').onchange = (e) => { settings[fk().info] = e.target.checked; saveSettings(); renderFilterNote(); if (cur) renderInfo(); };
   $('set-book').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; settings.bookMin = Number(b.dataset.v); changed(true); };
   $('theme-active').onclick = (e) => { if (e.target.closest('[data-act=clear-themes]')) { settings[fk().themes] = []; changed(true); } };

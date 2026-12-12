@@ -2,7 +2,8 @@
 // last move played after a moment, the pieces hidden from your first move on (last move marked, an
 // arrow for the reply), a wrong move costs rating and you try again, its own rating track "blind"
 // (rated once per puzzle in Blind tactics, even if played in Visualisation tactics), its own settings
-// (no hidden plies), and its line in the Stats tactics chart. Screenshots go to /tmp/blind-*.png.
+// (no hidden plies), and its line in the Stats tactics chart. Also the Rated / Casual switch of the three
+// puzzle modes (casual: saved with c: 1, never rated, the puzzle counts as played). Screenshots go to /tmp/blind-*.png.
 // Needs dist/ served on :8765.   node test-blind.mjs
 import puppeteer from 'puppeteer-core';
 import { deriveRatings, normaliseProgress, mergeProgress, BLIND_TRACK } from './src/progress-model.js';
@@ -24,6 +25,13 @@ check(d.a4 != null && d.a5 != null && d.a6 === null, 'Blind first, then Visualis
 check(p.ratings[BLIND_TRACK]?.n === 2 && p.ratings[6]?.n === 1 && p.ratings[8]?.n === 1, 'one rating track "blind"', Object.keys(p.ratings).join());
 const m1 = mergeProgress(normaliseProgress({ attempts: [att('a2', 2, 'x', BLIND_TRACK)] }), normaliseProgress({ attempts: [att('a1', 1, 'x', 6)] }));
 check(m1.ratings[BLIND_TRACK]?.n === 1 && m1.ratings[6]?.n === 1, 'merged copies rate the same way');
+
+const q = deriveRatings(normaliseProgress({ attempts: [
+  { ...att('c1', 1, 'z', BLIND_TRACK), c: 1 }, att('c2', 2, 'z', BLIND_TRACK), att('c3', 3, 'w', 6), { ...att('c4', 4, 'v', 6, false), c: 1 },
+] }));
+const dq = Object.fromEntries(q.attempts.map((a) => [a.u, a.d]));
+check(dq.c1 === null && dq.c2 === null && dq.c3 != null && dq.c4 === null, 'casual results are never rated, and the puzzle counts as played', JSON.stringify(dq));
+check(!q.ratings[BLIND_TRACK] && q.ratings[6]?.n === 1, 'casual results leave the ratings alone');
 
 // ------------------------------------------------------------------ app ---
 const b = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome', headless: 'new', args: ['--no-sandbox'] });
@@ -165,6 +173,52 @@ await wait(100);
 c = await C(page);
 check(c.mode === 'blind' && c.blind && c.hidden, 'back in Blind tactics: still hidden');
 
+// --- Rated / Casual: each mode its own switch ---
+await page.click('.tune[data-tune=train]');
+await wait(100);
+check(await vis(page, '#set-rated') && await page.$eval('#set-rated [data-v=rated]', (e) => e.getAttribute('aria-pressed')) === 'true', 'Blind tactics settings: Rated by default');
+await page.click('#set-rated [data-v=casual]');
+await wait(100);
+s = await page.evaluate(() => JSON.parse(localStorage.getItem('bt.v1.settings')));
+check(s.bCasual === true && !s.tCasual && !s.oCasual, 'Casual for Blind tactics only', `${s.bCasual} ${s.tCasual} ${s.oCasual}`);
+check(/Casual/.test(await page.$eval('#rated-note', (e) => e.textContent)), 'a note says what casual means');
+await page.click('[data-tune-done="train"]');
+await wait(100);
+check(await page.$eval('#r-plies', (e) => e.textContent) === 'Blind tactics · casual', 'the strip says casual');
+const rc0 = await page.evaluate(() => JSON.stringify(window.__bt.progress.ratings.blind));
+for (let k = 0; k < 20 && !(await C(page)).done; k++) { await type(page, await right(page)); await wait(40); }
+const ca = await page.evaluate(() => window.__bt.progress.attempts.at(-1));
+check(ca.h === BLIND_TRACK && ca.c === 1 && ca.d === null, 'a casual result: saved with c: 1, not rated', JSON.stringify({ c: ca.c, d: ca.d }));
+check(await page.evaluate(() => JSON.stringify(window.__bt.progress.ratings.blind)) === rc0, 'rating unchanged');
+check(await page.$eval('#r-delta', (e) => e.textContent) === 'casual', 'the strip says casual instead of a change');
+await page.click('#btn-next');
+await page.click('.tune[data-tune=train]');
+await wait(100);
+await page.click('#set-rated [data-v=rated]');
+await page.click('[data-tune-done="train"]');
+await wait(100);
+check(await page.$eval('#r-plies', (e) => e.textContent) === 'Blind tactics', 'back to rated');
+await page.evaluate(() => window.__bt.showTab('opening'));
+await page.waitForFunction(() => window.__bt.cur?.mode === 'opening', { timeout: 10e3 });
+await page.click('.tune[data-tune=train]');
+await wait(100);
+check(await vis(page, '#set-rated') && await page.$eval('#set-rated [data-v=rated]', (e) => e.getAttribute('aria-pressed')) === 'true', 'Opening settings: its own switch, Rated');
+await page.click('#set-rated [data-v=casual]');
+await wait(100);
+s = await page.evaluate(() => JSON.parse(localStorage.getItem('bt.v1.settings')));
+check(s.oCasual === true && s.bCasual === false && !s.tCasual, 'Casual for Opening only');
+await page.click('#set-rated [data-v=rated]');
+await page.click('[data-tune-done="train"]');
+await page.evaluate(() => window.__bt.showTab('train'));
+await page.waitForFunction(() => window.__bt.cur?.mode === 'tactics', { timeout: 10e3 });
+await page.click('.tune[data-tune=train]');
+await wait(100);
+check(await page.$eval('#set-rated [data-v=rated]', (e) => e.getAttribute('aria-pressed')) === 'true', 'Visualisation tactics: its own switch, Rated');
+await page.screenshot({ path: '/tmp/blind-rated-setting.png' });
+await page.click('[data-tune-done="train"]');
+await page.evaluate(() => window.__bt.showTab('blind'));
+await wait(100);
+
 // --- Stats: a row and a green line ---
 await page.evaluate(() => window.__bt.showTab('stats'));
 await wait(300);
@@ -183,7 +237,7 @@ await page.reload({ waitUntil: 'networkidle0' });
 await page.waitForFunction(() => window.__bt?.cur?.mode === 'blind', { timeout: 60e3 });
 check(await page.evaluate(() => window.__bt.tab) === 'blind', 'after a reload: Blind tactics');
 const kept = await page.evaluate(() => ({ r: window.__bt.progress.ratings.blind, n: window.__bt.progress.attempts.filter((a) => a.h === 'blind').length }));
-check(kept.r && kept.r.n === 2 && kept.n === 2, 'the blind rating is recalculated from the results', JSON.stringify({ n: kept.r?.n, a: kept.n }));
+check(kept.r && kept.r.n === 2 && kept.n === 3, 'the blind rating is recalculated from the results (the casual one left out)', JSON.stringify({ n: kept.r?.n, a: kept.n }));
 
 // --- phone ---
 const phone = await open({ width: 390, height: 844, isMobile: true, hasTouch: true, deviceScaleFactor: 2 }, null, 'blind');
