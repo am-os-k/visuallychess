@@ -1576,7 +1576,11 @@ function noteTrail(name) {
   }
   saveTrail();
 }
-function goBack() { const e = backTrail.pop() || { tab: 'home' }; showTab(e.tab, e); }
+function goBack() {
+  const e = backTrail.pop();
+  if (e) showTab(e.tab, e);
+  else showTab('home');   // nothing to go back to: Home, from the top
+}
 function restorePage(e) {
   const pane = e.tune && $(TUNE_PANES[e.tune]);
   if (pane && !pane.hidden) setTune(e.tune, true);
