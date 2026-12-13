@@ -5,8 +5,10 @@ This side branch holds only the two files the app downloads the first time someo
 app's own host. The whole repository is too big for jsDelivr (it serves up to 50 MB per version); this branch
 is about 22 MB. It never goes live: the site is served from `dist/` on `main`.
 
-The app fetches them from a fixed commit of this branch, checks each file's sha256, and falls back to its
-own copy in `dist/` if the CDN fails or sends anything else (`src/maia-worker.js` on `main`).
+The app fetches the model from commit `11de448990d638f8176025abadeb4af072be4d3f` of this branch (see
+`src/maia-cdn.js` on `main`), checks its sha256, and falls back to its own copy in `dist/` if the CDN fails or
+sends anything else. The runtime comes from the official `onnxruntime-web` npm package on jsDelivr (the same
+bytes); the copy here is a spare.
 
 | File | sha256 | What |
 | --- | --- | --- |
