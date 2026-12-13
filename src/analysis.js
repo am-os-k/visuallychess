@@ -234,7 +234,9 @@ export function createAnalysis({ cg, box, settings, save, nav = false, navEl = n
     if (end) return `<b>${end}</b>`;
     if (error) return `<span class="bad">${esc(error)}</span>`;
     const r = current();
-    return r ? `<span class="muted small">depth ${r.depth || '?'}</span>` : '<span class="muted small">thinking…</span>';
+    // the first time, Stockfish downloads (1.8 MB; then it is kept, sw.js)
+    return r ? `<span class="muted small">depth ${r.depth || '?'}</span>`
+      : `<span class="muted small">${engine?.loaded ? 'thinking…' : 'loading Stockfish…'}</span>`;
   }
   // the best lines: eval + the first moves; tapping a line plays its first move
   function linesHtml() {

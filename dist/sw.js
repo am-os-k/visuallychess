@@ -1,20 +1,22 @@
 // Offline support. Two caches:
 //  - shell (app code, styles, icons): renewed on every deploy, refreshed in the background;
-//  - data (puzzle file named by its content hash, engine wasm): kept across deploys, so a
-//    code update never re-downloads the multi-megabyte puzzle file.
-const SHELL_CACHE = 'bt-shell-20261212134421', DATA_CACHE = 'bt-data';
+//  - data (puzzle file named by its content hash, engine files): kept across deploys, so a code
+//    update never re-downloads the multi-megabyte puzzle file.
+// Nothing big downloads at install: the page stores the puzzle file in the data cache itself when a
+// puzzle page first needs it (main.js ensurePuzzles), and the engines go in when first used.
+const SHELL_CACHE = 'bt-shell-20261213103709', DATA_CACHE = 'bt-data';
 const SHELL = ['./', 'index.html', 'app.js', 'app.css', 'manifest.webmanifest', 'knight-192.png', 'knight-512.png',
   'knight-180.png', 'openings.json', 'endgames.json', 'stockfish-19-lite-single.js', 'maia-worker.js'].concat(["games.json"]);   // + files of features that are switched on (build.mjs)
-const DATA = ['puzzles-91c63ecb90.json', 'stockfish-19-lite-single.wasm'];
-// Maia-3 (22 MB) is only downloaded when you first use it, then kept like the data files.
-const ON_DEMAND = ['maia3-5m-q8.onnx', 'ort-wasm-simd-1.31.1.wasm'];
+const DATA = ['puzzles-91c63ecb90.json'];
+// Downloaded the first time they are used, then kept like the data files: Stockfish (1.8 MB, when
+// its switch is turned on or an endgame starts) and Maia-3 (22 MB, the first game against it).
+const ON_DEMAND = ['stockfish-19-lite-single.wasm', 'maia3-5m-q8.onnx', 'ort-wasm-simd-1.31.1.wasm'];
+const PUZZLE_FILE = /\/puzzles-[0-9a-f]+\.json$/;
 self.addEventListener('install', (e) => {
   e.waitUntil((async () => {
     // cache: 'reload' skips the browser's HTTP cache, which could otherwise hand back last
     // deploy's app.css/app.js and lock the old version into the new shell cache.
     await (await caches.open(SHELL_CACHE)).addAll(SHELL.map((u) => new Request(u, { cache: 'reload' })));
-    const data = await caches.open(DATA_CACHE);
-    for (const url of DATA) if (!(await data.match(url))) await data.add(new Request(url, { cache: 'reload' }));
     await self.skipWaiting();
   })());
 });
@@ -41,6 +43,8 @@ self.addEventListener('fetch', (e) => {
       if (res.ok) dataCache.put(e.request, res.clone());
       return res;
     }
+    // a puzzle file not stored yet: the page stores it (never in the shell cache, never twice)
+    if (PUZZLE_FILE.test(url.pathname)) return fetch(e.request);
     const shell = await caches.open(SHELL_CACHE);
     const hit = await shell.match(e.request, { ignoreSearch: true });
     const fresh = fetch(e.request, { cache: 'no-cache' }).then((res) => {   // revalidate, never a stale HTTP copy

@@ -15,7 +15,7 @@ import { initDrills, drillSettings, DRILL_ROWS } from './drills.js';
 import { initRuns, RUN_NAMES, eligible as runEligible } from './runs.js';
 import { initInstall } from './install.js';
 import { FEATURES, parkFeatures, isOn, testFeatures, setTestFeatures } from './features.js';
-import { LICHESS, startLogin, loadAuth, onAuthChange, checkAuth, logout } from './lichess.js';
+import { LICHESS, startLogin, loadAuth, onAuthChange, checkAuth, logout, isInstalledApp } from './lichess.js';
 import { createSync } from './sync.js';
 import { maia } from './maia.js';
 import { TIME_CONTROLS, tcName, tcSpeed } from './timecontrol.js';
@@ -613,6 +613,7 @@ function votePuzzle(v) {
 }
 
 function nextPuzzle() {
+  if (!PUZZLES.length) { ensurePuzzles(); return; }   // (the next puzzle comes once they are in)
   const c = choosePuzzle();
   if (!c) {
     cur = null;
@@ -1357,6 +1358,7 @@ function puzzlePly(id) { return puzzleById(id)?.ply; }
 function setProgress(p, persist = true) {
   progress = p;
   [seen, seenB] = seenSets();
+  if (needsPuzzleUpgrade()) ensurePuzzles();   // e.g. an old backup: see upgradeWithPuzzles
   if (persist) saveProgress(); else renderBackupNotice();
   renderRating();
   if (currentTab === 'stats') renderStats();
@@ -1682,6 +1684,7 @@ function showTab(name, back = null) {
   if (name === 'drills') drillsUI.show(); else drillsUI.hide();
   if (name === 'memo') memoUI?.show(); else memoUI?.hide();
   if (RUN_TABS.has(name)) runsUI.show(name); else runsUI.hide();
+  if (TRAIN_TABS[name] || RUN_TABS.has(name)) ensurePuzzles();
   if (name === 'install') installUI.render();
   if (TRAIN_TABS[name]) cg.redrawAll();   // (a redraw of a hidden board would draw NaN arrows)
   if (name === 'stats') { if (!back || stView.op == null) initStatsViews(); renderStats(); }   // back: the views you picked stay
@@ -1994,10 +1997,11 @@ function decodePuzzles(data) {
   });
 }
 
+// Installable/offline only where service workers are allowed (not inside previews).
+const offlineOk = (() => { try { return 'serviceWorker' in navigator && window.isSecureContext && window.top === window.self; } catch { return false; } })();
 function registerOffline() {
-  // Installable/offline only where service workers are allowed (not inside previews).
   try {
-    if ('serviceWorker' in navigator && window.isSecureContext && window.top === window.self) {
+    if (offlineOk) {
       const sw = navigator.serviceWorker;
       // A new version installs itself in the background and takes over (sw.js); this page still
       // runs the old code, so say so: a dot on the settings gear and a "load it" box in Settings.
@@ -2029,6 +2033,68 @@ function updateReady() {
   box.hidden = false;
 }
 
+// ------------------------------------------------------------ puzzle file --
+// The puzzle file (~12 MB to download) is fetched only when a puzzle page needs it: Visualisation
+// tactics, Blind tactics, Opening, Blind storm and Blind streak. A visitor who only reads the home
+// page, plays endgames or games, or does drills never downloads it. The page itself keeps what it
+// downloaded in the offline copy (the cache sw.js keeps across deploys), so it is downloaded once:
+// the offline copy no longer fetches it a second time. The installed app loads it at start, so it
+// works offline from the first launch.
+const PUZZLE_URL = typeof __PUZZLE_FILE__ !== 'undefined' ? __PUZZLE_FILE__ : 'puzzles.json';
+const DATA_CACHE = 'bt-data';   // the same name as in sw.js
+let puzzlesLoading = null;
+/** Resolves true once the puzzles are in (at once if they are), false if they couldn't load. */
+function ensurePuzzles() {
+  if (PUZZLES.length) return Promise.resolve(true);
+  if (!puzzlesLoading) {
+    puzzlesLoading = loadPuzzles().then(() => { puzzlesIn(); return true; }, (err) => {
+      puzzlesLoading = null;   // the next puzzle page tries again
+      loadingMsg(`Couldn't load the puzzles (${err.message}).`);
+      return false;
+    });
+  }
+  return puzzlesLoading;
+}
+function loadingMsg(text) { if (!cur) $('status').textContent = text; runsUI?.loading(text); }
+async function loadPuzzles() {
+  loadingMsg('Loading puzzles…');
+  let store = null, res = null;
+  if (offlineOk) {
+    try { store = await caches.open(DATA_CACHE); res = await store.match(PUZZLE_URL); } catch { store = null; }
+  }
+  const kept = !!res;
+  if (!res) {
+    res = await fetch(PUZZLE_URL);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  }
+  const reader = res.body.getReader(), chunks = [];
+  let got = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    chunks.push(value); got += value.length;
+    if (!kept) loadingMsg(`Loading puzzles… ${(got / 1e6).toFixed(1)} MB`);
+  }
+  const blob = new Blob(chunks, { type: 'application/json' });
+  // keep it for next time and for offline use (a full browser storage just means downloading again)
+  if (store && !kept) store.put(PUZZLE_URL, new Response(blob, { headers: { 'Content-Type': 'application/json' } })).catch(() => {});
+  PUZZLES = decodePuzzles(JSON.parse(await blob.text()));
+}
+// The puzzles are in: fill in what was waiting for them.
+function puzzlesIn() {
+  PUZZLE_BY_ID = null;
+  upgradeWithPuzzles();
+  renderOpView();
+  if (tuning === 'train' || currentTab === 'settings') renderSettings();
+  if (!cur) nextPuzzle();
+  runsUI.ready();   // Blind storm / streak opened before the puzzles were in
+}
+/** The installed app keeps a file of the offline copy's on-demand list (sw.js) at hand. */
+async function keepForOffline(url) {
+  if (!offlineOk) return;
+  try { const c = await caches.open(DATA_CACHE); if (!(await c.match(url))) await c.add(url); } catch { /* next launch */ }
+}
+
 async function init() {
   registerOffline();
   renderFilterNote();
@@ -2041,41 +2107,43 @@ async function init() {
   try { last = localStorage.getItem(KEY_TAB); } catch { /* storage off */ }
   loadTrail();
   showTab(last || 'home');
-  try {
-    const res = await fetch(typeof __PUZZLE_FILE__ !== 'undefined' ? __PUZZLE_FILE__ : 'puzzles.json');
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const reader = res.body.getReader(), chunks = [];
-    let got = 0;
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      chunks.push(value); got += value.length;
-      $('status').textContent = `Loading puzzles… ${(got / 1e6).toFixed(1)} MB`;
-    }
-    const data = JSON.parse(await new Blob(chunks).text());
-    PUZZLES = decodePuzzles(data);
-  } catch (err) {
-    $('status').textContent = `Couldn't load the puzzles (${err.message}).`;
-    return;
-  }
-  upgradeStoredProgress();
-  renderOpView();
-  nextPuzzle();
-  runsUI.ready();   // Blind storm / streak opened before the puzzles were in
+  // Results from old versions need the puzzle file once (upgradeWithPuzzles); sync waits for that,
+  // so the other devices get them upgraded.
+  const before = needsPuzzleUpgrade() ? ensurePuzzles() : Promise.resolve();
+  // The installed app: everything it needs offline (Stockfish, 1.8 MB, after the puzzles)
+  if (isInstalledApp()) ensurePuzzles().then(() => keepForOffline('stockfish-19-lite-single.wasm'));
+  // results saved in an older format: save them in today's
+  if (load(KEY_P, null)?.v !== progress.v && progress.attempts.length + progress.endgames.length > 0) save(KEY_P, progress);
+  renderBackupNotice();
+  keepStorage().then((ok) => { storageKept = ok; });
+  await before;
+  if (isOn('lichessLogin')) syncAndSay();   // what the other devices added while this one was closed
 }
-// Results saved before format 2 get their ids (done by normaliseProgress) and the puzzle's RD,
-// so ratings can be recalculated from the results alone; then the upgraded copy is saved.
-function upgradeStoredProgress() {
-  let changed = load(KEY_P, null)?.v !== progress.v && progress.attempts.length + progress.endgames.length > 0;
-  for (const a of progress.attempts) if (a.prd == null) { a.prd = puzzleRd(a.id) || PUZZLE_RD; changed = true; }
+// Results saved before 9 December 2026 (or read from an old backup) take their RD, themes and game
+// length from the puzzle file, once: everything since stores them in the result itself, so Stats,
+// sync and backups never need the puzzles. KEY_UPG: the warm-up step below has run on this device
+// (the 4-ply results of early 2026 stay on "o:board:w" for good, so they alone don't ask again).
+const KEY_UPG = 'bt.v1.upgraded';
+const WARM = /^o:[a-z]+:w$/, OLD_SHORT_KEY = /^o:[a-z]+:[1-4]$/;
+function needsPuzzleUpgrade() {
+  let warmDone = false;
+  try { warmDone = !!localStorage.getItem(KEY_UPG); } catch { /* storage off */ }
+  return progress.attempts.some((a) => a.prd == null || a.th == null || (!warmDone && WARM.test(a.h)))
+    || Object.keys(progress.ratings).some((k) => OLD_SHORT_KEY.test(k));
+}
+function upgradeWithPuzzles() {
+  let changed = false, again = false;
+  for (const a of progress.attempts) {
+    if (a.prd == null) { a.prd = puzzleRd(a.id) || PUZZLE_RD; changed = again = true; }
+    if (a.th == null) { a.th = puzzleById(a.id)?.themes || []; changed = true; }
+  }
   // 9 December 2026: no more warm-up rating; its results (5–8 plies) go back to their own length,
   // known from the puzzle. Old 1–4 ply tracks were renamed by normaliseProgress. Recalculate once.
-  if (progress.attempts.some((a) => /^o:[a-z]+:w$/.test(a.h) && puzzlePly(a.id) >= 5)
-    || Object.keys(progress.ratings).some((k) => /^o:[a-z]+:[1-4]$/.test(k))) { progress = deriveRatings(progress, { puzzleRd, puzzlePly }); changed = true; }
-  if (changed) save(KEY_P, progress);
-  renderBackupNotice();
-  if (isOn('lichessLogin')) syncAndSay();   // what the other devices added while this one was closed
-  keepStorage().then((ok) => { storageKept = ok; });
+  if (progress.attempts.some((a) => WARM.test(a.h) && puzzlePly(a.id) >= 5)
+    || Object.keys(progress.ratings).some((k) => OLD_SHORT_KEY.test(k))) again = true;
+  if (again) { progress = deriveRatings(progress, { puzzleRd, puzzlePly }); changed = true; }
+  try { localStorage.setItem(KEY_UPG, '1'); } catch { /* storage off */ }
+  if (changed) { save(KEY_P, progress); renderRating(); if (currentTab === 'stats') renderStats(); }
 }
 init();
 

@@ -16,7 +16,7 @@ export const TOO_OLD = 'it needs a newer browser, at least Safari or iOS 16.4, C
 
 export class Engine {
   constructor(url = 'stockfish-19-lite-single.js') {
-    this.url = url; this.w = null; this.ready = null; this.listeners = [];
+    this.url = url; this.w = null; this.ready = null; this.listeners = []; this.loaded = false;
     this.queue = Promise.resolve();
   }
   start() {
@@ -24,12 +24,13 @@ export class Engine {
     this.ready = new Promise((resolve, reject) => {
       if (!wasmSimd()) { reject(new Error(TOO_OLD)); return; }
       try { this.w = new Worker(this.url); } catch (e) { reject(new Error('the engine is not allowed to run here')); return; }
-      const timer = setTimeout(() => reject(new Error('the engine did not start')), 20000);
+      // (its 1.8 MB comes the first time it is used, so a slow connection gets a minute)
+      const timer = setTimeout(() => reject(new Error('the engine did not start')), 60000);
       this.w.onerror = () => { clearTimeout(timer); reject(new Error('the engine could not load')); };
       this.w.onmessage = (e) => { const line = String(e.data); for (const l of this.listeners.slice()) l(line); };
       this.until('uci', (l) => l === 'uciok')
         .then(() => this.until('isready', (l) => l === 'readyok'))
-        .then(() => { clearTimeout(timer); resolve(); });
+        .then(() => { clearTimeout(timer); this.loaded = true; resolve(); });
     });
     this.ready.catch(() => { this.ready = null; });
     return this.ready;

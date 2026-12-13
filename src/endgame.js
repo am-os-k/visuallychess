@@ -307,8 +307,12 @@ export function initEndgames(ctx) {
       if (tb && tb.moves && tb.moves.length) { uci = tb.moves[0].uci; tbCat = tb.category; }
     }
     if (!uci) {
+      // the first time Stockfish downloads (1.8 MB, then it is kept): say so if it takes a moment
+      const note = $('eg-note'), LOADING = 'Loading Stockfish…';
+      const slow = engine.loaded ? 0 : setTimeout(() => { if (!note.textContent) note.textContent = LOADING; }, 400);
       try { const r = await engine.search(fen, `movetime ${ms}`); uci = r.best; ev = r.score ? -pawns(r.score) : null; }
       catch (e) { $('eg-result').textContent = `Stockfish couldn't start: ${e.message}.`; return; }
+      finally { clearTimeout(slow); if (note.textContent === LOADING) note.textContent = ''; }
     }
     if (my !== g || g.done) return;
     const m = g.ch.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] || undefined });

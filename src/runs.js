@@ -439,6 +439,8 @@ export function initRuns(ctx) {
     },
     /** The puzzles have loaded: start a run if one is waiting for them. */
     ready() { if (shown) this.show(mode); },
+    /** While the puzzles load (or if they couldn't): what to say instead of a run. */
+    loading(text) { if (shown && !R) fb(text); },
     hasBoard: () => true,
     get board() { return cg; },
     get state() {
