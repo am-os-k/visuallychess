@@ -10,7 +10,7 @@ const hosts = new Set(); const csp = [];
 page.on('request', (r) => hosts.add(new URL(r.url()).host));
 page.on('console', (m) => { if (/Content Security Policy/.test(m.text())) csp.push(m.text()); });
 await page.goto('http://localhost:8765/', { waitUntil: 'networkidle0' });
-await page.waitForFunction(() => window.__bt && window.__bt.cur);
+await page.waitForFunction(() => window.__bt && (window.__bt.cur || void window.__bt.puzzles()));
 for (const t of ['opening', 'endgames', 'games', 'stats', 'settings']) { await page.click(`[data-tab=${t}]`); await wait(500); }
 console.log('hosts contacted while using every tab:', [...hosts]);
 await page.$eval('#set-offline', (e) => e.click()); await wait(200);

@@ -23,7 +23,7 @@ async function device(name) {
   await cdp.send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: dir, browserContextId: ctx.id });
   await page.setViewport({ width: 1200, height: 900 });
   await page.goto(URL, { waitUntil: 'networkidle0' });
-  await page.waitForFunction(() => window.__bt && window.__bt.cur);
+  await page.waitForFunction(() => window.__bt && (window.__bt.cur || void window.__bt.puzzles()));
   return { ctx, page, dir, name };
 }
 const stored = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('bt.v1.progress')));
@@ -154,7 +154,7 @@ check(pE.attempts.length === 35 && pE.attempts.every((a) => a.prd === 80 && a.u.
 // 10) Two tabs of the same browser don't overwrite each other's results.
 const tab2 = await B.ctx.newPage(); await tab2.setViewport({ width: 1200, height: 900 });
 await tab2.evaluateOnNewDocument(() => { try { localStorage.setItem('bt.v1.tab', 'train'); } catch { /* */ } });
-await tab2.goto(URL, { waitUntil: 'networkidle0' }); await tab2.waitForFunction(() => window.__bt && window.__bt.cur);
+await tab2.goto(URL, { waitUntil: 'networkidle0' }); await tab2.waitForFunction(() => window.__bt && (window.__bt.cur || void window.__bt.puzzles()));
 console.log('  tab2 loaded');
 await B.page.bringToFront(); console.log('  B front'); await B.page.click('[data-tab=train]'); console.log('  B train'); await solve(B.page); console.log('  B solved'); await wait(300);
 await solve(tab2); await wait(400);

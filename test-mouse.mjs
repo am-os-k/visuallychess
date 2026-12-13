@@ -35,7 +35,7 @@ const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
 page.on('console', (m) => { if (m.type() === 'error' && !/favicon/.test(m.text())) errors.push(m.text()); });
 await page.goto('http://localhost:8765/', { waitUntil: 'networkidle0' });
-await page.waitForFunction(() => window.__bt && window.__bt.cur);
+await page.waitForFunction(() => window.__bt && (window.__bt.cur || void window.__bt.puzzles()));
 
 // ------------------------------------------------------------------------------- helpers ---
 // (the board is scrolled fully into view first: a click outside the window reaches nothing, and
@@ -304,7 +304,7 @@ await page.$eval('#pl-view [data-v=blind]', (e) => e.click());
 // --------------------------------------------------------------------------- phone (touch) ---
 await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
 await page.goto('http://localhost:8765/', { waitUntil: 'networkidle0' });
-await page.waitForFunction(() => window.__bt && window.__bt.cur);
+await page.waitForFunction(() => window.__bt && (window.__bt.cur || void window.__bt.puzzles()));
 s = await pz(); [f, t] = fromTo(s.fen, s.sol);
 let p1 = await pos(B, f), p2 = await pos(B, t);
 await page.evaluate(() => document.getElementById('board').scrollIntoView({ block: 'center' })); await wait(200);

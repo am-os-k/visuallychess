@@ -16,7 +16,7 @@ async function open({ ua, standalone = false, width = 1280 } = {}) {
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   await page.goto('http://localhost:8765/', { waitUntil: 'networkidle0' });
-  await page.waitForFunction(() => window.__bt && window.__bt.cur, { timeout: 60000 });
+  await page.waitForFunction(() => window.__bt && (window.__bt.cur || void window.__bt.puzzles()), { timeout: 60000 });
   return page;
 }
 const shown = (page, sel) => page.$eval(sel, (e) => !!(e.offsetWidth || e.offsetHeight || e.getClientRects().length)).catch(() => false);
@@ -62,9 +62,9 @@ await page.click('#pane-about [data-go=install]'); await wait(200);
 check(await tab(page) === 'install', 'about → install');
 await page.click('#pane-install [data-go=home]'); await wait(200);
 check(await tab(page) === 'home', 'install → home');
-await page.reload({ waitUntil: 'networkidle0' }); await page.waitForFunction(() => window.__bt && window.__bt.cur, { timeout: 60000 });
+await page.reload({ waitUntil: 'networkidle0' }); await page.waitForFunction(() => window.__bt && (window.__bt.cur || void window.__bt.puzzles()), { timeout: 60000 });
 await page.evaluate(() => window.__bt.showTab('install'));
-await page.reload({ waitUntil: 'networkidle0' }); await page.waitForFunction(() => window.__bt && window.__bt.cur, { timeout: 60000 });
+await page.reload({ waitUntil: 'networkidle0' }); await page.waitForFunction(() => window.__bt && (window.__bt.cur || void window.__bt.puzzles()), { timeout: 60000 });
 check(await tab(page) === 'install', 'reload: back on the install page');
 // Settings → Backup links here too
 await page.click('[data-tab=settings]'); await wait(250);

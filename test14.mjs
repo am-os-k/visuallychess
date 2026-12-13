@@ -10,9 +10,9 @@ const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
 page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
 await page.goto('http://localhost:8765/', { waitUntil: 'networkidle0' });
-await page.waitForFunction(() => window.__bt && window.__bt.cur);
+await page.waitForFunction(() => window.__bt && (window.__bt.cur || void window.__bt.puzzles()));
 await page.reload({ waitUntil: 'networkidle0' });           // now controlled by the service worker
-await page.waitForFunction(() => window.__bt && window.__bt.cur);
+await page.waitForFunction(() => window.__bt && (window.__bt.cur || void window.__bt.puzzles()));
 await page.click('[data-tab=games]'); await wait(300);
 await page.evaluate(() => document.querySelector('#gm-section [data-v=maia]')?.click()); await wait(300);
 console.log('button:', await page.$eval('#pl-new', (e) => e.textContent), '| info:', await page.$eval('#pl-info', (e) => e.innerText));
@@ -66,12 +66,12 @@ console.log('game 2:', await page.$eval('#pl-result', (e) => e.textContent));
 const cached = await page.evaluate(async () => (await (await caches.open('bt-data')).keys()).map((r) => r.url.split('/').pop()));
 console.log('offline cache:', cached);
 await page.reload({ waitUntil: 'networkidle0' });
-await page.waitForFunction(() => window.__bt && window.__bt.cur);
+await page.waitForFunction(() => window.__bt && (window.__bt.cur || void window.__bt.puzzles()));
 await page.click('[data-tab=games]'); await wait(300);
 console.log('after reload: button', await page.$eval('#pl-new', (e) => e.textContent), '| games stored', await page.evaluate(() => window.__bt.progress.maia.games.length), '| rating', await page.$eval('#pl-rating', (e) => e.textContent));
 // phone layout
 await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
-await page.waitForFunction(() => window.__bt && window.__bt.cur);
+await page.waitForFunction(() => window.__bt && (window.__bt.cur || void window.__bt.puzzles()));
 await page.$eval('[data-tab=games]', (e) => e.click()); await wait(300);
 await page.$eval('#pl-color [data-v=white]', (e) => e.click());
 await page.$eval('#pl-new', (e) => e.click());

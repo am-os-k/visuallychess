@@ -11,7 +11,7 @@ const page = await b.newPage(); await page.setViewport({ width: 1280, height: 90
 const errors = [];
 page.on('pageerror', (e) => errors.push(String(e)));
 page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
-const ready = () => page.waitForFunction(() => window.__bt && window.__bt.cur, { timeout: 60000 });
+const ready = () => page.waitForFunction(() => window.__bt && (window.__bt.cur || void window.__bt.puzzles()), { timeout: 60000 });
 await page.goto('http://localhost:8765/', { waitUntil: 'networkidle0' }); await ready();
 const st = () => page.evaluate(() => ({ ply: window.__bt.cur.p.ply, track: window.__bt.cur.track, N: window.__bt.cur.N, h: window.__bt.cur.h,
   label: document.getElementById('op-plies-val').textContent, count: document.getElementById('op-count').textContent }));

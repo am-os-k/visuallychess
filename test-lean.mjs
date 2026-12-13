@@ -24,7 +24,7 @@ await page.evaluate(() => {
 });
 await page.setViewport({ width: 1280, height: 860 });
 await page.goto('http://localhost:8765/', { waitUntil: 'networkidle0' });
-await page.waitForFunction(() => window.__bt && window.__bt.cur);
+await page.waitForFunction(() => window.__bt && (window.__bt.cur || void window.__bt.puzzles()));
 check(FEATURES.speedEndgames === false && FEATURES.gameImport === false && FEATURES.maiaClock === false && FEATURES.maiaBoard === false, 'features.js: the four still parked');
 check(!(await shown('#filter-note')) || !/openings from/.test(await page.$eval('#filter-note', (e) => e.textContent)), 'old "my games" opening filter no longer applies');
 check((await page.evaluate(() => window.__bt.pool().length)) > 1000, 'tactics pool is the full set again');
@@ -98,7 +98,7 @@ check(!csp || (/connect-src 'self' https:\/\/lichess\.org( https:\/\/[^ ;]+)?;/.
 
 // Phone layout, light and dark
 await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });
-await page.waitForFunction(() => window.__bt && window.__bt.cur, { timeout: 20000 });
+await page.waitForFunction(() => window.__bt && (window.__bt.cur || void window.__bt.puzzles()), { timeout: 20000 });
 for (const scheme of ['light', 'dark']) {
   await page.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: scheme }]);
   for (const t of ['endgames', 'games']) {

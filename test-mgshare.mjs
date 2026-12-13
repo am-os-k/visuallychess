@@ -9,7 +9,7 @@ const b = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome', hea
 const page = await b.newPage(); await page.setViewport({ width: 1280, height: 900 });
 const errors = [];
 page.on('pageerror', (e) => errors.push(String(e)));
-const ready = () => page.waitForFunction(() => window.__bt && window.__bt.cur, { timeout: 60000 });
+const ready = () => page.waitForFunction(() => window.__bt && (window.__bt.cur || void window.__bt.puzzles()), { timeout: 60000 });
 await page.goto('http://localhost:8765/', { waitUntil: 'networkidle0' }); await ready();
 await page.click('[data-tab=settings]'); await wait(300);
 const share = (n = 400) => page.evaluate((n) => { let e = 0; for (let i = 0; i < n; i++) if (window.__bt.choose().p.eg) e++; return 1 - e / n; }, n);

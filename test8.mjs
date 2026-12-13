@@ -7,17 +7,17 @@ const b = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome', hea
 const page = await b.newPage();
 await page.evaluateOnNewDocument(() => { try { localStorage.setItem('bt.v1.tab', 'train'); } catch { /* */ } });
 await page.goto('http://localhost:8765/', { waitUntil: 'networkidle0' });
-await page.waitForFunction(() => window.__bt && window.__bt.cur);
+await page.waitForFunction(() => window.__bt && (window.__bt.cur || void window.__bt.puzzles()));
 await page.evaluate(async () => { await navigator.serviceWorker.ready; });
 await wait(500);
 console.log('puzzle file downloads after first visit:', hits());
 execSync('node build.mjs ../blind-tactics/work/puzzles-app.json');   // code-only update: new sw.js, same puzzles
 await page.reload({ waitUntil: 'networkidle0' }); await wait(1500);
 await page.reload({ waitUntil: 'networkidle0' }); await wait(500);
-await page.waitForFunction(() => window.__bt && window.__bt.cur);
+await page.waitForFunction(() => window.__bt && (window.__bt.cur || void window.__bt.puzzles()));
 const caches = await page.evaluate(async () => (await caches.keys()));
 console.log('after a code update: downloads', hits(), '| caches', caches);
 await page.setOfflineMode(true);
 await page.reload({ waitUntil: 'domcontentloaded' });
-console.log('offline after update:', await page.waitForFunction(() => window.__bt && window.__bt.cur, { timeout: 8000 }).then(() => 'works', () => 'FAILED'));
+console.log('offline after update:', await page.waitForFunction(() => window.__bt && (window.__bt.cur || void window.__bt.puzzles()), { timeout: 8000 }).then(() => 'works', () => 'FAILED'));
 await b.close();

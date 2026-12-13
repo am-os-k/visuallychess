@@ -7,7 +7,7 @@ page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
 page.on('pageerror', (e) => errors.push(String(e)));
 await page.setViewport({ width: 1280, height: 800 });
 await page.goto('http://localhost:8765/', { waitUntil: 'networkidle0' });
-await page.waitForFunction(() => window.__bt && window.__bt.cur);
+await page.waitForFunction(() => window.__bt && (window.__bt.cur || void window.__bt.puzzles()));
 await page.screenshot({ path: 'shot-1-start.png' });
 console.log('review hidden during puzzle:', await page.$eval('#review', e => getComputedStyle(e).display));
 const info = await page.evaluate(() => { const c = window.__bt.cur; return { id: c.p.id, h: c.h, sol: c.p.solution, color: c.p.color, status: document.getElementById('status').textContent, moves: document.getElementById('moves').textContent }; });

@@ -79,7 +79,7 @@ page.on('request', (req) => {
 await page.evaluateOnNewDocument(() => { try { if (!sessionStorage.getItem('seeded')) { localStorage.setItem('bt.v1.tab', 'train'); sessionStorage.setItem('seeded', '1'); } } catch { /* */ } });
 await page.setViewport({ width: 1280, height: 900 });
 await page.goto(URL, { waitUntil: 'networkidle0' });
-await page.waitForFunction(() => window.__bt && window.__bt.cur);
+await page.waitForFunction(() => window.__bt && (window.__bt.cur || void window.__bt.puzzles()));
 const shown = (sel) => page.$eval(sel, (e) => !!(e.offsetWidth || e.offsetHeight || e.getClientRects().length)).catch(() => false);
 async function boardMove(from, to) {
   const box = await (await page.$('#gm-board')).boundingBox(), sq = box.width / 8;
@@ -220,7 +220,7 @@ check(!(await rows('#mm-learn')).includes('Fool – Mate') && await page.evaluat
 
 // after a reload
 await page.reload({ waitUntil: 'networkidle0' });
-await page.waitForFunction(() => window.__bt && window.__bt.cur);
+await page.waitForFunction(() => window.__bt && (window.__bt.cur || void window.__bt.puzzles()));
 await page.evaluate(() => window.__bt.showTab('memo')); await wait(600);
 check((await rows('#mm-mine')).length === 1 && (await rows('#mm-learn')).includes('Scholar test') && !(await rows('#mm-learn')).includes('Fool – Mate'), 'kept after a reload (the removed game stays away)', JSON.stringify([await rows('#mm-mine'), await rows('#mm-learn'), await page.evaluate(() => [window.__bt.tab, window.__bt.memo.view])]));
 

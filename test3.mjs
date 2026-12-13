@@ -12,7 +12,7 @@ page.on('pageerror', (e) => errors.push(String(e)));
 page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
 await page.setViewport({ width: 1280, height: 900 });
 await page.goto('http://localhost:8765/', { waitUntil: 'networkidle0' });
-await page.waitForFunction(() => window.__bt && window.__bt.cur);
+await page.waitForFunction(() => window.__bt && (window.__bt.cur || void window.__bt.puzzles()));
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 await page.click('[data-tab=settings]'); await wait(300);
 // families + search

@@ -14,7 +14,7 @@ const check = (ok, what, extra = '') => { console.log(`${ok ? 'PASS' : 'FAIL'} $
 const lines = (id) => page.$$eval(`#${id} svg.cg-shapes line`, (ls) => ls.map((l) => l.getAttribute('x1')));
 
 await page.goto('http://localhost:8765/', { waitUntil: 'networkidle0' });
-await page.waitForFunction(() => window.__bt && window.__bt.cur);
+await page.waitForFunction(() => window.__bt && (window.__bt.cur || void window.__bt.puzzles()));
 await page.click('[data-tab=endgames]'); await wait(300);
 // two moves each, so the opponent's last move is shown as an arrow on the blind board. A random
 // endgame can still end within those moves (e.g. Stockfish's reply draws): then try another one.

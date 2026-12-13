@@ -18,7 +18,7 @@ const shown = (sel) => page.$eval(sel, (e) => e.checkVisibility()).catch(() => f
 const txt = (sel) => page.$eval(sel, (e) => e.innerText.trim());
 const S = () => page.evaluate(() => JSON.parse(localStorage.getItem('bt.v1.settings') || '{}'));
 await page.goto('http://localhost:8765/', { waitUntil: 'networkidle0' });
-await page.waitForFunction(() => window.__bt && window.__bt.cur, { timeout: 60000 });
+await page.waitForFunction(() => window.__bt && (window.__bt.cur || void window.__bt.puzzles()), { timeout: 60000 });
 
 // strip: no "Your rating"; settings: "Settings · N puzzles", sticky under the top bar
 check(!/Your rating/.test(await txt('#pane-train .pane-head')), 'strip without "Your rating"', await txt('#pane-train .pane-head'));

@@ -15,7 +15,7 @@ await page.evaluateOnNewDocument(() => { try { localStorage.setItem('bt.v1.tab',
 const errors = [];
 page.on('pageerror', (e) => errors.push(String(e)));
 await page.goto('http://localhost:8765/', { waitUntil: 'networkidle0' });
-await page.waitForFunction(() => window.__bt && window.__bt.cur);
+await page.waitForFunction(() => window.__bt && (window.__bt.cur || void window.__bt.puzzles()));
 await page.click('[data-tab=endgames]'); await wait(500);
 await page.evaluate(() => document.querySelector('#eg-mode [data-v=blind]')?.click()); await wait(500);   // (the switch is parked when speed endgames are off)
 check(await page.$eval('#eb-arrow', (e) => e.checked), 'arrow setting on by default');

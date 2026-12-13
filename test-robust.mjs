@@ -22,7 +22,7 @@ async function open({ before = null, tab = 'train' } = {}) {
   await page.evaluateOnNewDocument((t) => { try { if (!localStorage.getItem('bt.v1.tab')) localStorage.setItem('bt.v1.tab', t); } catch { /* */ } }, tab);
   if (before) await page.evaluateOnNewDocument(before);
   await page.goto('http://localhost:8765/', { waitUntil: 'networkidle0' });
-  await page.waitForFunction(() => window.__bt && window.__bt.cur, { timeout: 120000 });
+  await page.waitForFunction(() => window.__bt && (window.__bt.cur || void window.__bt.puzzles()), { timeout: 120000 });
   return { page, errors, close: () => ctx.close() };
 }
 

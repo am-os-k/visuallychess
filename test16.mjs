@@ -10,7 +10,7 @@ const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
 page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
 await page.goto('http://localhost:8765/', { waitUntil: 'networkidle0' });
-await page.waitForFunction(() => window.__bt && window.__bt.cur);
+await page.waitForFunction(() => window.__bt && (window.__bt.cur || void window.__bt.puzzles()));
 await page.click('[data-tab=endgames]'); await wait(300);
 await page.evaluate(() => document.querySelector('#eg-mode [data-v=blind]')?.click()); await wait(800);   // (the switch is parked when speed endgames are off)
 
@@ -118,7 +118,7 @@ ok(p.title === 'Gave up' && p.buttons.join('|') === 'Reset position|Next positio
 
 // 4. phone: slip popup over the board
 await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });   // reloads the page
-await page.waitForFunction(() => window.__bt && window.__bt.cur);
+await page.waitForFunction(() => window.__bt && (window.__bt.cur || void window.__bt.puzzles()));
 await page.$eval('[data-tab=endgames]', (e) => e.click()); await wait(500);
 await page.evaluate(() => window.__bt.egStart({ key: 'test:phone', src: 'puzzle', fen: 'k7/3Q4/1K6/8/8/8/8/8 w - - 0 1', color: 'white',
   eval: 99, id: 'test', rating: 1000, typeName: 'Queen ending', pieces: 4 }));

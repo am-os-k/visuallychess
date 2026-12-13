@@ -9,7 +9,7 @@ const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
 page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
 await page.goto('http://localhost:8765/', { waitUntil: 'networkidle0' });
-await page.waitForFunction(() => window.__bt && window.__bt.cur);
+await page.waitForFunction(() => window.__bt && (window.__bt.cur || void window.__bt.puzzles()));
 await page.click('[data-tab=endgames]'); await wait(300);
 await page.evaluate(() => document.querySelector('#eg-mode [data-v=blind]')?.click()); await wait(800);   // (the switch is parked when speed endgames are off)
 const visiblePieces = () => page.$$eval('#eg-board piece', (ps) => ps.filter((p) => getComputedStyle(p).opacity !== '0').length);
@@ -76,7 +76,7 @@ console.log('retry → study again, pieces visible:', await visiblePieces());
 
 // 3. phone layout
 await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
-await page.waitForFunction(() => window.__bt && window.__bt.cur);
+await page.waitForFunction(() => window.__bt && (window.__bt.cur || void window.__bt.puzzles()));
 await page.$eval('[data-tab=endgames]', (e) => e.click()); await wait(500);
 await page.evaluate(() => { window.__bt.tune('endgames', false); window.__bt.egNew(); }); await wait(600);
 const s2 = await page.evaluate(() => window.__bt.eg.ch.moves()[0]);

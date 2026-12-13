@@ -57,7 +57,7 @@ async function open(vp, ctx0 = null) {
   await page.setViewport(vp);
   await page.evaluateOnNewDocument(() => { try { if (!localStorage.getItem('bt.v1.tab')) localStorage.setItem('bt.v1.tab', 'home'); } catch { /* */ } });
   await page.goto('http://localhost:8765/', { waitUntil: 'networkidle0' });
-  await page.waitForFunction(() => window.__bt && window.__bt.runs && window.__bt.cur, { timeout: 60e3 });
+  await page.waitForFunction(() => window.__bt && window.__bt.runs && (window.__bt.cur || void window.__bt.puzzles()), { timeout: 60e3 });
   return page;
 }
 const vis = (page, sel) => page.$eval(sel, (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== 'hidden'; }).catch(() => false);

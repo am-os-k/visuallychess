@@ -11,7 +11,7 @@ const page = await b.newPage(); await page.setViewport({ width: 1280, height: 90
 const errors = [];
 page.on('pageerror', (e) => errors.push(String(e)));
 page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
-const ready = () => page.waitForFunction(() => window.__bt && window.__bt.cur, { timeout: 60000 });
+const ready = () => page.waitForFunction(() => window.__bt && (window.__bt.cur || void window.__bt.puzzles()), { timeout: 60000 });
 const shown = (sel) => page.$eval(sel, (e) => !!(e.offsetWidth || e.offsetHeight || e.getClientRects().length)).catch(() => false);
 
 // first visit: home, no board

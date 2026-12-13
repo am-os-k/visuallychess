@@ -9,7 +9,7 @@ page.on('pageerror', (e) => errors.push(e.message));
 let fails = 0;
 const check = (ok, what, extra = '') => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}${extra ? ' ' + extra : ''}`); if (!ok) fails++; };
 await page.goto('http://localhost:8765/', { waitUntil: 'networkidle0' });
-await page.waitForFunction(() => window.__bt && window.__bt.cur);
+await page.waitForFunction(() => window.__bt && (window.__bt.cur || void window.__bt.puzzles()));
 await page.click('[data-tab=games]'); await wait(300);
 await page.evaluate(() => document.querySelector('#gm-section [data-v=maia]')?.click()); await wait(300);
 // the game settings sit behind the icon (December 2026): click them as DOM elements

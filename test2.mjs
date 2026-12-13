@@ -7,7 +7,7 @@ page.on('pageerror', (e) => errors.push(String(e)));
 page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
 await page.setViewport({ width: 1200, height: 800 });
 await page.goto('http://localhost:8765/', { waitUntil: 'networkidle0' });
-await page.waitForFunction(() => window.__bt && window.__bt.cur);
+await page.waitForFunction(() => window.__bt && (window.__bt.cur || void window.__bt.puzzles()));
 console.log('v2 file decoded, pool size:', await page.evaluate(() => window.__bt.pool().length));
 // play 12 puzzles: alternate solve / fail, to fill theme stats
 for (let i = 0; i < 12; i++) {
@@ -34,7 +34,7 @@ const sw = await page.evaluate(async () => { const r = await navigator.serviceWo
 await page.reload({ waitUntil: 'networkidle0' });
 await page.setOfflineMode(true);
 await page.reload({ waitUntil: 'domcontentloaded' });
-await page.waitForFunction(() => window.__bt && window.__bt.cur, { timeout: 8000 }).then(() => console.log('offline reload works; sw active:', sw)).catch(() => console.log('offline reload FAILED'));
+await page.waitForFunction(() => window.__bt && (window.__bt.cur || void window.__bt.puzzles()), { timeout: 8000 }).then(() => console.log('offline reload works; sw active:', sw)).catch(() => console.log('offline reload FAILED'));
 await page.setOfflineMode(false);
 console.log('errors:', errors.filter((e) => !e.includes('ERR_INTERNET_DISCONNECTED')));
 await b.close();

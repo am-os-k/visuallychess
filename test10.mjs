@@ -8,7 +8,7 @@ page.on('pageerror', (e) => errors.push(String(e)));
 page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
 await page.setViewport({ width: 1280, height: 900 });
 await page.goto('http://localhost:8765/', { waitUntil: 'networkidle0' });
-await page.waitForFunction(() => window.__bt && window.__bt.cur);
+await page.waitForFunction(() => window.__bt && (window.__bt.cur || void window.__bt.puzzles()));
 const tacticsId = await page.evaluate(() => window.__bt.cur.p.id);
 console.log('tactics pool:', await page.evaluate(() => window.__bt.pool().length));
 // ---- opening mode

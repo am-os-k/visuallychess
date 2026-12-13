@@ -2148,4 +2148,4 @@ function upgradeWithPuzzles() {
 init();
 
 // Read-only hook for automated tests.
-window.__bt = { showTab: (t) => showTab(t), tune: (sec, on = true) => setTune(sec, on), get tab() { return currentTab; }, choose: () => choosePuzzle(), get cur() { return cur; }, get board() { return cg; }, get progress() { return progress; }, pool, get eg() { return endgameUI?.state; }, egStart: (p) => endgameUI?.start(p), egNew: () => endgameUI?.next(), get memo() { return memoUI?.state; }, get pl() { return playUI?.state; }, maia, get drills() { return drillsUI; }, get runs() { return runsUI; } };
+window.__bt = { showTab: (t) => showTab(t), puzzles: () => ensurePuzzles(), tune: (sec, on = true) => setTune(sec, on), get tab() { return currentTab; }, choose: () => choosePuzzle(), get cur() { return cur; }, get board() { return cg; }, get progress() { return progress; }, pool, get eg() { return endgameUI?.state; }, egStart: (p) => endgameUI?.start(p), egNew: () => endgameUI?.next(), get memo() { return memoUI?.state; }, get pl() { return playUI?.state; }, maia, get drills() { return drillsUI; }, get runs() { return runsUI; } };

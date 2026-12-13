@@ -11,7 +11,7 @@ const page = await b.newPage();
 await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
 const errors = [];
 page.on('pageerror', (e) => errors.push(String(e)));
-const ready = () => page.waitForFunction(() => window.__bt && window.__bt.cur, { timeout: 60000 });
+const ready = () => page.waitForFunction(() => window.__bt && (window.__bt.cur || void window.__bt.puzzles()), { timeout: 60000 });
 await page.goto('http://localhost:8765/', { waitUntil: 'networkidle0' }); await ready();
 await page.evaluate(() => {
   const s = JSON.parse(localStorage.getItem('bt.v1.settings') || '{}');
@@ -98,7 +98,7 @@ async function fresh(vp, saved) {
   await p.goto('http://localhost:8765/', { waitUntil: 'networkidle0' });
   await p.evaluate((saved) => { localStorage.clear(); if (saved) localStorage.setItem('bt.v1.settings', JSON.stringify(saved)); }, saved);
   await p.reload({ waitUntil: 'networkidle0' });
-  await p.waitForFunction(() => window.__bt && window.__bt.cur, { timeout: 60000 });
+  await p.waitForFunction(() => window.__bt && (window.__bt.cur || void window.__bt.puzzles()), { timeout: 60000 });
   const on = await p.evaluate(() => !document.getElementById('keypad').hidden);
   await p.evaluate(() => window.__bt.showTab('settings')); await wait(300);
   const r = await p.evaluate((on) => ({ on, box: document.getElementById('set-keypad').checked, coarse: matchMedia('(pointer: coarse)').matches, w: screen.width }), on);

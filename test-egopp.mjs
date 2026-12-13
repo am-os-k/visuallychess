@@ -10,7 +10,7 @@ const b = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome', hea
 const page = await b.newPage(); await page.setViewport({ width: 1280, height: 900 });
 const errors = [];
 page.on('pageerror', (e) => errors.push(String(e)));
-const ready = () => page.waitForFunction(() => window.__bt && window.__bt.cur, { timeout: 60000 });
+const ready = () => page.waitForFunction(() => window.__bt && (window.__bt.cur || void window.__bt.puzzles()), { timeout: 60000 });
 await page.goto('http://localhost:8765/', { waitUntil: 'networkidle0' }); await ready();
 // older settings: endgame Maia 'auto', a time control picked before December 2026; Maia games in three tracks
 await page.evaluate(() => {

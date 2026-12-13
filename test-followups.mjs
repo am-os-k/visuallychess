@@ -11,7 +11,7 @@ await page.setViewport({ width: 1280, height: 900 });
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
 await page.goto('http://localhost:8765/', { waitUntil: 'networkidle0' });
-await page.waitForFunction(() => window.__bt && window.__bt.cur);
+await page.waitForFunction(() => window.__bt && (window.__bt.cur || void window.__bt.puzzles()));
 const tap = (sel) => page.$eval(sel, (e) => e.click());
 const shown = (sel) => page.$eval(sel, (e) => !e.hidden && e.offsetParent !== null);
 
@@ -87,7 +87,7 @@ check(/No 1:00 drill runs yet/.test(sum), 'stats overview: drills (none yet)');
 check(await shown('#pane-stats .hint[data-hint=stats]'), 'tip: Stats has one');
 
 // tips closed stay closed after a reload; the others are still there
-await page.reload({ waitUntil: 'networkidle0' }); await page.waitForFunction(() => window.__bt && window.__bt.cur);
+await page.reload({ waitUntil: 'networkidle0' }); await page.waitForFunction(() => window.__bt && (window.__bt.cur || void window.__bt.puzzles()));
 await page.evaluate(() => window.__bt.showTab('train')); await wait(300);
 check(!(await shown('#pane-train .hint[data-hint=train]')), 'tip: a closed tip stays closed after a reload');
 check(await page.$eval('#filt-tag', (e) => !e.hidden), 'filter tag: still there after a reload');

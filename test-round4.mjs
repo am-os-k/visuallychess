@@ -14,7 +14,7 @@ const open = async (w, h, tab = 'train') => {
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   await page.goto('http://localhost:8765/', { waitUntil: 'networkidle0' });
-  await page.waitForFunction(() => window.__bt && window.__bt.cur);
+  await page.waitForFunction(() => window.__bt && (window.__bt.cur || void window.__bt.puzzles()));
   return page;
 };
 const vis = (page, sel) => page.$eval(sel, (e) => e.checkVisibility()).catch(() => false);

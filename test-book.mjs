@@ -11,7 +11,7 @@ const errors = [];
 page.on('pageerror', (e) => errors.push(String(e)));
 page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
 await page.goto('http://localhost:8765/', { waitUntil: 'networkidle0' });
-await page.waitForFunction(() => window.__bt && window.__bt.cur);
+await page.waitForFunction(() => window.__bt && (window.__bt.cur || void window.__bt.puzzles()));
 // expected counts straight from the puzzle data
 const exp = await page.evaluate(async () => {
   const r = await fetch([...performance.getEntriesByType('resource')].map((e) => e.name).find((n) => /puzzles-[0-9a-f]+\.json/.test(n)));

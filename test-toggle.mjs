@@ -20,7 +20,7 @@ page.on('console', (m) => { if (m.type() === 'error' && !/favicon|ERR_FAILED|sta
 await page.evaluateOnNewDocument(() => { try { if (!sessionStorage.getItem('seeded')) { localStorage.setItem('bt.v1.tab', 'train'); sessionStorage.setItem('seeded', '1'); } } catch { /* */ } });
 await page.setViewport({ width: 1280, height: 900 });
 await page.goto(URL, { waitUntil: 'networkidle0' });
-await page.waitForFunction(() => window.__bt && window.__bt.cur);
+await page.waitForFunction(() => window.__bt && (window.__bt.cur || void window.__bt.puzzles()));
 
 const tab = () => page.evaluate(() => window.__bt.tab);
 const icon = async (t) => { await page.click(`.tabs [data-tab="${t}"]`); await wait(350); };

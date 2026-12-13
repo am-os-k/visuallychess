@@ -16,7 +16,7 @@ page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
 await relayRemote(page);
 await page.setViewport({ width: 1280, height: 900 });
 await page.goto('http://localhost:8765/', { waitUntil: 'networkidle0' });
-await page.waitForFunction(() => window.__bt && window.__bt.cur);
+await page.waitForFunction(() => window.__bt && (window.__bt.cur || void window.__bt.puzzles()));
 await page.click('[data-tab=endgames]'); await wait(400);
 async function clickSq(sq) {
   const box = await page.$eval('#eg-board', (e) => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width }; });

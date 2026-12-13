@@ -18,7 +18,7 @@ page.on('pageerror', (e) => errors.push(String(e)));
 let step = 'start';
 page.on('console', (m) => { if (m.type() === 'error') errors.push(`[${step}] ${m.text()}`); });
 await page.goto('http://localhost:8765/', { waitUntil: 'networkidle0' });
-await page.waitForFunction(() => window.__bt && window.__bt.cur);
+await page.waitForFunction(() => window.__bt && (window.__bt.cur || void window.__bt.puzzles()));
 
 // click a move on a board: square names, with the board's orientation
 async function boardMove(sel, from, to) {

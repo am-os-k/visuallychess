@@ -96,7 +96,7 @@ await page.evaluate(() => window.__bt.showTab('train'));
 
 // --------------------------------------------- 3. reload: from the copy ---
 await page.reload({ waitUntil: 'networkidle0' });
-await page.waitForFunction(() => window.__bt && window.__bt.cur, { timeout: 30000 });
+await page.waitForFunction(() => window.__bt && (window.__bt.cur || void window.__bt.puzzles()), { timeout: 30000 });
 await settle(page);
 check(count(PZ) === 1, 'reload on Tactics: no new download', `${count(PZ)} requests`);
 
@@ -113,7 +113,7 @@ check(await page.evaluate(() => JSON.parse(localStorage.getItem('bt.v1.settings'
 
 // ------------------------------------- 5. reload: switch on, from copy ----
 await page.reload({ waitUntil: 'networkidle0' });
-await page.waitForFunction(() => window.__bt && window.__bt.cur, { timeout: 30000 });
+await page.waitForFunction(() => window.__bt && (window.__bt.cur || void window.__bt.puzzles()), { timeout: 30000 });
 await solve(page);
 check(await page.$eval('#pz-an .an-on', (e) => e.checked), 'after a reload the switch is still on');
 check(await stockfishAnswers(page), 'Stockfish answers at once');
@@ -127,7 +127,7 @@ try {
   await page.waitForFunction(async () => (await caches.keys()).includes('bt-shell-99990101000000'), { timeout: 30000 });
   await wait(500);
   await page.reload({ waitUntil: 'networkidle0' });
-  await page.waitForFunction(() => window.__bt && window.__bt.cur, { timeout: 30000 });
+  await page.waitForFunction(() => window.__bt && (window.__bt.cur || void window.__bt.puzzles()), { timeout: 30000 });
   await settle(page);
   const keys = await page.evaluate(() => caches.keys()), c = await cached(page);
   check(keys.includes('bt-shell-99990101000000') && c.some((p) => PZ.test(p)) && c.some((p) => SF.test(p)), 'after a code update both are still kept', keys.join(', '));
@@ -137,7 +137,7 @@ try {
 // --------------------------------------------------------- 7. offline -----
 await stop();
 await page.reload({ waitUntil: 'domcontentloaded' });
-check(await page.waitForFunction(() => window.__bt && window.__bt.cur, { timeout: 15000 }).then(() => true, () => false), 'offline (server stopped): puzzles load');
+check(await page.waitForFunction(() => window.__bt && (window.__bt.cur || void window.__bt.puzzles()), { timeout: 15000 }).then(() => true, () => false), 'offline (server stopped): puzzles load');
 await solve(page);
 check(await stockfishAnswers(page), 'offline: Stockfish works');
 await page.close();

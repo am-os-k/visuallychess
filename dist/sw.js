@@ -4,7 +4,7 @@
 //    update never re-downloads the multi-megabyte puzzle file.
 // Nothing big downloads at install: the page stores the puzzle file in the data cache itself when a
 // puzzle page first needs it (main.js ensurePuzzles), and the engines go in when first used.
-const SHELL_CACHE = 'bt-shell-20261213103709', DATA_CACHE = 'bt-data';
+const SHELL_CACHE = 'bt-shell-20261213105731', DATA_CACHE = 'bt-data';
 const SHELL = ['./', 'index.html', 'app.js', 'app.css', 'manifest.webmanifest', 'knight-192.png', 'knight-512.png',
   'knight-180.png', 'openings.json', 'endgames.json', 'stockfish-19-lite-single.js', 'maia-worker.js'].concat(["games.json"]);   // + files of features that are switched on (build.mjs)
 const DATA = ['puzzles-91c63ecb90.json'];
