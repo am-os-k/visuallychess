@@ -29,7 +29,7 @@ const saved = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('bt.
 // ---- phone
 let page = await open(true);
 check(await page.evaluate(() => matchMedia('(pointer: coarse)').matches), 'phone emulation: coarse pointer');
-check(!(await dragOn(page)) && !(await popShown(page)), 'dragging off by default, no note on opening Settings');
+check(!(await dragOn(page)) && !(await popShown(page)), 'phone, first visit: dragging off, no note on opening Settings');
 await toggle(page);
 check(await dragOn(page) && await popShown(page), 'switching it on: the note appears');
 const txt = await page.$eval('#drag-pop-text', (e) => e.textContent);
@@ -50,8 +50,8 @@ await toggle(page);
 await page.keyboard.press('Escape'); await wait(150);
 check(!(await popShown(page)) && await dragOn(page), 'Esc closes it');
 
-// ---- desktop (mouse): never
-page = await open(false);
+// ---- desktop (mouse): never (dragging starts on there on a first visit, so it starts off here)
+page = await open(false, 'settings', { dragMoves: false });
 await toggle(page);
 check(await dragOn(page) && !(await popShown(page)), 'desktop: no note');
 

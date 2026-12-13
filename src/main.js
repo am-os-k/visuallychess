@@ -26,7 +26,7 @@ import { interpret, sameMove, normalise, resolveMove, isPromotion, notationPrefs
 import { normaliseProgress, mergeProgress, deriveRatings, newId, makeBackup, readBackup, compare, counts,
   unionSavedLines, NEW_RATING, provisional, PUZZLE_RD, opTrack, roundStart, roundsOf, isRated, maiaKey, drillStats, runStats,
   BLIND_TRACK, isBlindTrack } from './progress-model.js';
-import { loadMeta, saveMeta, backupFileName, canShareFile, shareFirst, downloadFile, shareFile, keepStorage,
+import { KEY_META, loadMeta, saveMeta, backupFileName, canShareFile, shareFirst, downloadFile, shareFile, keepStorage,
   backupStatus, ago, REMIND_EVERY } from './backup.js';
 import { $, esc } from './util.js';
 
@@ -63,9 +63,10 @@ const DEFAULTS = { plies: 6, diff: '0', rmin: 1000, rmax: 2000, bmin: 1500, bmax
   engineOn: false,    // after a puzzle or game: Stockfish's best moves + evaluation (switch under the board)
   engineLines: 1,     // how many of its best lines (1–3)
   dragMoves: false,   // moves by dragging on the board (Settings → Board & input; typing always works;
-                      // with dragging and clicking both off, both work on the board after a puzzle or game)
+                      // with dragging and clicking both off, both work on the board after a puzzle or game).
+                      // A first visit starts with it on where there's no touch screen (below)
   dragWarned: false,  // touch screens: the "board no longer scrolls" note was shown (first time dragging is switched on)
-  clickMoves: false,  // moves by clicking two squares
+  clickMoves: false,  // moves by clicking two squares (a first visit starts with it on, below)
   mgShare: 60,        // Tactics: % of puzzles from the middlegame side (every puzzle not tagged endgame,
                       // opening-phase ones included); the rest endgames (Tactics settings)
   tInfo: false,       // Tactics settings: game info (time control, players, opening) while solving
@@ -99,6 +100,19 @@ function save(key, val) {
 }
 // A fresh copy of the defaults each time (their lists and objects are never shared with settings).
 const defaults = () => JSON.parse(JSON.stringify(DEFAULTS));
+// A first visit: this browser has nothing of the site saved yet, no settings, no progress and no
+// device id (loadMeta below saves one on every visit). Checked before anything is saved.
+const firstVisit = (() => {
+  try { return [KEY_S, KEY_P, KEY_META].every((k) => localStorage.getItem(k) === null); } catch { return false; }
+})();
+// No touch screen: only a mouse or trackpad (not phones, tablets or touch laptops). If the browser
+// can't tell, count it as a touch screen.
+const noTouchScreen = () => {
+  try {
+    return !(navigator.maxTouchPoints > 0) && !matchMedia('(any-pointer: coarse)').matches
+      && matchMedia('(pointer: fine)').matches && matchMedia('(hover: hover)').matches;
+  } catch { return false; }
+};
 let settings = { ...defaults(), ...load(KEY_S, {}) };
 // Settings from older versions of the app take today's form. Runs at start, and again when the
 // settings of a backup file are applied (that file may be older than this browser's settings).
@@ -141,6 +155,15 @@ migrateSettings();
 if (!settings.keypadSet) {
   if (settings.keypad) settings.keypadSet = true;
   else settings.keypad = isPhone();
+}
+// December 2026: a first visit starts with moving pieces by clicking two squares, and by dragging
+// too where there's no touch screen (on one, dragging stops the board from scrolling and a swipe
+// becomes a move). Saved at once, so they stay this browser's starting point; settings saved
+// before keep their own choice. Saved without the settings time, like defaults.
+if (firstVisit) {
+  settings.clickMoves = true;
+  settings.dragMoves = noTouchScreen();
+  save(KEY_S, settings);
 }
 // Progress format 2 (see progress-model.js): every result has an id, so copies from several
 // devices or tabs can be merged. meta = this browser's id, last backup, when settings changed.

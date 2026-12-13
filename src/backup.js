@@ -3,7 +3,7 @@
 // server later would be a second one (send a backup, receive one, merge), see README.
 import { APP_ID, newId, resultsSince } from './progress-model.js';
 
-const KEY_META = 'bt.v1.meta';
+export const KEY_META = 'bt.v1.meta';   // also tells a first visit (main.js)
 const DAY = 86400e3;
 
 export function deviceLabel() {

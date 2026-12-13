@@ -1,4 +1,5 @@
-// Dragging and clicking are off by default (both work on the board after a puzzle). Thumbs up/down
+// With dragging and clicking both off, both work on the board after a puzzle (a first visit starts
+// with clicking on, test-firstvisit.mjs checks that; this test switches both off). Thumbs up/down
 // beside Next after a puzzle (small row under the board on phones, beside the big Next on a
 // computer) and beside "Next position" after an endgame: the vote is saved in progress.votes and
 // the next one starts. Votes merge like the other results.
@@ -22,12 +23,13 @@ check(mergeProgress(normaliseProgress({ votes: [{ u: 'z', id: 'P', v: 1, t: 5 }]
 // ------------------------------------------------------------------ app ---
 const b = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome', headless: 'new', args: ['--no-sandbox'] });
 const errors = [];
-async function open(vp, tab = 'train') {
+async function open(vp, tab = 'train', settings = null) {
   const ctx = await b.createBrowserContext();
   const page = await ctx.newPage();
   page.on('pageerror', (e) => errors.push(String(e)));
   await page.setViewport(vp);
-  await page.evaluateOnNewDocument((t) => { try { if (!localStorage.getItem('bt.v1.tab')) localStorage.setItem('bt.v1.tab', t); } catch { /* */ } }, tab);
+  await page.evaluateOnNewDocument((t, st) => { try { if (!localStorage.getItem('bt.v1.tab')) localStorage.setItem('bt.v1.tab', t);
+    if (st && !localStorage.getItem('bt.v1.settings')) localStorage.setItem('bt.v1.settings', st); } catch { /* */ } }, tab, settings && JSON.stringify(settings));
   await page.goto('http://localhost:8765/', { waitUntil: 'networkidle0' });
   await page.waitForFunction(() => window.__bt);
   return page;
@@ -45,11 +47,11 @@ async function solve(page) {
 const votes = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('bt.v1.progress') || '{}').votes || []);
 
 // phone
-const phone = await open({ width: 390, height: 664, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+const phone = await open({ width: 390, height: 664, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, 'train', { dragMoves: false, clickMoves: false });
 await phone.waitForFunction(() => window.__bt.cur);
 const fresh = await phone.evaluate(() => ({ s: JSON.parse(localStorage.getItem('bt.v1.settings') || 'null'), drag: document.querySelector('#board').classList.contains('vc-drag') }));
-check(!fresh.drag && (!fresh.s || (!fresh.s.dragMoves && !fresh.s.clickMoves)), 'fresh start: dragging and clicking off', JSON.stringify(fresh));
-check(await phone.$eval('#board cg-board', (e) => getComputedStyle(e).touchAction) !== 'none', 'fresh start: the page can scroll over the hidden board');
+check(!fresh.drag && fresh.s && !fresh.s.dragMoves && !fresh.s.clickMoves, 'both switched off: no dragging class, nothing changed', JSON.stringify(fresh));
+check(await phone.$eval('#board cg-board', (e) => getComputedStyle(e).touchAction) !== 'none', 'both off: the page can scroll over the hidden board');
 check(!(await vis(phone, '#pz-next-row')) && !(await vis(phone, '#pz-vote')), 'while solving: no thumbs');
 await solve(phone);
 await phone.evaluate(() => scrollTo(0, 0)); await wait(200);
