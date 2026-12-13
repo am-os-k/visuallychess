@@ -1,7 +1,8 @@
-// What a visitor downloads, counted on the server: the puzzle file only when a puzzle page needs it
-// and only once (the page keeps it in the offline copy), Stockfish only when it is first used, both
-// kept after a code update and working offline; the installed app gets both at start; old results
-// get their themes and RD from the puzzle file once.
+// What a visitor downloads, counted on the server: the puzzles' starter set only when a puzzle page
+// needs it and only once (the page keeps it in the offline copy), Stockfish only when it is first used,
+// both kept after a code update and working offline; the installed app gets both (and a part of every
+// pool) at start; old results get their themes and RD from the puzzles once (every part).
+// Refills and parts in detail: test-parts.mjs.
 // Serves dist/ itself (on :8767, so it can count requests and stop to play "offline").
 //   node test-downloads.mjs
 import puppeteer from 'puppeteer-core';
@@ -19,7 +20,7 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
   '.wasm': 'application/wasm', '.png': 'image/png', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json' };
 const hits = new Map();
 const count = (re) => [...hits].filter(([p]) => re.test(p)).reduce((s, [, n]) => s + n, 0);
-const PZ = /^\/puzzles-[0-9a-f]+\.json$/, SF = /^\/stockfish-19-lite-single\.wasm$/;
+const PZ = /^\/puzzles\/starter-[0-9a-f]+\.json$/, PARTS = /^\/puzzles\/(vs|vl|os|ol)-\d+-[0-9a-f]+\.json$/, SF = /^\/stockfish-19-lite-single\.wasm$/;
 // dist/_headers as statichost.eu applies it: a path (with * wildcards), then its headers indented
 const rules = [];
 for (const line of readFileSync(join(DIST, '_headers'), 'utf8').split('\n')) {
@@ -50,6 +51,7 @@ async function open(ctx, { tab = null, installed = false, progress = null } = {}
   page.on('pageerror', (e) => errors.push(String(e)));
   await page.evaluateOnNewDocument((t, inst, p) => {
     try {
+      localStorage.setItem('bt.test.parts', '1');   // parts as for a visitor, not all at once (main.js testAll)
       if (t && !sessionStorage.getItem('seeded')) { localStorage.setItem('bt.v1.tab', t); sessionStorage.setItem('seeded', '1'); }
       if (p && !localStorage.getItem('bt.v1.progress')) localStorage.setItem('bt.v1.progress', JSON.stringify(p));
     } catch { /* */ }
@@ -99,6 +101,7 @@ await page.evaluate(() => window.__bt.showTab('opening')); await wait(300);
 await page.evaluate(() => window.__bt.showTab('storm'));
 await page.waitForFunction(() => window.__bt.runs.state.puzzle?.ready, { timeout: 10000 });
 check(count(PZ) === 1, 'Opening and Blind storm use the same download');
+check(count(PARTS) === 0, 'and no pool part yet (the starter set is enough)', [...hits.keys()].filter((p) => PARTS.test(p)).join(', '));
 await page.evaluate(() => window.__bt.showTab('train'));
 
 // --------------------------------------------- 3. reload: from the copy ---
@@ -154,11 +157,12 @@ await serve();
 const before = { pz: count(PZ), sf: count(SF) };
 const appCtx = await b.createBrowserContext();
 page = await open(appCtx, { installed: true });
-await page.waitForFunction(async () => { const k = (await (await caches.open('bt-data')).keys()).map((r) => r.url); return k.some((u) => /puzzles-/.test(u)) && k.some((u) => /stockfish/.test(u)); }, { timeout: 60000 }).catch(() => {});
+await page.waitForFunction(async () => { const k = (await (await caches.open('bt-data')).keys()).map((r) => r.url); return k.some((u) => /puzzles\/starter-/.test(u)) && k.some((u) => /stockfish/.test(u)); }, { timeout: 60000 }).catch(() => {});
 await settle(page);
 const appCache = await cached(page);
 check(await page.evaluate(() => window.__bt.tab) === 'home', 'installed app opens on Home');
 check(appCache.some((p) => PZ.test(p)) && appCache.some((p) => SF.test(p)), 'installed app: puzzles and Stockfish kept for offline at start', appCache.join(', '));
+check(['vs', 'vl', 'ol'].every((x) => appCache.some((p) => p.startsWith(`/puzzles/${x}-1-`))), 'installed app: part 1 of every pool kept too');
 check(count(PZ) - before.pz === 1 && count(SF) - before.sf === 1, 'each downloaded once', `puzzles +${count(PZ) - before.pz}, Stockfish +${count(SF) - before.sf}`);
 await page.evaluate(() => window.__bt.showTab('train'));
 await page.waitForFunction(() => window.__bt.cur, { timeout: 10000 });
@@ -180,7 +184,7 @@ check(await page.$eval('#eg-note', (e) => e.textContent !== 'Loading Stockfishâ€
 await egCtx.close();
 
 // --------------------------------- 10. old results: upgraded once --------
-const pzFile = [...hits.keys()].find((p) => PZ.test(p));
+const pzFile = [...hits.keys()].find((p) => PZ.test(p));   // (a starter-set puzzle)
 const sample = JSON.parse(readFileSync(join(DIST, pzFile), 'utf8'));
 const idCol = sample.fields.indexOf('id'), oldId = sample.rows[0][idCol];
 const old = { v: 2, ratings: {}, attempts: [{ u: 'old1', id: oldId, h: '6', ok: true, t: Date.now() - 864e5, d: 5, pr: 1500 }] };
@@ -190,7 +194,7 @@ page = await open(upCtx, { progress: old });
 await page.waitForFunction(() => { const p = JSON.parse(localStorage.getItem('bt.v1.progress')); return p.attempts[0].th && p.attempts[0].prd; }, { timeout: 60000 }).catch(() => {});
 const up = await page.evaluate(() => JSON.parse(localStorage.getItem('bt.v1.progress')).attempts[0]);
 check(Array.isArray(up.th) && up.th.length > 0 && up.prd > 0, 'old result (no themes, no RD): filled in from the puzzle file', JSON.stringify({ th: up.th, prd: up.prd }));
-check(count(PZ) - pz1 === 1, 'which was downloaded for it on Home');
+check(count(PZ) - pz1 === 1, 'which was downloaded for it on Home (with every part)');
 await page.reload({ waitUntil: 'networkidle0' });
 await settle(page);
 check(await page.evaluate(() => !window.__bt.cur), 'next visit on Home: no puzzles loaded again');

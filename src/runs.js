@@ -46,18 +46,26 @@ const plies = (s) => { let n = s ? 1 : 0; for (let i = 0; i < s.length; i++) if 
 export const eligible = (p) => plies(p.ss) >= 3 && (p.hlen > 0 || !!p.st);
 /**
  * The puzzles of one run, easiest first. pool: eligible puzzles; color: only puzzles where you play
- * that colour (storm); fresh(p): prefer these, the others only when a step has too few.
+ * that colour (storm); fresh(p): prefer these, the others only when a step has too few; weight(p):
+ * how likely a puzzle is drawn (puzzles of rare themes while their pool is partly loaded, see
+ * src/puzzlestore.js). out.low: a step had fewer than twice its puzzles fresh (time for more puzzles).
  */
-export function pickRun(pool, mode, { color = null, fresh = () => true, random = Math.random } = {}) {
+export function pickRun(pool, mode, { color = null, fresh = () => true, random = Math.random, weight = null } = {}) {
   const used = new Set(), out = [];
-  const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  let low = false;
+  // weighted: each puzzle drawn with probability ∝ its weight (sort by random^(1/weight), largest first)
+  const shuffle = weight ? (a) => a.map((p) => [random() ** (1 / weight(p)), p]).sort((x, y) => y[0] - x[0]).map((x) => x[1])
+    : (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
   for (const [target, n] of CURVES[mode]) {
     const [lo, hi] = band(target);
     const all = pool.filter((p) => p.rating >= lo && p.rating <= hi && (!color || p.color === color) && !used.has(p.id));
     const a = all.filter(fresh), b = a.length < n ? all.filter((p) => !fresh(p)) : [];
+    if (a.length < 2 * n) low = true;
     for (const p of [...shuffle(a), ...shuffle(b)].slice(0, n)) { used.add(p.id); out.push(p); }
   }
-  return out.sort((x, y) => x.rating - y.rating);
+  out.sort((x, y) => x.rating - y.rating);
+  out.low = low;
+  return out;
 }
 
 const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
@@ -77,7 +85,8 @@ const DESC = {
 };
 
 export function initRuns(ctx) {
-  // ctx: { settings, save(), progress (getter), saveProgress(), boardLook(el), puzzles(): all puzzles,
+  // ctx: { settings, save(), progress (getter), saveProgress(), boardLook(el), puzzles(): all puzzles loaded,
+  //        weight(p) and more(): see pickRun,
   //        seen(): Set of puzzle ids played in Tactics and Opening }
   const S = ctx.settings;
   const boardEl = $('rn-board');
@@ -136,7 +145,8 @@ export function initRuns(ctx) {
     if (!P.length) { R = runs[mode] = null; render(); return; }
     const seen = ctx.seen(), rec = new Set(recentIds());
     const color = mode === 'storm' ? (Math.random() < 0.5 ? 'white' : 'black') : null;
-    const list = pickRun(P, mode, { color, fresh: (p) => !seen.has(p.id) && !rec.has(p.id) });
+    const list = pickRun(P, mode, { color, fresh: (p) => !seen.has(p.id) && !rec.has(p.id), weight: ctx.weight });
+    if (list.low) ctx.more?.();   // running low on fresh puzzles: the next part of a pool, for later runs
     R = runs[mode] = { mode, list, i: 0, score: 0, hi: 0, skip: mode === 'streak' ? 1 : 0, color, started: false, end: 0,
       results: [], over: null, P: null, t0: Date.now() };
     startPuzzle();

@@ -14,9 +14,16 @@ await page.goto('http://localhost:8765/', { waitUntil: 'networkidle0' });
 await page.waitForFunction(() => window.__bt && (window.__bt.cur || void window.__bt.puzzles()));
 // expected counts straight from the puzzle data
 const exp = await page.evaluate(async () => {
-  const r = await fetch([...performance.getEntriesByType('resource')].map((e) => e.name).find((n) => /puzzles-[0-9a-f]+\.json/.test(n)));
-  const d = await r.json(); const f = d.fields, i = f.indexOf('bookMin'), o = f.indexOf('openingOnly'), ply = f.indexOf('ply');
-  const op = d.rows.filter((x) => x[o] > 0 && x[ply] <= 20);
+  // opening puzzles live in the starter set (all of 2-10 plies) and the 11-20 ply pool's parts
+  const ixUrl = [...performance.getEntriesByType('resource')].map((e) => e.name).find((n) => /puzzles\/index-[0-9a-f]+\.json/.test(n));
+  const ix = await (await fetch(ixUrl)).json();
+  const seen = new Set(), op = [];
+  const i = 0, o = 1, ply = 2;   // [bookMin, openingOnly, ply] per row
+  for (const name of [ix.starter.f, ...ix.pools.ol.parts.map((x) => x.f)]) {
+    const d = await (await fetch(new URL(name, ixUrl))).json(), f = d.fields;
+    const [id, bmI, ocI, plyI] = ['id', 'bookMin', 'openingOnly', 'ply'].map((k) => f.indexOf(k));
+    for (const x of d.rows) if (x[ocI] > 0 && x[plyI] <= 20 && !seen.has(x[id])) { seen.add(x[id]); op.push([x[bmI], x[ocI], x[plyI]]); }
+  }
   const at = (bar, n) => op.filter((x) => (!bar || x[i] == null || x[i] >= bar) && (!n || x[ply] === n)).length;
   return { all: at(0), b50: at(50), b100: at(100), b200: at(200), p12: [at(0, 12), at(50, 12), at(100, 12), at(200, 12)] };
 });

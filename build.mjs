@@ -1,22 +1,32 @@
 // Bundle the app into dist/: index.html, app.js, app.css, sw.js, manifest, icons, engine,
-// opening names and the puzzle file (named puzzles-<hash>.json so caches know when it changed).
-//   node build.mjs [path/to/puzzles-app.json]
+// opening names and the puzzles: dist/puzzles/ gets the starter set and pool parts of puzzles/ and an
+// index (each named by a hash of its content, so caches know when one changed).
+//   node build.mjs                          the puzzles in puzzles/ as they are
+//   node build.mjs path/to/puzzles-app.json  first adds that file's new puzzles to puzzles/ (and lists
+//                                            the ones it no longer has as removed): tools/split_puzzles.mjs
 import * as esbuild from 'esbuild';
 import { createHash } from 'node:crypto';
-import { copyFileSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { FEATURES } from './src/features.js';
 import { SYNC_URL } from './src/sync-config.js';
-const puzzles = process.argv[2] || '../blind-tactics/work/puzzles-app.json';
+import { split, listed, DIR } from './tools/split_puzzles.mjs';
+const puzzles = process.argv[2];
+if (puzzles) split(puzzles);
+if (!existsSync(`${DIR}/manifest.json`)) throw new Error(`no ${DIR}/manifest.json: run node build.mjs path/to/puzzles-app.json once`);
 rmSync('dist', { recursive: true, force: true });
-mkdirSync('dist', { recursive: true });
-const data = readFileSync(puzzles);
+mkdirSync('dist/puzzles', { recursive: true });
 const stamp = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14);
-const puzzleFile = `puzzles-${createHash('sha1').update(data).digest('hex').slice(0, 10)}.json`;
+const manifest = JSON.parse(readFileSync(`${DIR}/manifest.json`, 'utf8'));
+const puzzleFiles = listed(manifest);
+for (const f of puzzleFiles) copyFileSync(`${DIR}/${f}`, `dist/puzzles/${f}`);
+// the index: what the app needs to know of the parts (src/puzzlestore.js)
+const index = JSON.stringify({ v: manifest.v, rare: manifest.rare, removed: manifest.removed, starter: manifest.starter, pools: manifest.pools });
+const indexFile = `puzzles/index-${createHash('sha1').update(index).digest('hex').slice(0, 10)}.json`;
+writeFileSync(`dist/${indexFile}`, index);
 const syncUrl = process.env.VC_SYNC_URL ?? SYNC_URL;   // sync function (src/sync-config.js)
-writeFileSync(`dist/${puzzleFile}`, data);
 await esbuild.build({ entryPoints: ['src/main.js'], bundle: true, minify: true, format: 'iife',
   target: 'es2020', outfile: 'dist/app.js', legalComments: 'eof',
-  define: { __PUZZLE_FILE__: JSON.stringify(puzzleFile), __BUILD__: JSON.stringify(stamp), __SYNC_URL__: JSON.stringify(syncUrl) } });
+  define: { __PUZZLE_INDEX__: JSON.stringify(indexFile), __BUILD__: JSON.stringify(stamp), __SYNC_URL__: JSON.stringify(syncUrl) } });
 const ortWasm = `ort-wasm-simd-${JSON.parse(readFileSync('node_modules/onnxruntime-web/package.json', 'utf8')).version}.wasm`;
 // Maia-3 runs in its own worker with the WebAssembly-only ONNX Runtime (no WebGPU build).
 await esbuild.build({ entryPoints: ['src/maia-worker.js'], bundle: true, minify: true, format: 'iife',
@@ -35,7 +45,8 @@ await esbuild.build({ entryPoints: ['src/app.css'], bundle: true, minify: true, 
 // cache, and the hosts they would contact stay out of the Content-Security-Policy.
 const skip = new Set(FEATURES.miniatures ? [] : ['games.json']);
 const extraShell = FEATURES.miniatures ? ['games.json'] : [];
-writeFileSync('dist/sw.js', readFileSync('src/sw.js', 'utf8').replace('__BUILD__', stamp).replace('__PUZZLES__', puzzleFile).replace('__ORT_WASM__', ortWasm)
+writeFileSync('dist/sw.js', readFileSync('src/sw.js', 'utf8').replace('__BUILD__', stamp).replace('__PUZZLE_INDEX__', indexFile)
+  .replace('/*PUZZLE_FILES*/[]', JSON.stringify(puzzleFiles.map((f) => `puzzles/${f}`))).replace('__ORT_WASM__', ortWasm)
   .replace('/*EXTRA_SHELL*/[]', JSON.stringify(extraShell)));
 let html = readFileSync('index.html', 'utf8');
 // lichess.org stays while the Lichess login exists (also when it is only on for testing)
@@ -55,4 +66,4 @@ for (const f of readdirSync('public')) if (!skip.has(f)) copyFileSync(`public/${
 writeFileSync('dist/_headers', '/puzzles-*\n    Cache-Control: public, max-age=31536000, immutable\n');
 const off = Object.keys(FEATURES).filter((k) => !FEATURES[k]);
 const test = Object.keys(FEATURES).filter((k) => FEATURES[k] === 'test');
-console.log(`built dist/ (${stamp}) with ${puzzles} -> ${puzzleFile}${off.length ? `; parked: ${off.join(', ')}` : ''}${test.length ? `; test only: ${test.join(', ')}` : ''}; sync: ${syncUrl || 'not set up'}`);
+console.log(`built dist/ (${stamp}) with ${puzzleFiles.length} puzzle files (${indexFile})${off.length ? `; parked: ${off.join(', ')}` : ''}${test.length ? `; test only: ${test.join(', ')}` : ''}; sync: ${syncUrl || 'not set up'}`);
