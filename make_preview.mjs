@@ -25,7 +25,8 @@ const SEARCH = 'A chess training web app for visualisation and blindfold play. Y
 const html = readFileSync(`${OUT}/index.html`, 'utf8').replace(/<meta http-equiv="Content-Security-Policy"[^>]*>\n?/, '')
   .replace(/(<title>[^<]*<\/title>)/, `$1\n<meta name="claude:search" content="${SEARCH}">`);
 writeFileSync(`${OUT}/index.html`, html);
+// only the name of the copy on this host: the CDN address (".../maia3-5m-q8.onnx") stays as it is
 const worker = readFileSync(`${OUT}/maia-worker.js`, 'utf8');
-if (!worker.includes('maia3-5m-q8.onnx')) throw new Error('model name not found in maia-worker.js');
-writeFileSync(`${OUT}/maia-worker.js`, worker.replaceAll('maia3-5m-q8.onnx', 'maia3-5m-q8.onnx.wasm'));
+if (!worker.includes('"maia3-5m-q8.onnx"')) throw new Error('model name not found in maia-worker.js');
+writeFileSync(`${OUT}/maia-worker.js`, worker.replaceAll('"maia3-5m-q8.onnx"', '"maia3-5m-q8.onnx.wasm"'));
 console.log(`preview copy in ${OUT}:`, readdirSync(OUT).join(' '), '| puzzles/:', readdirSync(`${OUT}/puzzles`).join(' '));

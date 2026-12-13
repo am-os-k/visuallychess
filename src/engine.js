@@ -1,4 +1,5 @@
 // Stockfish (WASM, lite single-threaded) in a Web Worker, plus the Lichess tablebase.
+import { fromCdn } from './cdnfetch.js';
 
 /** Can this browser run Stockfish and Maia? Both are WebAssembly built with SIMD (Safari and iOS 16.4,
  *  Chrome and Edge 91, Firefox 89, Samsung Internet 16 or newer); older browsers get a clear message. */
@@ -14,8 +15,17 @@ export function wasmSimd() {
 }
 export const TOO_OLD = 'it needs a newer browser, at least Safari or iOS 16.4, Chrome 91 or Firefox 89';
 
+// Stockfish's .wasm (1.8 MB) comes from jsDelivr when its copy arrives with the right sha256, otherwise
+// from this host: stockfish-boot.js (src/stockfish-boot.js) gets it, then starts stockfish.js with it.
+const STOCKFISH = typeof __STOCKFISH_CDN__ !== 'undefined' ? __STOCKFISH_CDN__ : null;   // { cdn, sha256 } (build.mjs)
+/** The installed app keeps Stockfish for offline use at start: the CDN's copy (sw.js keeps it when it
+ *  is right) or, failing that, keep(the file on this host). */
+export async function keepStockfish(keep) {
+  if (!(await fromCdn(STOCKFISH))) await keep('stockfish-19-lite-single.wasm');
+}
+
 export class Engine {
-  constructor(url = 'stockfish-19-lite-single.js') {
+  constructor(url = 'stockfish-boot.js') {
     this.url = url; this.w = null; this.ready = null; this.listeners = []; this.loaded = false;
     this.queue = Promise.resolve();
   }

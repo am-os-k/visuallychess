@@ -9,8 +9,9 @@
 //                                            their kind field; the main file first)
 import * as esbuild from 'esbuild';
 import { createHash } from 'node:crypto';
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { FEATURES } from './src/features.js';
+import { CDN_ON, MODEL_CDN, STOCKFISH_CDN, ortCdnUrl } from './src/cdn.js';
 import { SYNC_URL } from './src/sync-config.js';
 import { split, splitBlind, kindOf, listed, DIR } from './tools/split_puzzles.mjs';
 const inputs = process.argv.slice(2).filter((a) => !a.startsWith('--'));
@@ -29,15 +30,36 @@ const index = JSON.stringify({ v: manifest.v, rare: manifest.rare, removed: mani
 const indexFile = `puzzles/index-${createHash('sha1').update(index).digest('hex').slice(0, 10)}.json`;
 writeFileSync(`dist/${indexFile}`, index);
 const syncUrl = process.env.VC_SYNC_URL ?? SYNC_URL;   // sync function (src/sync-config.js)
+const ortVersion = JSON.parse(readFileSync('node_modules/onnxruntime-web/package.json', 'utf8')).version;
+const ortWasm = `ort-wasm-simd-${ortVersion}.wasm`;
+// The engines' big files: on jsDelivr and on this host, with the sha256 the app checks (src/cdn.js).
+// A file in public/ that isn't the one on the CDN comes from this host only.
+const sha256 = (f) => createHash('sha256').update(readFileSync(f)).digest('hex');
+const cdnFile = (name, src, cdn) => {
+  const sha = sha256(src);
+  if (CDN_ON && cdn.sha256 && cdn.sha256 !== sha) console.log(`NOTE: ${src} isn't the file on the CDN (src/cdn.js): it comes from this host only`);
+  return { name, cdn: CDN_ON && (!cdn.sha256 || cdn.sha256 === sha) ? cdn.url : '', sha256: sha, bytes: statSync(src).size };
+};
+const maiaFiles = [
+  cdnFile(ortWasm, 'node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.wasm', { url: ortCdnUrl(ortVersion) }),
+  cdnFile('maia3-5m-q8.onnx', 'public/maia3-5m-q8.onnx', MODEL_CDN),
+];
+const stockfish = cdnFile('stockfish-19-lite-single.wasm', 'public/stockfish-19-lite-single.wasm', STOCKFISH_CDN);
+// sw.js: CDN address -> [the same file on this host, its sha256]
+const cdnMap = Object.fromEntries([...maiaFiles, stockfish].filter((f) => f.cdn).map((f) => [f.cdn, [f.name, f.sha256]]));
 await esbuild.build({ entryPoints: ['src/main.js'], bundle: true, minify: true, format: 'iife',
   target: 'es2020', outfile: 'dist/app.js', legalComments: 'eof',
-  define: { __PUZZLE_INDEX__: JSON.stringify(indexFile), __BUILD__: JSON.stringify(stamp), __SYNC_URL__: JSON.stringify(syncUrl) } });
-const ortWasm = `ort-wasm-simd-${JSON.parse(readFileSync('node_modules/onnxruntime-web/package.json', 'utf8')).version}.wasm`;
+  define: { __PUZZLE_INDEX__: JSON.stringify(indexFile), __BUILD__: JSON.stringify(stamp), __SYNC_URL__: JSON.stringify(syncUrl),
+    __STOCKFISH_CDN__: JSON.stringify(stockfish.cdn ? { cdn: stockfish.cdn, sha256: stockfish.sha256 } : null) } });
 // Maia-3 runs in its own worker with the WebAssembly-only ONNX Runtime (no WebGPU build).
 await esbuild.build({ entryPoints: ['src/maia-worker.js'], bundle: true, minify: true, format: 'iife',
   target: 'es2020', outfile: 'dist/maia-worker.js', legalComments: 'eof', logLevel: 'error',
-  alias: { 'onnxruntime-web': 'onnxruntime-web/wasm' }, define: { __ORT_WASM__: JSON.stringify(ortWasm) } });
+  alias: { 'onnxruntime-web': 'onnxruntime-web/wasm' }, define: { __MAIA_FILES__: JSON.stringify(maiaFiles) } });
 copyFileSync('node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.wasm', `dist/${ortWasm}`);
+// Stockfish runs in a small worker that gets its .wasm (CDN or this host) and then loads stockfish.js
+await esbuild.build({ entryPoints: ['src/stockfish-boot.js'], bundle: true, minify: true, format: 'iife',
+  target: 'es2020', outfile: 'dist/stockfish-boot.js', legalComments: 'eof',
+  define: { __STOCKFISH_CDN__: JSON.stringify(stockfish.cdn ? { cdn: stockfish.cdn, sha256: stockfish.sha256 } : null) } });
 // lichess-login.html, where Lichess sends you back after "Log in with Lichess" (src/lichess.js)
 await esbuild.build({ entryPoints: ['src/login-page.js'], bundle: true, minify: true, format: 'iife',
   target: 'es2020', outfile: 'dist/lichess-login.js', legalComments: 'eof' });
@@ -52,10 +74,11 @@ const skip = new Set(FEATURES.miniatures ? [] : ['games.json']);
 const extraShell = FEATURES.miniatures ? ['games.json'] : [];
 writeFileSync('dist/sw.js', readFileSync('src/sw.js', 'utf8').replace('__BUILD__', stamp).replace('__PUZZLE_INDEX__', indexFile)
   .replace('/*PUZZLE_FILES*/[]', JSON.stringify(puzzleFiles.map((f) => `puzzles/${f}`))).replace('__ORT_WASM__', ortWasm)
-  .replace('/*EXTRA_SHELL*/[]', JSON.stringify(extraShell)));
+  .replace('/*EXTRA_SHELL*/[]', JSON.stringify(extraShell)).replace('/*CDN*/{}', JSON.stringify(cdnMap)));
 let html = readFileSync('index.html', 'utf8');
 // lichess.org stays while the Lichess login exists (also when it is only on for testing)
-const dropHosts = [...(FEATURES.gameImport ? [] : ['api\\.chess\\.com']), ...(FEATURES.gameImport || FEATURES.lichessLogin || FEATURES.miniatures ? [] : ['lichess\\.org'])];
+const dropHosts = [...(FEATURES.gameImport ? [] : ['api\\.chess\\.com']), ...(FEATURES.gameImport || FEATURES.lichessLogin || FEATURES.miniatures ? [] : ['lichess\\.org']),
+  ...(Object.keys(cdnMap).length ? [] : ['cdn\\.jsdelivr\\.net'])];
 if (dropHosts.length) {
   const re = new RegExp(` https://(${dropHosts.join('|')})(?=[ ;"]|$)`, 'g');
   html = html.replace(/(<meta http-equiv="Content-Security-Policy" content="[^"]*connect-src [^;"]*)/, (m) => m.replace(re, ''));
@@ -71,4 +94,4 @@ for (const f of readdirSync('public')) if (!skip.has(f)) copyFileSync(`public/${
 writeFileSync('dist/_headers', '/puzzles/*\n    Cache-Control: public, max-age=31536000, immutable\n');   // (every file in puzzles/: parts, starters, index)
 const off = Object.keys(FEATURES).filter((k) => !FEATURES[k]);
 const test = Object.keys(FEATURES).filter((k) => FEATURES[k] === 'test');
-console.log(`built dist/ (${stamp}) with ${puzzleFiles.length} puzzle files (${indexFile})${off.length ? `; parked: ${off.join(', ')}` : ''}${test.length ? `; test only: ${test.join(', ')}` : ''}; sync: ${syncUrl || 'not set up'}`);
+console.log(`built dist/ (${stamp}) with ${puzzleFiles.length} puzzle files (${indexFile})${off.length ? `; parked: ${off.join(', ')}` : ''}${test.length ? `; test only: ${test.join(', ')}` : ''}; sync: ${syncUrl || 'not set up'}; from jsDelivr: ${Object.values(cdnMap).map(([n]) => n).join(', ') || 'nothing'}`);

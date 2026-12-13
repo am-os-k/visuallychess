@@ -14,7 +14,8 @@ async function open({ ua, standalone = false, width = 1280 } = {}) {
   if (ua) await page.setUserAgent(ua);
   if (standalone) await page.evaluateOnNewDocument(() => Object.defineProperty(Navigator.prototype, 'standalone', { get: () => true }));
   page.on('pageerror', (e) => errors.push(String(e)));
-  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  // (jsDelivr can't be reached from the test machine: the engines' files then come from this site)
+  page.on('console', (m) => { if (m.type() === 'error' && !/^https:\/\/cdn\.jsdelivr\.net\//.test(m.location()?.url || '')) errors.push(m.text()); });
   await page.goto('http://localhost:8765/', { waitUntil: 'networkidle0' });
   await page.waitForFunction(() => window.__bt && (window.__bt.cur || void window.__bt.puzzles()), { timeout: 60000 });
   return page;

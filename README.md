@@ -257,6 +257,16 @@ need a Lichess account with games: `LICHESS_USER=<username> node test3.mjs` (no 
   7.2 MB instead of 22.5 MB, top move agrees 99.6% with the original).
 - `build.mjs` bundles `src/maia-worker.js` with the WebAssembly-only ONNX Runtime and copies its .wasm (14.8 MB)
   under a versioned name. Both are downloaded only when someone first plays Maia, then cached offline.
+- Both come from [jsDelivr](https://www.jsdelivr.com), the free CDN for open-source projects, and so does Stockfish's
+  .wasm (1.8 MB), so they don't count against the host's traffic (`src/cdn.js`): the runtime from the official
+  `onnxruntime-web` npm package, the model and Stockfish from the side branch `maia-cdn` of this repository at a fixed
+  commit (jsDelivr serves a GitHub repository only up to 50 MB per version and refuses the 205 MB `stockfish` npm
+  package; that branch holds only these files and never goes live). `src/cdnfetch.js` checks each file's sha256
+  (from the copy in `dist/`, at build time) and the app takes the copy in `dist/` when the CDN fails, stalls for 15 s
+  or sends anything else; `sw.js` keeps only right copies, and gives someone who already has the copy from this host
+  that one. Stockfish starts in `stockfish-boot.js` (`src/stockfish-boot.js`), which gets the .wasm, then loads
+  stockfish.js and answers its request for the .wasm with those bytes. `CDN_ON = false` in `src/cdn.js` serves
+  everything from this host only. Test: `test-cdn.mjs` (plays jsDelivr on :8772).
 - Maia-3's code and weights are AGPL-3.0 (CSSLab); keep this repository public so the source stays available.
 
 ## Publish (GitHub + statichost.eu)

@@ -19,6 +19,7 @@ import { FEATURES, parkFeatures, isOn, testFeatures, setTestFeatures } from './f
 import { LICHESS, startLogin, loadAuth, onAuthChange, checkAuth, logout, isInstalledApp } from './lichess.js';
 import { createSync } from './sync.js';
 import { maia } from './maia.js';
+import { Engine, keepStockfish } from './engine.js';
 import { TIME_CONTROLS, tcName, tcSpeed } from './timecontrol.js';
 import { net } from './net.js';
 import { interpret, sameMove, normalise, resolveMove, isPromotion, notationPrefs } from './notation.js';
@@ -2234,7 +2235,7 @@ function keepAhead() {
     for (const p of first) { try { while (store.loaded(p) < want[p] && store.left(p)) await store.more(p); } catch { return; } }
     if (first.length) puzzlesAdded();
     refill();
-    keepForOffline('stockfish-19-lite-single.wasm');
+    keepStockfish(keepForOffline);   // from jsDelivr when it can (sw.js keeps it), else this host's copy
   })();
 }
 /** The installed app keeps a file of the offline copy's on-demand list (sw.js) at hand. */
@@ -2299,4 +2300,4 @@ init();
 // Read-only hook for automated tests.
 window.__bt = { showTab: (t) => showTab(t), puzzles: (kind = 'main') => ensurePuzzles(kind),
   get parts() { return { loaded: Object.fromEntries(['vs', 'vl', 'os', 'ol', 'bt', 'br'].map((x) => [x, store.loaded(x)])), all: store.allLoaded, busy: !!refilling || store.busy(), n: PUZZLES.length, blind: BLIND.length, runs: RUNS.length }; }, weight: (id) => store.weight(store.byId.get(id)),
-  refill: () => refill(), morePuzzles: (pool) => store.more(pool).then(puzzlesAdded), tune: (sec, on = true) => setTune(sec, on), get tab() { return currentTab; }, choose: () => choosePuzzle(), get cur() { return cur; }, get board() { return cg; }, get progress() { return progress; }, pool, get eg() { return endgameUI?.state; }, egStart: (p) => endgameUI?.start(p), egNew: () => endgameUI?.next(), get memo() { return memoUI?.state; }, get pl() { return playUI?.state; }, maia, get drills() { return drillsUI; }, get runs() { return runsUI; } };
+  refill: () => refill(), morePuzzles: (pool) => store.more(pool).then(puzzlesAdded), tune: (sec, on = true) => setTune(sec, on), get tab() { return currentTab; }, choose: () => choosePuzzle(), get cur() { return cur; }, get board() { return cg; }, get progress() { return progress; }, pool, get eg() { return endgameUI?.state; }, egStart: (p) => endgameUI?.start(p), egNew: () => endgameUI?.next(), get memo() { return memoUI?.state; }, get pl() { return playUI?.state; }, maia, sfBest: (fen) => new Engine().search(fen, 'depth 6').then((r) => r.best), get drills() { return drillsUI; }, get runs() { return runsUI; } };

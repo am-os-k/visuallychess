@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- The browser enforces this list: the app can only talk to itself and the hosts under connect-src, and only when you use those features. build.mjs removes the hosts of parked features (src/features.js). -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://lichess.org https://visuallychessran8pg5t-sync.functions.fnc.fr-par.scw.cloud; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://lichess.org https://cdn.jsdelivr.net https://visuallychessran8pg5t-sync.functions.fnc.fr-par.scw.cloud; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <title>visuallychess</title>
 <link rel="icon" href="knight-192.png">
@@ -900,7 +900,7 @@
       </div>
       <div class="box" id="privacy-box">
         <h2>Privacy</h2>
-        <p class="small">No account needed, no cookies, analytics or ads. Your progress stays in this browser, and training works offline.</p>
+        <p class="small">No account needed, no cookies, analytics or ads. Your progress stays in this browser, and training works offline. The first time you play Maia or use Stockfish, their files come from <a href="https://www.jsdelivr.com" target="_blank" rel="noopener noreferrer">jsDelivr</a>, the free network for open-source software. Like any website it sees your IP address, which it says it uses only for statistics and deletes soon after.</p>
         <p class="small" data-feature="lichessLogin">Log in with Lichess is optional: Lichess tells the app only your username, and sync keeps your results with it on a server in Paris. You can delete that copy under Lichess account.</p>
         <p class="small" data-feature="gameImport">Loading your games sends the username you enter to lichess.org or chess.com.</p>
         <label class="row check" data-feature="gameImport"><input id="set-offline" type="checkbox"> Offline mode: never contact other sites</label>

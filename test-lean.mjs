@@ -91,10 +91,13 @@ await page.screenshot({ path: 'shot-lean-5-settings.png', fullPage: true });
 const st = await page.evaluate(() => JSON.parse(localStorage.getItem('bt.v1.settings')));
 check(st.gmSection === 'mini' && st.eg.mode === 'speed' && st.rep?.user === 'someone', 'stored settings of parked features kept');
 check(!requested.some((p) => p.endsWith('/games.json')), 'games.json only loaded when Memorisation opens');
-check([...hosts].filter(Boolean).every((h) => h === 'localhost:8765'), `only this site contacted (${[...hosts].filter(Boolean).join(', ')}; data: URLs aside)`);
+// (and jsDelivr for the engines' files, src/cdn.js)
+check([...hosts].filter(Boolean).every((h) => h === 'localhost:8765' || h === 'cdn.jsdelivr.net'), `only this site and jsDelivr contacted (${[...hosts].filter(Boolean).join(', ')}; data: URLs aside)`);
 const csp = await page.$eval('meta[http-equiv="Content-Security-Policy"]', (m) => m.content).catch(() => '');
-// lichess.org stays for "Log in with Lichess" (src/features.js lichessLogin), api.chess.com goes
-check(!csp || (/connect-src 'self' https:\/\/lichess\.org( https:\/\/[^ ;]+)?;/.test(csp) && !/chess\.com/.test(csp)), 'CSP: only lichess.org (for the login) and the sync function, no api.chess.com');
+// lichess.org stays for "Log in with Lichess" (src/features.js lichessLogin), cdn.jsdelivr.net for the
+// engines' files (src/cdn.js), api.chess.com goes
+check(!csp || (/connect-src 'self' https:\/\/lichess\.org https:\/\/cdn\.jsdelivr\.net( https:\/\/[^ ;]+)?;/.test(csp) && !/chess\.com/.test(csp)),
+  'CSP: only lichess.org (for the login), cdn.jsdelivr.net (engines) and the sync function, no api.chess.com');
 
 // Phone layout, light and dark
 await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });
