@@ -75,9 +75,9 @@ const DEFAULTS = { plies: 6, diff: '0', rmin: 1000, rmax: 2000, bmin: 1500, bmax
   tOpenFilter: null, oThemes: [], oBmin: 1500, oBmax: 3200,
   // Tactics → Blind tactics (December 2026) has its own copy of the Tactics filters (no hidden plies)
   bDiff: '0', bRmin: 1000, bRmax: 2000, bSide: 'any', bThemes: [], bOpenFilter: null, bBmin: 1500, bBmax: 3200, bInfo: false,
-  // Blind tactics: phase mix, one slider with two dots (%): middlegame up to lo, opening from lo to hi,
-  // endgame from hi (Lichess's own phase tags). Its own puzzle pool is 70 / 20 / 10 middlegame / endgame / opening.
-  bPhase: { lo: 70, hi: 80 },
+  // Blind tactics: phase mix, one slider with two dots (%), left to right: opening up to lo, middlegame
+  // from lo to hi, endgame from hi (Lichess's own phase tags). Its own puzzle pool is about 10 / 70 / 20.
+  bMix: { lo: 10, hi: 80 },
   // Rated or casual puzzles, per mode (December 2026): casual ones never change the rating
   tCasual: false, oCasual: false, bCasual: false,
   hints: {},          // first-open tips per section that were closed with ✕ ({ train: true, … })
@@ -344,7 +344,7 @@ const FK = {
     diff: 'diff', rmin: 'rmin', rmax: 'rmax', mg: 'mgShare', side: 'side' },
   opening: { themes: 'oThemes', open: 'openFilter', bmin: 'oBmin', bmax: 'oBmax', info: 'oInfo', casual: 'oCasual', diff: 'opDiff' },
   blind: { themes: 'bThemes', open: 'bOpenFilter', bmin: 'bBmin', bmax: 'bBmax', info: 'bInfo', casual: 'bCasual',
-    diff: 'bDiff', rmin: 'bRmin', rmax: 'bRmax', side: 'bSide' },   // (no middlegame share: settings.bPhase)
+    diff: 'bDiff', rmin: 'bRmin', rmax: 'bRmax', side: 'bSide' },   // (no middlegame share: settings.bMix)
 };
 const fk = (mode = trainMode) => FK[mode] || FK.tactics;
 // the keys behind the Tactics settings panel: Blind tactics' own while it is on, else Tactics'
@@ -430,8 +430,8 @@ function choosePuzzle() {
     // when it has none left in the round, the other phases fill in (the bigger share first).
     let tries;
     if (blind) {
-      const { lo, hi } = settings.bPhase, w = { m: lo, o: hi - lo, e: 100 - hi }, r = Math.random() * 100;
-      const first = r < lo ? 'm' : r < hi ? 'o' : 'e';
+      const { lo, hi } = settings.bMix, w = { o: lo, m: hi - lo, e: 100 - hi }, r = Math.random() * 100;
+      const first = r < lo ? 'o' : r < hi ? 'm' : 'e';
       const order = [first, ...['m', 'e', 'o'].filter((x) => x !== first).sort((a, b) => w[b] - w[a])];
       const of = (arr, ph) => () => arr.filter((p) => p.ph === ph);
       tries = [...order.map((ph) => of(fresh, ph)), ...order.map((ph) => of(P, ph)), () => P];
@@ -619,7 +619,7 @@ function paintDual(pre) {
   const at = (v) => `calc(${((v - min) / (max - min)) * 100}% + ${(0.5 - (v - min) / (max - min)) * 18}px)`;   // centre of a dot (18 px)
   const f = $(`${pre}-fill`);
   f.style.left = at(lo); f.style.width = `calc(${at(hi)} - ${at(lo)})`;
-  $(`${pre}-range-val`).textContent = pre === 'op' ? `${lo}–${hi} plies` : pre === 'ph' ? `${lo}% middlegame · ${hi - lo}% opening · ${100 - hi}% endgame`
+  $(`${pre}-range-val`).textContent = pre === 'op' ? `${lo}–${hi} plies` : pre === 'ph' ? `${lo}% opening · ${hi - lo}% middlegame · ${100 - hi}% endgame`
     : lo === hi ? `${lo} (${pliesText(lo)})` : `${lo}–${hi}`;
 }
 let opCounts = [];
@@ -1042,15 +1042,15 @@ function renderTacticsSettings() {
   const blind = m === 'blind';
   $('mg-row').hidden = blind; $('ph-row').hidden = !blind;
   $('mg-note-text').textContent = blind
-    ? 'Middlegame up to the left dot, opening between the dots, endgame from the right one (Lichess\'s own phase tags). When a phase has no new puzzles left, the others fill in.'
+    ? 'Opening up to the left dot, middlegame between the dots, endgame from the right one (Lichess\'s own phase tags). When a phase has no new puzzles left, the others fill in.'
     : 'The rest are endgames. Puzzles from the opening phase count as middlegame. When one side has no new puzzles left, the other side fills in.';
-  if (blind) setDual('ph', settings.bPhase);
+  if (blind) setDual('ph', settings.bMix);
   else { $('set-mg').value = settings[k.mg]; $('set-mg-val').textContent = mgText(settings[k.mg]); }
   $('set-side').innerHTML = sideSeg(settings[k.side]);
   const P = pool(undefined, null, false, undefined, m);
   if (blind) {
-    const [mid, op, end] = ['m', 'o', 'e'].map((x) => fmtEst(est(P.filter((p) => p.ph === x), m)));
-    $('pool-count').textContent = `Now: ${mid} middlegame, ${op} opening, ${end} endgame.`;
+    const [op, mid, end] = ['o', 'm', 'e'].map((x) => fmtEst(est(P.filter((p) => p.ph === x), m)));
+    $('pool-count').textContent = `Now: ${op} opening, ${mid} middlegame, ${end} endgame.`;
   } else {
     const mid = est(P.filter((p) => !p.eg), m), end = est(P.filter((p) => p.eg), m);
     $('pool-count').textContent = `Now: ${fmtEst(mid)} middlegame, ${fmtEst(end)} endgame.`;
@@ -1109,7 +1109,7 @@ function bindSettings() {
   $('set-mg').onchange = (e) => { settings[tk().mg] = Number(e.target.value); changed(false); };
   for (const k of ['lo', 'hi']) {   // Blind tactics: phase mix
     $(`ph-${k}`).oninput = () => paintDual('ph');
-    $(`ph-${k}`).onchange = () => { settings.bPhase = readDual('ph'); changed(false); };
+    $(`ph-${k}`).onchange = () => { settings.bMix = readDual('ph'); changed(false); };
   }
   $('set-side').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; settings[tk().side] = b.dataset.v; changed(true); };
   $('op-diff').onchange = (e) => { settings.opDiff = e.target.value; changed(false); };
@@ -2225,11 +2225,13 @@ function refillRuns(low) {
   if (!pool) return;
   refilling = store.more(pool).then(() => { refilling = null; puzzlesAdded(); }, () => { refilling = null; });
 }
-/** The installed app: the first part of every pool (the blind ones too), and Stockfish, kept for offline use. */
+/** The installed app: the first part of every pool, and Stockfish, kept for offline use (the blind
+ *  pools: their starter part and the first full one). */
 function keepAhead() {
-  const first = ['vs', 'vl', 'ol', 'bt', 'br'].filter((p) => !store.loaded(p) && store.left(p));
+  const want = { vs: 1, vl: 1, ol: 1, bt: 2, br: 2 };
+  const first = Object.keys(want).filter((p) => store.loaded(p) < want[p] && store.left(p));
   (async () => {
-    for (const p of first) { try { await store.more(p); } catch { return; } }
+    for (const p of first) { try { while (store.loaded(p) < want[p] && store.left(p)) await store.more(p); } catch { return; } }
     if (first.length) puzzlesAdded();
     refill();
     keepForOffline('stockfish-19-lite-single.wasm');

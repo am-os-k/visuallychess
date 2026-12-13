@@ -171,14 +171,16 @@ await page.waitForFunction(() => window.__bt.runs.state.puzzle?.ready, { timeout
 await settle(page);
 const runIds = await page.evaluate(() => window.__bt.runs.state.puzzle?.id);
 check(!!runIds && await page.evaluate((id) => window.__bt.weight(id) > 0 && window.__bt.parts.runs > 0, runIds), 'Blind storm: a run from its own pool');
-check(count(PART('br', 1)) === 1 && count(PART('br')) === blind0.br + 1 && count(ANY_PART) === blind0.main && count(PART('bt')) === blind0.bt,
-  'Blind storm: part 1 of its own pool (br), nothing else', `br +${count(PART('br')) - blind0.br}, bt +${count(PART('bt')) - blind0.bt}, others +${count(ANY_PART) - blind0.main}`);
+check(count(PART('br', 1)) === 1 && count(PART('br')) === blind0.br + 1 && count(ANY_PART) === blind0.main && count(PART('bt')) === blind0.bt
+  && await page.evaluate(() => window.__bt.parts.runs > 1000 && window.__bt.parts.runs < 2500),
+  'Blind storm: the starter part of its own pool (br, ~1,800 puzzles), nothing else', `br +${count(PART('br')) - blind0.br}, bt +${count(PART('bt')) - blind0.bt}, others +${count(ANY_PART) - blind0.main}`);
 await page.evaluate(() => window.__bt.showTab('blind'));
 await page.waitForFunction(() => window.__bt.cur?.p?.pools?.[0] === 'bt', { timeout: 30000 }).catch(() => {});
 await settle(page);
 check(await page.evaluate(() => window.__bt.cur?.p?.pools?.join()) === 'bt', 'Blind tactics: a puzzle of its own pool (bt)');
-check(count(PART('bt', 1)) === 1 && count(PART('bt')) === blind0.bt + 1 && count(ANY_PART) === blind0.main && count(ST) === blind0.st,
-  'Blind tactics: part 1 of its own pool, nothing else', `bt +${count(PART('bt')) - blind0.bt}, others +${count(ANY_PART) - blind0.main}`);
+check(count(PART('bt', 1)) === 1 && count(PART('bt')) === blind0.bt + 1 && count(ANY_PART) === blind0.main && count(ST) === blind0.st
+  && await page.evaluate(() => window.__bt.parts.blind > 1000 && window.__bt.parts.blind < 2500),
+  'Blind tactics: the starter part of its own pool (~2,000 puzzles), nothing else', `bt +${count(PART('bt')) - blind0.bt}, others +${count(ANY_PART) - blind0.main}`);
 await page.evaluate(() => window.__bt.showTab('train'));
 // a visitor whose first puzzle page is Blind streak: no starter set, only its own part 1
 {
@@ -203,16 +205,16 @@ await ctx.close();
 await serve();
 
 // ------------------------------------------------- 6. the installed app ----
-const app0 = { st: count(ST), vs: count(PART('vs', 1)), vl: count(PART('vl', 1)), ol: count(PART('ol', 1)), bt: count(PART('bt', 1)), br: count(PART('br', 1)), more: count(PART('(vs|vl|ol)', '[2-9]')) };
+const app0 = { st: count(ST), vs: count(PART('vs', 1)), vl: count(PART('vl', 1)), ol: count(PART('ol', 1)), bt: count(PART('bt', 1)), br: count(PART('br', 1)), bt2: count(PART('bt', 2)), br2: count(PART('br', 2)), more: count(PART('(vs|vl|ol)', '[2-9]')) };
 const appCtx = await b.createBrowserContext();
 page = await open(appCtx, { installed: true });
-await page.waitForFunction(() => { const l = window.__bt.parts.loaded; return l.vs && l.vl && l.ol && l.bt && l.br; }, { timeout: 60000 }).catch(() => {});
+await page.waitForFunction(() => { const l = window.__bt.parts.loaded; return l.vs && l.vl && l.ol && l.bt >= 2 && l.br >= 2; }, { timeout: 60000 }).catch(() => {});
 await settle(page);
 check(await page.evaluate(() => window.__bt.tab) === 'home', 'installed app opens on Home');
-check(count(ST) - app0.st === 1 && ['vs', 'vl', 'ol', 'bt', 'br'].every((x) => count(PART(x, 1)) - app0[x] === 1),
-  'installed app: the starter set and part 1 of every pool at start, once each', JSON.stringify(await loaded(page)));
+check(count(ST) - app0.st === 1 && ['vs', 'vl', 'ol', 'bt', 'br'].every((x) => count(PART(x, 1)) - app0[x] === 1) && count(PART('bt', 2)) - app0.bt2 === 1 && count(PART('br', 2)) - app0.br2 === 1,
+  'installed app: the starter set and part 1 of every pool at start (blind pools: their starter and part 2), once each', JSON.stringify(await loaded(page)));
 const appCache = await cached(page);
-check(['starter', 'vs-1', 'vl-1', 'ol-1', 'bt-1', 'br-1'].every((x) => appCache.some((p) => p.startsWith(`/puzzles/${x}-`))), 'all kept for offline use');
+check(['starter', 'vs-1', 'vl-1', 'ol-1', 'bt-1', 'br-1', 'bt-2', 'br-2'].every((x) => appCache.some((p) => p.startsWith(`/puzzles/${x}-`))), 'all kept for offline use');
 await appCtx.close();
 
 check(!errors.length, `no page errors${errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''}`);
@@ -249,7 +251,7 @@ try {
   const m3 = split('in2.json', quiet);
   check(JSON.stringify(m3.pools) === JSON.stringify(m2.pools), 'split: run again with the same file, nothing changes');
   // a blind pool from its own file (lean rows: a part of br as the input), then 700 new and 2 removed
-  const brFile = readdirSync(join(here, 'dist/puzzles')).find((f) => /^br-1-/.test(f));
+  const brFile = readdirSync(join(here, 'dist/puzzles')).find((f) => /^br-2-/.test(f));   // (a full part: br-1 is the starter)
   if (brFile) {
     const br = JSON.parse(readFileSync(join(here, 'dist/puzzles', brFile), 'utf8'));
     const bid = br.fields.indexOf('id');
@@ -258,12 +260,14 @@ try {
     const b1 = splitBlind('b1.json', quiet);
     const bfiles = b1.pools.br.parts.map((x) => x.f);
     const p1 = JSON.parse(readFileSync(join('puzzles', bfiles[0]), 'utf8'));
-    check(b1.pools.br.parts.length === 4 && b1.pools.br.n === 3000 && p1.pool === 'br' && p1.fields.length === br.fields.length, 'split, blind pool: 4 parts of its own file, lean rows kept', b1.pools.br.parts.map((x) => x.n).join());
+    const bands = new Set(lean.rows.map((r) => Math.floor(r[br.fields.indexOf('rating')] / 100))).size;
+    check(b1.pools.br.parts.length === 5 && b1.pools.br.parts[0].starter && b1.pools.br.parts[0].n <= 100 * bands && b1.pools.br.n === 3000 && p1.pool === 'br' && p1.fields.length === br.fields.length,
+      'split, blind pool: a starter part (100 per band) and 4 parts of its own file, lean rows kept', b1.pools.br.parts.map((x) => x.n).join());
     check(JSON.stringify(Object.keys(b1.pools).sort()) === JSON.stringify(['br', 'ol', 'os', 'vl', 'vs']) && b1.starter.f === m2.starter.f && ['vs', 'vl', 'ol'].every((q) => JSON.stringify(b1.pools[q]) === JSON.stringify(m2.pools[q])), 'split, blind pool: the other pools untouched');
     const lean2 = { ...lean, rows: [...br.rows.slice(2, 3000), ...br.rows.slice(3000, 3700)] };
     writeFileSync('b2.json', JSON.stringify(lean2));
     const b2 = splitBlind('b2.json', quiet);
-    check(b2.pools.br.parts.slice(0, 4).every((x, i) => x.f === bfiles[i]) && b2.pools.br.parts.slice(4).reduce((t, x) => t + x.n, 0) === 700 && b2.pools.br.n === 3698,
+    check(b2.pools.br.parts.slice(0, 5).every((x, i) => x.f === bfiles[i]) && b2.pools.br.parts.slice(5).reduce((t, x) => t + x.n, 0) === 700 && b2.pools.br.n === 3698,
       'split, blind pool: new puzzles as new parts, the old ones unchanged', b2.pools.br.parts.map((x) => x.n).join());
     check(br.rows.slice(0, 2).every((r) => b2.removed.includes(r[bid])) && m2.removed.every((id) => b2.removed.includes(id)), 'split, blind pool: removed ones listed, the others kept');
     const m4 = split('in2.json', quiet);

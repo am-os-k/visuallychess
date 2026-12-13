@@ -154,8 +154,8 @@ A wrong move is a miss (rated as a loss) and you try again, as in Visualisation 
 Next, votes and the analysis board work as there. Puzzles: its own pool (`bt`, see Blind pools below), at
 least two moves of yours (runs.js `eligible`). Its own settings (`FK.blind`: `bDiff`, `bRmin`/`bRmax`,
 `bSide`, `bThemes`, `bOpenFilter`, `bBmin`/`bBmax`, `bInfo`; first taken over from Tactics once, `bSplit`)
-and, instead of the middlegame share, a **phase mix** (`bPhase { lo, hi }`, one slider with two dots:
-middlegame up to `lo`, opening from `lo` to `hi`, endgame from `hi`; default 70 / 10 / 20, Lichess's own
+and, instead of the middlegame share, a **phase mix** (`bMix { lo, hi }`, one slider with two dots, left
+to right: opening up to `lo`, middlegame from `lo` to `hi`, endgame from `hi`; default 10 / 70 / 20, Lichess's own
 `opening` / `middlegame` / `endgame` tags; `Puzzle.ph`). A phase with no fresh puzzles left is filled by the
 others, the bigger share first.
 
@@ -177,17 +177,19 @@ built by `tools/blind_pools.py` (branch `mac-scripts`, run on the Mac next to th
 300+ plays, rating deviation 90 or less, at least two moves of yours, no `equality` puzzles, none of the
 app's other puzzles, about 70 / 20 / 10 middlegame / endgame / opening.
 
-- **`bt` Blind tactics** (`blind-tactics-app.json`, ~53,000, full v2 rows with game info, ~5.6 MB gzip; 7 parts of ~0.8 MB):
+- **`bt` Blind tactics** (`blind-tactics-app.json`, ~53,000, full v2 rows with game info, ~5.6 MB gzip; a starter
+  part of 75 per 100 points, ~0.2 MB, then 7 parts of ~0.8 MB):
   400s all ~500, 500s 1,000, 600-799 1,500 per 100, 800-2599 2,500 per 100, 2600s 2,000, 2700+ all there is.
 - **`br` Blind storm + streak** (`blind-runs-app.json`, 48,000, lean rows: `id fen hidden solution color
-  rating themes`, ~2.3 MB gzip; 4 parts of ~0.57 MB): Lichess's storm/streak rating steps only (6,000 each in 1000-1100 and
+  rating themes`, ~2.3 MB gzip; a starter part of 100 per 100 points, ~0.09 MB, then 4 parts of ~0.55 MB): Lichess's storm/streak rating steps only (6,000 each in 1000-1100 and
   1100-1200, fewer higher up), with a longest puzzle per step: 2 moves below 1100, 3 below 1270, 4 below
   2100, then 5, in the natural mix of lengths within that.
 
 `node build.mjs puzzles-app.json blind-tactics-app.json blind-runs-app.json` (or `node tools/split_puzzles.mjs
 <file>`; the file's `kind` says which pool) cuts each into parts as above, every part an equal share of each
-100-point band and phase (`br`: and length). No starter share and no rare-theme part: a blind page loads part 1
-of its own pool first (`store.open`), never the starter set. The part files say their pool (`pool: 'bt'`), and
+100-point band and phase (`br`: and length). Each blind pool has its own starter as part 1 (`starter: true` in
+the manifest) and no rare-theme part: a blind page loads its own starter first (`store.open`), never the
+visualisation starter set, and the parts after it as you run low. The part files say their pool (`pool: 'bt'`), and
 the app keeps three lists (`PUZZLES`, `BLIND`, `RUNS`). Rows are read by field name (`decodePuzzles`).
 
 **Rated / Casual** (December 2026): each puzzle mode (Visualisation tactics, Blind tactics, Opening) has a
@@ -213,20 +215,22 @@ self-contained v2 files in `puzzles/` (committed), listed in `puzzles/manifest.j
 - **starter** (~0.8 MB gzip): 75 puzzles per 100-point band of each tactics pool, all 2-10 ply opening
   puzzles, 150 per ply length of the 11-20 ply ones. Loaded on the first visit to a puzzle page.
 - **pools**: `vs` visualisation tactics with 1-10 hidden plies (6 parts), `vl` 11+ (6 parts), `ol` 11-20 ply
-  openings (3 parts); the blind pools `bt` (7 parts) and `br` (4 parts), see Blind pools above. Each part holds an equal share of every rating band. Themes with fewer than 1,000
+  openings (3 parts); the blind pools `bt` and `br` (each its own starter part, then 7 / 4 parts), see Blind pools above. Each part holds an equal share of every rating band. Themes with fewer than 1,000
   puzzles ("rare", listed in the manifest) are all in part 1 of their pool, so theme filters work early; the
   app weights picks by total/loaded per pool and stratum (`store.weight`) so they still come up at their real
   share, and shows counts as "about …" until a pool is complete.
 - **refill** (`refill` in main.js): when fewer than 30 fresh puzzles are left within 200 points of your rating
   with the current settings, the next part of the pool you play comes in (only if it would add at least 5).
   An empty filter fetches parts until something fits. Storm/streak refill when a rating step runs short.
-- **installed app** (`keepAhead`): loads part 1 of every pool at once and always keeps one part ahead.
+- **installed app** (`keepAhead`): loads part 1 of every pool at once (blind pools: their starter and part 2)
+  and always keeps one part ahead.
 - **adding puzzles**: run the split again with the new full file: old files are never rewritten (names and
   caches stay), new puzzles become new parts at the end of their pool; new 2-10 ply openings get
   `eager: true`, so every visitor fetches them. **Deleting**: puzzles missing from the new file go into the
   manifest's `removed` list and the app skips them. `--fresh` re-splits everything (everyone downloads again).
 - `build.mjs` copies the listed files to `dist/puzzles/` and writes a small index (`puzzles/index-<hash>.json`).
   The service worker precaches only that index; the page caches each part in `bt-data` when it fetches it.
+  `dist/_headers` (statichost) marks everything in `/puzzles/*` immutable for a year (names change with content).
 - Tests: `test-parts.mjs` (own server, counts downloads), `test-downloads.mjs`. Automated browsers load all
   parts at once unless `localStorage['bt.test.parts']` is set, so the older tests see every puzzle.
 

@@ -21,10 +21,11 @@
 // The blind modes have pools of their own (December 2026), from their own files (the pipeline's
 // tools/blind_pools.py; puzzles in none of the pools above, so playing blind never uses up a
 // visualisation puzzle):
-//   bt  Blind tactics (full game info)              7 parts
-//   br  Blind storm and Blind streak (lean rows)    4 parts
-// No starter share and no rare-theme part: a blind page loads part 1 of its pool first, and every
-// part holds an equal share of each 100-point band, each phase (and for br each number of moves).
+//   bt  Blind tactics (full game info)              a starter part (75 per 100 points) + 7 parts
+//   br  Blind storm and Blind streak (lean rows)    a starter part (100 per 100 points) + 4 parts
+// Each has its own starter set as its part 1 (marked starter in the manifest), so a blind page first
+// loads a small set of its own puzzles and nothing of the other pools; every later part holds an
+// equal share of each 100-point band, each phase (and for br each number of moves). No rare-theme part.
 //
 // Files never change once written: a later run with more puzzles adds new parts at the end of their
 // pool (a new part of os, whose puzzles everyone gets, is marked eager: fetched as soon as that pool is
@@ -42,9 +43,10 @@ export const PARTS = { vs: 6, vl: 6, ol: 3 };
 const STARTER_PER_BAND = 75, STARTER_PER_LENGTH = 150, RARE_UNDER = 1000;
 export const POOL_NAMES = { vs: 'Visualisation tactics, 1-10 hidden plies', vl: 'Visualisation tactics, 11-20 hidden plies',
   os: 'Opening, 5-10 plies', ol: 'Opening, 11-20 plies' };
-// the blind pools: the kind of their input file → pool, parts, name
-export const BLIND = { 'blind-tactics': { pool: 'bt', parts: 7, name: 'Blind tactics' },
-  'blind-runs': { pool: 'br', parts: 4, name: 'Blind storm and Blind streak' } };
+// the blind pools: the kind of their input file → pool, parts after the starter part, its puzzles per
+// 100-point band, name
+export const BLIND = { 'blind-tactics': { pool: 'bt', parts: 7, starter: 75, name: 'Blind tactics' },
+  'blind-runs': { pool: 'br', parts: 4, starter: 100, name: 'Blind storm and Blind streak' } };
 
 // rows of the v2 format: 2 hidden moves, 5 rating, 9 themes, 10 opening, 13 ply, 19 opening tags, 21 oc
 const hlenOf = (r) => (r[2] ? r[2].split(' ').length : 0);
@@ -194,26 +196,31 @@ export function splitBlind(input, { log = console.log } = {}) {
   const items = src.rows.filter((r) => !main.has(r[F.id])).map((r) => {
     const themes = r[F.themes].map((i) => src.themes[i]);
     // dealt per 100-point band and phase (storm/streak: and number of moves), so every part has the mix
-    return { r, id: r[F.id], group: `${Math.floor(r[F.rating] / 100)}|${ph(themes)}|${p === 'br' ? r[F.solution].split(' ').length : ''}` };
+    const band = Math.floor(r[F.rating] / 100);
+    return { r, id: r[F.id], band, group: `${band}|${ph(themes)}|${p === 'br' ? r[F.solution].split(' ').length : ''}` };
   });
   const skipped = src.rows.length - items.length;
   const tag = (k) => ({ part: `${p}-${k}`, pool: p });
   if (!m.pools[p]) {
     const rand = rng(p === 'bt' ? 20261214 : 20261215);
-    const parts = Array.from({ length: B.parts }, () => []);
-    const groups = groupBy(items, (x) => x.group);
+    // the starter part: B.starter puzzles of each 100-point band, at random
+    const starter = new Set();
+    for (const band of byKey(groupBy(items, (x) => x.band))) for (const x of shuffle(band, rand).slice(0, B.starter)) starter.add(x.id);
+    const parts = [items.filter((x) => starter.has(x.id)), ...Array.from({ length: B.parts }, () => [])];
+    // the rest dealt round the other parts, group by group (band, phase, length), so each gets its share
+    const groups = groupBy(items.filter((x) => !starter.has(x.id)), (x) => x.group);
     let k = 0;
-    for (const key of [...groups.keys()].sort()) for (const x of shuffle(groups.get(key), rand)) { parts[k].push(x); k = (k + 1) % B.parts; }
-    m.pools[p] = { name: B.name, own: true, parts: parts.map((list, i) => ({ f: writeFile(`${p}-${i + 1}`, encode(src, list, tag(i + 1))), n: list.length, r: 0 })) };
-    log(`${p}: ${items.length} puzzles in ${B.parts} parts (${m.pools[p].parts.map((x) => x.n).join(', ')})${skipped ? `; ${skipped} left out (in the other pools)` : ''}`);
+    for (const key of [...groups.keys()].sort()) for (const x of shuffle(groups.get(key), rand)) { parts[1 + k].push(x); k = (k + 1) % B.parts; }
+    m.pools[p] = { name: B.name, own: true, parts: parts.map((list, i) => ({ f: writeFile(`${p}-${i + 1}`, encode(src, list, tag(i + 1))), n: list.length, r: 0, ...(i ? {} : { starter: true }) })) };
+    log(`${p}: ${items.length} puzzles, a starter part and ${B.parts} parts (${m.pools[p].parts.map((x) => x.n).join(', ')})${skipped ? `; ${skipped} left out (in the other pools)` : ''}`);
   } else {
     const have = new Set();
     for (const x of m.pools[p].parts) for (const r of readJson(join(DIR, x.f)).rows) have.add(r[0]);
     const now = new Set(items.map((x) => x.id));
     const removed = [...have].filter((id) => !now.has(id));
     m.removed = [...new Set([...m.removed, ...removed])].filter((id) => !now.has(id)).sort();
-    const added = items.filter((x) => !have.has(x.id)), parts = m.pools[p].parts;
-    const size = Math.max(500, Math.round(parts.reduce((s, x) => s + x.n, 0) / parts.length));
+    const added = items.filter((x) => !have.has(x.id)), parts = m.pools[p].parts, full = parts.filter((x) => !x.starter);
+    const size = Math.max(500, Math.round(full.reduce((s, x) => s + x.n, 0) / Math.max(1, full.length)));
     for (let i = 0; i < added.length; i += size) {
       const chunk = added.slice(i, i + size), k = parts.length + 1;
       parts.push({ f: writeFile(`${p}-${k}`, encode(src, chunk, tag(k))), n: chunk.length, r: 0 });

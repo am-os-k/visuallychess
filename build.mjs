@@ -68,7 +68,7 @@ for (const f of readdirSync('public')) if (!skip.has(f)) copyFileSync(`public/${
 // browsers may keep them for a year without asking the server again. That helps where the offline
 // copy (sw.js) doesn't run, such as the browsers inside other apps. Stockfish and Maia are left out:
 // their names would stay the same if their files were ever swapped. (No comments in the file itself.)
-writeFileSync('dist/_headers', '/puzzles-*\n    Cache-Control: public, max-age=31536000, immutable\n');
+writeFileSync('dist/_headers', '/puzzles/*\n    Cache-Control: public, max-age=31536000, immutable\n');   // (every file in puzzles/: parts, starters, index)
 const off = Object.keys(FEATURES).filter((k) => !FEATURES[k]);
 const test = Object.keys(FEATURES).filter((k) => FEATURES[k] === 'test');
 console.log(`built dist/ (${stamp}) with ${puzzleFiles.length} puzzle files (${indexFile})${off.length ? `; parked: ${off.join(', ')}` : ''}${test.length ? `; test only: ${test.join(', ')}` : ''}; sync: ${syncUrl || 'not set up'}`);
