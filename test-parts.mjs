@@ -1,9 +1,9 @@
 // Puzzles in parts (src/puzzlestore.js, tools/split_puzzles.mjs), counted on the server: the starter set
 // on the first puzzle page; the next part of a pool when you run low near your rating (a theme filter);
 // rare themes all in part 1 and picked at their real share; parts remembered across reloads and kept
-// offline; short openings exact from the starter set, long ones refilled; Blind storm from what is
-// there; the installed app with part 1 of every pool at start; and the split tool adding new puzzles
-// as new parts without touching the old files.
+// offline; short openings exact from the starter set, long ones refilled; Blind storm and Blind tactics
+// from their own pools (part 1 first, no starter set); the installed app with part 1 of every pool at
+// start; and the split tool adding new puzzles as new parts without touching the old files.
 // Serves dist/ itself (on :8768, so it can count requests and stop to play "offline").
 //   node test-parts.mjs
 import puppeteer from 'puppeteer-core';
@@ -11,7 +11,7 @@ import { createServer } from 'node:http';
 import { cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join, extname } from 'node:path';
 import { tmpdir } from 'node:os';
-import { split } from './tools/split_puzzles.mjs';
+import { split, splitBlind } from './tools/split_puzzles.mjs';
 
 const PORT = 8768, URL = `http://localhost:${PORT}/`, DIST = new globalThis.URL('./dist/', import.meta.url).pathname;
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -164,11 +164,34 @@ const c8 = await page.$eval('#op-count', (e) => e.textContent);
 check(/^[\d,]+ puzzles of this length/.test(c8), 'Opening, 8 plies: an exact count (all in the starter set)', c8);
 check(count(PART('ol')) === ol0, 'and no opening part downloaded for it');
 
-// --------------------------------------------------------- 4. Blind storm ---
+// ------------------------------------------ 4. the blind modes' own pools ---
+const blind0 = { st: count(ST), bt: count(PART('bt')), br: count(PART('br')), main: count(ANY_PART) };
 await page.evaluate(() => window.__bt.showTab('storm'));
-await page.waitForFunction(() => window.__bt.runs.state.puzzle?.ready, { timeout: 15000 }).catch(() => {});
-check(await page.evaluate(() => !!window.__bt.runs.state.puzzle?.ready), 'Blind storm: a run from what is loaded');
+await page.waitForFunction(() => window.__bt.runs.state.puzzle?.ready, { timeout: 30000 }).catch(() => {});
+await settle(page);
+const runIds = await page.evaluate(() => window.__bt.runs.state.puzzle?.id);
+check(!!runIds && await page.evaluate((id) => window.__bt.weight(id) > 0 && window.__bt.parts.runs > 0, runIds), 'Blind storm: a run from its own pool');
+check(count(PART('br', 1)) === 1 && count(PART('br')) === blind0.br + 1 && count(ANY_PART) === blind0.main && count(PART('bt')) === blind0.bt,
+  'Blind storm: part 1 of its own pool (br), nothing else', `br +${count(PART('br')) - blind0.br}, bt +${count(PART('bt')) - blind0.bt}, others +${count(ANY_PART) - blind0.main}`);
+await page.evaluate(() => window.__bt.showTab('blind'));
+await page.waitForFunction(() => window.__bt.cur?.p?.pools?.[0] === 'bt', { timeout: 30000 }).catch(() => {});
+await settle(page);
+check(await page.evaluate(() => window.__bt.cur?.p?.pools?.join()) === 'bt', 'Blind tactics: a puzzle of its own pool (bt)');
+check(count(PART('bt', 1)) === 1 && count(PART('bt')) === blind0.bt + 1 && count(ANY_PART) === blind0.main && count(ST) === blind0.st,
+  'Blind tactics: part 1 of its own pool, nothing else', `bt +${count(PART('bt')) - blind0.bt}, others +${count(ANY_PART) - blind0.main}`);
 await page.evaluate(() => window.__bt.showTab('train'));
+// a visitor whose first puzzle page is Blind streak: no starter set, only its own part 1
+{
+  const st0 = count(ST), br0 = count(PART('br')), m0 = count(ANY_PART);
+  const c2 = await b.createBrowserContext();
+  const p2 = await open(c2);
+  await p2.evaluate(() => window.__bt.showTab('streak'));
+  await p2.waitForFunction(() => window.__bt.runs.state.puzzle?.ready, { timeout: 30000 }).catch(() => {});
+  await settle(p2);
+  check(await p2.evaluate(() => !!window.__bt.runs.state.puzzle?.ready) && count(ST) === st0 && count(ANY_PART) === m0 && count(PART('br')) === br0 + 1,
+    'first visit, Blind streak: only part 1 of its own pool (no starter set)', `starter +${count(ST) - st0}, br +${count(PART('br')) - br0}`);
+  await c2.close();
+}
 
 // --------------------------------------------------------- 5. offline -----
 await stop();
@@ -180,16 +203,16 @@ await ctx.close();
 await serve();
 
 // ------------------------------------------------- 6. the installed app ----
-const app0 = { st: count(ST), vs: count(PART('vs', 1)), vl: count(PART('vl', 1)), ol: count(PART('ol', 1)), more: count(PART('(vs|vl|ol)', '[2-9]')) };
+const app0 = { st: count(ST), vs: count(PART('vs', 1)), vl: count(PART('vl', 1)), ol: count(PART('ol', 1)), bt: count(PART('bt', 1)), br: count(PART('br', 1)), more: count(PART('(vs|vl|ol)', '[2-9]')) };
 const appCtx = await b.createBrowserContext();
 page = await open(appCtx, { installed: true });
-await page.waitForFunction(() => { const l = window.__bt.parts.loaded; return l.vs && l.vl && l.ol; }, { timeout: 60000 }).catch(() => {});
+await page.waitForFunction(() => { const l = window.__bt.parts.loaded; return l.vs && l.vl && l.ol && l.bt && l.br; }, { timeout: 60000 }).catch(() => {});
 await settle(page);
 check(await page.evaluate(() => window.__bt.tab) === 'home', 'installed app opens on Home');
-check(count(ST) - app0.st === 1 && count(PART('vs', 1)) - app0.vs === 1 && count(PART('vl', 1)) - app0.vl === 1 && count(PART('ol', 1)) - app0.ol === 1,
+check(count(ST) - app0.st === 1 && ['vs', 'vl', 'ol', 'bt', 'br'].every((x) => count(PART(x, 1)) - app0[x] === 1),
   'installed app: the starter set and part 1 of every pool at start, once each', JSON.stringify(await loaded(page)));
 const appCache = await cached(page);
-check(['starter', 'vs-1', 'vl-1', 'ol-1'].every((x) => appCache.some((p) => p.startsWith(`/puzzles/${x}-`))), 'all kept for offline use');
+check(['starter', 'vs-1', 'vl-1', 'ol-1', 'bt-1', 'br-1'].every((x) => appCache.some((p) => p.startsWith(`/puzzles/${x}-`))), 'all kept for offline use');
 await appCtx.close();
 
 check(!errors.length, `no page errors${errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''}`);
@@ -225,6 +248,27 @@ try {
   check(JSON.stringify(m2.removed) === JSON.stringify(gone.slice().sort()), 'split: removed puzzles listed in the index', m2.removed.join(','));
   const m3 = split('in2.json', quiet);
   check(JSON.stringify(m3.pools) === JSON.stringify(m2.pools), 'split: run again with the same file, nothing changes');
+  // a blind pool from its own file (lean rows: a part of br as the input), then 700 new and 2 removed
+  const brFile = readdirSync(join(here, 'dist/puzzles')).find((f) => /^br-1-/.test(f));
+  if (brFile) {
+    const br = JSON.parse(readFileSync(join(here, 'dist/puzzles', brFile), 'utf8'));
+    const bid = br.fields.indexOf('id');
+    const lean = { version: 2, kind: 'blind-runs', fields: br.fields, themes: br.themes, rows: br.rows.slice(0, 3000) };
+    writeFileSync('b1.json', JSON.stringify(lean));
+    const b1 = splitBlind('b1.json', quiet);
+    const bfiles = b1.pools.br.parts.map((x) => x.f);
+    const p1 = JSON.parse(readFileSync(join('puzzles', bfiles[0]), 'utf8'));
+    check(b1.pools.br.parts.length === 4 && b1.pools.br.n === 3000 && p1.pool === 'br' && p1.fields.length === br.fields.length, 'split, blind pool: 4 parts of its own file, lean rows kept', b1.pools.br.parts.map((x) => x.n).join());
+    check(JSON.stringify(Object.keys(b1.pools).sort()) === JSON.stringify(['br', 'ol', 'os', 'vl', 'vs']) && b1.starter.f === m2.starter.f && ['vs', 'vl', 'ol'].every((q) => JSON.stringify(b1.pools[q]) === JSON.stringify(m2.pools[q])), 'split, blind pool: the other pools untouched');
+    const lean2 = { ...lean, rows: [...br.rows.slice(2, 3000), ...br.rows.slice(3000, 3700)] };
+    writeFileSync('b2.json', JSON.stringify(lean2));
+    const b2 = splitBlind('b2.json', quiet);
+    check(b2.pools.br.parts.slice(0, 4).every((x, i) => x.f === bfiles[i]) && b2.pools.br.parts.slice(4).reduce((t, x) => t + x.n, 0) === 700 && b2.pools.br.n === 3698,
+      'split, blind pool: new puzzles as new parts, the old ones unchanged', b2.pools.br.parts.map((x) => x.n).join());
+    check(br.rows.slice(0, 2).every((r) => b2.removed.includes(r[bid])) && m2.removed.every((id) => b2.removed.includes(id)), 'split, blind pool: removed ones listed, the others kept');
+    const m4 = split('in2.json', quiet);
+    check(JSON.stringify(m4.pools.br) === JSON.stringify(b2.pools.br) && br.rows.slice(0, 2).every((r) => m4.removed.includes(r[bid])), 'split: the main file again leaves the blind pool and its removed list alone');
+  } else check(false, 'split, blind pool: no br part in dist/puzzles to test with');
 } finally { process.chdir(here); rmSync(tmp, { recursive: true, force: true }); }
 
 console.log(fails ? `${fails} FAILED` : 'all passed');

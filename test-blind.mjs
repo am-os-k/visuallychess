@@ -145,7 +145,7 @@ const before = await page.evaluate(() => ({ diff: (JSON.parse(localStorage.getIt
 await page.click('.tune[data-tune=train]');
 await wait(100);
 check(!(await vis(page, '#ss-plies')) && await vis(page, '#set-diff') && !(await vis(page, '#set-mg')) && await vis(page, '#ph-dual'), 'Blind tactics settings: no hidden plies, a phase mix instead of the middlegame share');
-check(await page.$eval('#ph-range-val', (e) => e.textContent) === 'mid 70 · open 10 · end 20', 'phase mix: 70 / 10 / 20 to begin with', await page.$eval('#ph-range-val', (e) => e.textContent));
+check(await page.$eval('#ph-range-val', (e) => e.textContent) === '70% middlegame · 10% opening · 20% endgame', 'phase mix: 70 / 10 / 20 to begin with', await page.$eval('#ph-range-val', (e) => e.textContent));
 check(/middlegame, .* opening, .* endgame/.test(await page.$eval('#pool-count', (e) => e.textContent)), 'and the pool by phase', await page.$eval('#pool-count', (e) => e.textContent));
 await page.screenshot({ path: '/tmp/blind-settings.png' });
 // the phase mix decides which phase comes (all of one phase: only that one while it has fresh puzzles)

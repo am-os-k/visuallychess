@@ -619,7 +619,7 @@ function paintDual(pre) {
   const at = (v) => `calc(${((v - min) / (max - min)) * 100}% + ${(0.5 - (v - min) / (max - min)) * 18}px)`;   // centre of a dot (18 px)
   const f = $(`${pre}-fill`);
   f.style.left = at(lo); f.style.width = `calc(${at(hi)} - ${at(lo)})`;
-  $(`${pre}-range-val`).textContent = pre === 'op' ? `${lo}–${hi} plies` : pre === 'ph' ? `mid ${lo} · open ${hi - lo} · end ${100 - hi}`
+  $(`${pre}-range-val`).textContent = pre === 'op' ? `${lo}–${hi} plies` : pre === 'ph' ? `${lo}% middlegame · ${hi - lo}% opening · ${100 - hi}% endgame`
     : lo === hi ? `${lo} (${pliesText(lo)})` : `${lo}–${hi}`;
 }
 let opCounts = [];

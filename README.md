@@ -131,9 +131,9 @@ pieces are hidden (last move marked, the opponent's reply as an arrow if that se
 impossible move ends the run in both modes. Storm: 3:00 from your first move, one colour per run. Streak:
 no clock, one skip per run (plays the move you're stuck on, as on Lichess), kept over a reload
 (`bt.v1.streak`). The difficulty follows Lichess's own curves exactly (lila `StormSelector.scala`: 137
-puzzles from ~1050 to ~2500; `PuzzleStreak.scala`: 149 from ~1050 to ~2800). Puzzles come from the app's
-puzzle file, only those with at least two moves of yours; fresh ones first (not played in Tactics/Opening,
-nor among the last 3,000 storm/streak puzzles on this device, `bt.v1.runseen`).
+puzzles from ~1050 to ~2500; `PuzzleStreak.scala`: 149 from ~1050 to ~2800). Puzzles come from their own
+pool (`br`, see Blind pools below), all with at least two moves of yours; fresh ones first (not among the
+last 3,000 storm/streak puzzles on this device, `bt.v1.runseen`).
 Speed as on Lichess: the opponent's moves come at once (storm: its last move and every reply; streak:
 the reply at once, its last move after 250 ms, and the solved position shows its pieces for 450 ms).
 
@@ -151,18 +151,44 @@ no hidden plies. The board shows the position before the opponent's last move, p
 then on the pieces are hidden (`.cg-wrap.blind`): the board follows the real position, only the last move
 is marked, plus the opponent's reply as an arrow (the Games setting `oppArrow`); the reply comes at once.
 A wrong move is a miss (rated as a loss) and you try again, as in Visualisation tactics; Show solution,
-Next, votes and the analysis board work as there. Puzzles: at least two moves of yours (runs.js
-`eligible`, ~86,000). Its own settings (`FK.blind`: `bDiff`, `bRmin`/`bRmax`, `bMg`, `bSide`, `bThemes`,
-`bOpenFilter`, `bBmin`/`bBmax`, `bInfo`; first taken over from Tactics once, `bSplit`).
+Next, votes and the analysis board work as there. Puzzles: its own pool (`bt`, see Blind pools below), at
+least two moves of yours (runs.js `eligible`). Its own settings (`FK.blind`: `bDiff`, `bRmin`/`bRmax`,
+`bSide`, `bThemes`, `bOpenFilter`, `bBmin`/`bBmax`, `bInfo`; first taken over from Tactics once, `bSplit`)
+and, instead of the middlegame share, a **phase mix** (`bPhase { lo, hi }`, one slider with two dots:
+middlegame up to `lo`, opening from `lo` to `hi`, endgame from `hi`; default 70 / 10 / 20, Lichess's own
+`opening` / `middlegame` / `endgame` tags; `Puzzle.ph`). A phase with no fresh puzzles left is filled by the
+others, the bigger share first.
 
 One rating, track `"blind"` in `progress.attempts` (`BLIND_TRACK`, Glicko-2 like the others). A puzzle is
 rated once in Blind tactics even if it was played in Visualisation tactics or Opening, and the other way
 round (`deriveRatings` keeps a separate puzzles-seen list for the blind track; main.js `seen` / `seenB`).
-Fresh puzzles first: never played in Blind tactics, and preferably nowhere. Stats → Tactics: a "Blind
+Fresh puzzles first: not played in Blind tactics in its current round. Stats → Tactics: a "Blind
 tactics" row and a green line (`BLIND_COLOR`) beside the blue-to-red hidden-plies lines; the Overview
 names it. Older builds keep the results (attempts are a known log; no MODEL change) and only label the
 track oddly in their Overview until they update.
 Test: `test-blind.mjs`.
+
+### Blind pools (December 2026)
+
+Blind tactics, Blind storm and Blind streak have puzzle pools of their own, so playing blind never uses up
+a visualisation puzzle (which needs clean moves before the blunder; the blind modes only show the last
+move). Both are picked at random (fixed seed) from the Lichess puzzle database by `tools/blind_pick.py` and
+built by `tools/blind_pools.py` (branch `mac-scripts`, run on the Mac next to the pipeline): popularity 90+,
+300+ plays, rating deviation 90 or less, at least two moves of yours, no `equality` puzzles, none of the
+app's other puzzles, about 70 / 20 / 10 middlegame / endgame / opening.
+
+- **`bt` Blind tactics** (`blind-tactics-app.json`, ~53,000, full v2 rows with game info; 5 parts):
+  400s all ~500, 500s 1,000, 600-799 1,500 per 100, 800-2599 2,500 per 100, 2600s 2,000, 2700+ all there is.
+- **`br` Blind storm + streak** (`blind-runs-app.json`, 48,000, lean rows: `id fen hidden solution color
+  rating themes`; 4 parts): Lichess's storm/streak rating steps only (6,000 each in 1000-1100 and
+  1100-1200, fewer higher up), with a longest puzzle per step: 2 moves below 1100, 3 below 1270, 4 below
+  2100, then 5, in the natural mix of lengths within that.
+
+`node build.mjs puzzles-app.json blind-tactics-app.json blind-runs-app.json` (or `node tools/split_puzzles.mjs
+<file>`; the file's `kind` says which pool) cuts each into parts as above, every part an equal share of each
+100-point band and phase (`br`: and length). No starter share and no rare-theme part: a blind page loads part 1
+of its own pool first (`store.open`), never the starter set. The part files say their pool (`pool: 'bt'`), and
+the app keeps three lists (`PUZZLES`, `BLIND`, `RUNS`). Rows are read by field name (`decodePuzzles`).
 
 **Rated / Casual** (December 2026): each puzzle mode (Visualisation tactics, Blind tactics, Opening) has a
 switch at the top of its settings (`FK[mode].casual`: `tCasual`, `bCasual`, `oCasual`; default rated). A
@@ -176,6 +202,7 @@ ratings are always recalculated from the results).
     npm install
     node build.mjs                            # writes dist/ from the puzzle parts in puzzles/
     node build.mjs path/to/puzzles-app.json   # first adds new puzzles as new parts (see below), then builds
+    node build.mjs puzzles-app.json blind-tactics-app.json blind-runs-app.json   # the blind pools too
 
 ### Puzzle parts (December 2026)
 
@@ -186,7 +213,7 @@ self-contained v2 files in `puzzles/` (committed), listed in `puzzles/manifest.j
 - **starter** (~0.8 MB gzip): 75 puzzles per 100-point band of each tactics pool, all 2-10 ply opening
   puzzles, 150 per ply length of the 11-20 ply ones. Loaded on the first visit to a puzzle page.
 - **pools**: `vs` visualisation tactics with 1-10 hidden plies (6 parts), `vl` 11+ (6 parts), `ol` 11-20 ply
-  openings (3 parts). Each part holds an equal share of every rating band. Themes with fewer than 1,000
+  openings (3 parts); the blind pools `bt` (5 parts) and `br` (4 parts), see Blind pools above. Each part holds an equal share of every rating band. Themes with fewer than 1,000
   puzzles ("rare", listed in the manifest) are all in part 1 of their pool, so theme filters work early; the
   app weights picks by total/loaded per pool and stratum (`store.weight`) so they still come up at their real
   share, and shows counts as "about …" until a pool is complete.

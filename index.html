@@ -272,8 +272,9 @@
           <div class="row" id="mg-row">Middlegame share
             <span class="plies-pick"><input id="set-mg" type="range" min="0" max="100" step="5" aria-label="Share of middlegame puzzles"><output id="set-mg-val">60% middlegame</output></span>
           </div>
-          <div class="row" id="ph-row" hidden>Phase mix
-            <span class="plies-pick"><span class="dual" id="ph-dual"><span class="dual-fill" id="ph-fill"></span><input id="ph-lo" type="range" min="0" max="100" step="5" aria-label="Middlegame: up to this dot (%)"><input id="ph-hi" type="range" min="0" max="100" step="5" aria-label="Endgame: from this dot (%)"></span><output id="ph-range-val"></output></span>
+          <div class="row col" id="ph-row" hidden>
+            <span class="ph-head">Phase mix <output id="ph-range-val"></output></span>
+            <span class="dual" id="ph-dual"><span class="dual-fill" id="ph-fill"></span><input id="ph-lo" type="range" min="0" max="100" step="5" aria-label="Middlegame: up to this dot (%)"><input id="ph-hi" type="range" min="0" max="100" step="5" aria-label="Endgame: from this dot (%)"></span>
           </div>
           <p class="muted small mg-note"><span id="mg-note-text">The rest are endgames. Puzzles from the opening phase count as middlegame. When one side has no new puzzles left, the other side fills in.</span> <span id="pool-count"></span></p>
           <label class="row">Difficulty
