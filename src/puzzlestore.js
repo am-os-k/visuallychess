@@ -1,0 +1,138 @@
+// Puzzles in parts (December 2026). The puzzle file is split into a starter set and, per pool, a few
+// parts (tools/split_puzzles.mjs; pools: vs/vl visualisation tactics with 1–10 / 11–20 hidden plies,
+// os/ol opening games of 5–10 / 11–20 plies). A puzzle page first loads the small index (it comes with
+// the app), the starter set and the parts this device fetched before; main.js asks for the next part
+// of a pool when you run low on fresh puzzles near your rating (refill), and the installed app keeps a
+// part ahead. Every file is kept in the offline copy (the cache sw.js keeps across deploys), so each
+// downloads once, and files never change: new puzzles come as new parts, removed ones are listed in
+// the index.
+//
+// Rare themes are all in part 1 of their pool, so they are over-represented until the whole pool is
+// in. weight(p) = (puzzles of that pool and kind, rare or not, in the whole pool) / (of them loaded)
+// gives each puzzle its real share: main.js picks puzzles and estimates counts with it.
+const KEY = 'bt.v1.parts';   // { pool: number of its parts this device has fetched }
+export const POOLS = ['vs', 'vl', 'os', 'ol'];
+/** The pools a puzzle is in: a visualisation pool, an opening pool, or both (as in split_puzzles.mjs). */
+export function poolsOf(p) {
+  const out = [];
+  if (p.hlen > 0) out.push(p.hlen <= 10 ? 'vs' : 'vl');
+  if (p.oc > 0) out.push(p.ply <= 10 ? 'os' : 'ol');
+  return out;
+}
+
+export function createStore({ indexUrl, decode, offlineOk, cacheName, say = () => {} }) {
+  let index = null, indexLoading = null;
+  const list = [], byId = new Map(), files = new Set(), loading = new Map();
+  const cnt = Object.fromEntries(POOLS.map((p) => [p, { n: 0, r: 0 }]));
+  let removed = new Set(), rare = new Set();
+  const read = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } };
+  const want = read();
+  const remember = () => { try { localStorage.setItem(KEY, JSON.stringify(want)); } catch { /* storage off */ } };
+
+  async function getIndex() {
+    if (index) return index;
+    indexLoading ||= fetch(indexUrl).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
+      .then((x) => { index = x; removed = new Set(x.removed); rare = new Set(x.rare); return x; }, (e) => { indexLoading = null; throw e; });
+    return indexLoading;
+  }
+  // one file: from the offline copy if it is there, else downloaded and put there
+  async function getFile(f) {
+    const url = `puzzles/${f}`;
+    let store = null, res = null;
+    if (offlineOk) { try { store = await caches.open(cacheName); res = await store.match(url); } catch { store = null; } }
+    const kept = !!res;
+    if (!res) { res = await fetch(url); if (!res.ok) throw new Error(`HTTP ${res.status}`); }
+    const text = await res.text();
+    if (store && !kept) store.put(url, new Response(text, { headers: { 'Content-Type': 'application/json' } })).catch(() => {});
+    return JSON.parse(text);
+  }
+  function add(data) {
+    let n = 0;
+    for (const p of decode(data)) {
+      if (byId.has(p.id) || removed.has(p.id)) continue;
+      p.pools = poolsOf(p);
+      p.rare = p.themes.some((t) => rare.has(t));
+      byId.set(p.id, p); list.push(p); n++;
+      for (const x of p.pools) cnt[x][p.rare ? 'r' : 'n']++;
+    }
+    return n;
+  }
+  /** Load files (in parallel; each once); resolves with how many new puzzles came in. */
+  async function load(names, msg) {
+    const todo = names.filter((f) => !files.has(f));
+    if (!todo.length) return 0;
+    let done = 0;
+    if (msg) say(msg);
+    const got = await Promise.all(todo.map((f) => {
+      if (!loading.has(f)) loading.set(f, getFile(f).finally(() => loading.delete(f)));
+      return loading.get(f).then((d) => { done++; if (msg && todo.length > 1) say(`${msg} ${done}/${todo.length}`); return [f, d]; });
+    }));
+    let n = 0;
+    for (const [f, d] of got) if (!files.has(f)) { files.add(f); n += add(d); }
+    return n;
+  }
+  const parts = (pool) => index?.pools[pool]?.parts || [];
+  // the parts of a pool to load: the first `want` ones, plus eager ones (puzzles everyone gets) of a pool
+  // in use (os is always in use: it is in the starter set)
+  const wanted = (pool, all) => parts(pool).filter((x, i) => all || i < (want[pool] || 0) || (x.eager && (pool === 'os' || want[pool] > 0)));
+
+  return {
+    list,
+    byId,
+    /** Index, starter set and the parts this device had (all = every part: tests, old results). */
+    async start({ all = false } = {}) {
+      const ix = await getIndex();
+      await load([ix.starter.f, ...POOLS.flatMap((p) => wanted(p, all).map((x) => x.f))], 'Loading puzzles…');
+      return list;
+    },
+    /** Every part of every pool. */
+    async loadAll() {
+      const ix = await getIndex();
+      await load([ix.starter.f, ...POOLS.flatMap((p) => parts(p).map((x) => x.f))], 'Loading all puzzles…');
+      for (const p of POOLS) want[p] = parts(p).length;
+      remember();
+    },
+    get allLoaded() { return !!index && POOLS.every((p) => this.complete(p)); },
+    /** Every part of this pool is in. */
+    complete(pool) { return !!index && parts(pool).every((x) => files.has(x.f)); },
+    /** Parts of this pool still to load. */
+    left(pool) { return parts(pool).filter((x) => !files.has(x.f)).length; },
+    loaded(pool) { return parts(pool).filter((x) => files.has(x.f)).length; },
+    busy: () => loading.size > 0,
+    /** The next part of a pool; resolves with the number of new puzzles (0: none left). */
+    async more(pool) {
+      await getIndex();
+      const next = parts(pool).find((x) => !files.has(x.f));
+      if (!next) return 0;
+      const n = await load([next.f]);
+      want[pool] = Math.max(want[pool] || 0, parts(pool).indexOf(next) + 1);
+      // a pool now in use also gets its eager parts
+      await load(parts(pool).filter((x) => x.eager).map((x) => x.f));
+      remember();
+      return n;
+    },
+    /** About how many puzzles like these (loaded ones, e.g. those near your rating with your settings)
+     *  the next part of a pool would add: what their weights say is still missing, spread over the
+     *  parts left (rare themes: all in part 1). */
+    gain(pool, arr) {
+      const left = this.left(pool);
+      if (!left) return 0;
+      let addR = 0, addN = 0;
+      for (const p of arr) {
+        if (!p.pools.includes(pool)) continue;
+        const w = this.weight(p, pool) - 1;
+        if (p.rare) addR += w; else addN += w;
+      }
+      const nextIsFirst = !files.has(parts(pool)[0].f);
+      return (nextIsFirst ? addR : addR / left) + addN / left;
+    },
+    /** How much a puzzle counts for in a pool (default: its first): its share in the whole pool over
+     *  its share in what is loaded. */
+    weight(p, pool = p.pools[0]) {
+      if (!index || !pool || this.complete(pool)) return 1;
+      const t = index.pools[pool], k = p.rare ? 'r' : 'n';
+      const total = p.rare ? t.r : t.n - t.r, have = cnt[pool][k];
+      return have && total > have ? total / have : 1;
+    },
+  };
+}

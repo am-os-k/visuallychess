@@ -14,6 +14,7 @@ import { initPlay, PLAY_VIEWS, playSettings } from './play.js';
 import { initDrills, drillSettings, DRILL_ROWS } from './drills.js';
 import { initRuns, RUN_NAMES, eligible as runEligible } from './runs.js';
 import { initInstall } from './install.js';
+import { createStore } from './puzzlestore.js';
 import { FEATURES, parkFeatures, isOn, testFeatures, setTestFeatures } from './features.js';
 import { LICHESS, startLogin, loadAuth, onAuthChange, checkAuth, logout, isInstalledApp } from './lichess.js';
 import { createSync } from './sync.js';
@@ -382,7 +383,9 @@ const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
 // was ever played through: never played at all). Fresh puzzles come first, near the rating of
 // each puzzle's own track. Blind tactics: fresh = not played in Blind tactics (in its current round);
 // puzzles you never played anywhere come first.
-function choosePuzzle() {
+// What a puzzle is picked from with the current settings: the pool (Tactics: for one hidden-ply number
+// of the range, at random), which of them are fresh, and the target rating of each (null: custom range).
+function candidates() {
   let N = null, P;
   const blind = trainMode === 'blind';
   if (trainMode === 'opening' || blind) P = pool();
@@ -398,6 +401,15 @@ function choosePuzzle() {
   // Opening: each length is a track of its own; Tactics: every puzzle here counts for N; Blind: one track
   const isFresh = trainMode === 'opening' ? (p) => freshIn(doneOn(String(trackOf(p, N))))(p)
     : blind ? freshIn(doneOn(BLIND_TRACK), seenB) : freshIn(doneOn(String(N)));
+  const target = diffOf() === 'custom' ? null : (p) => ratingFor(trackOf(p, N)).r + Number(diffOf());
+  return { P, N, isFresh, target };
+}
+function choosePuzzle() {
+  const c = candidates();
+  if (!c) return null;
+  const { N, isFresh, target } = c;
+  let { P } = c;
+  const blind = trainMode === 'blind';
   const fresh = P.filter(isFresh);
   if (trainMode === 'opening') { if (fresh.length) P = fresh; }
   else {
@@ -414,11 +426,14 @@ function choosePuzzle() {
   // Opening with several lengths (pairs, range): a random length first, so short and long
   // games alternate however many puzzles each length has
   if (trainMode === 'opening') { const L = pick([...new Set(P.map((p) => p.ply))]); P = P.filter((p) => p.ply === L); }
-  if (diffOf() === 'custom') return { p: pick(P), N };
-  const target = (p) => ratingFor(trackOf(p, N)).r + Number(diffOf());
+  // up to 10 hidden plies: puzzles of the 1–10 pool first (the deep ones stay for deep training);
+  // each puzzle with its weight, so rare themes come at their real share (see est)
+  const short = trainMode === 'tactics' && N <= 10;
+  const choose = (arr) => { const s = short ? arr.filter((p) => p.hlen <= 10) : arr; return pickWeighted(s.length ? s : arr); };
+  if (!target) return { p: choose(P), N };
   for (let w = 100; ; w += 100) {
     const near = P.filter((p) => Math.abs(p.rating - target(p)) <= w);
-    if (near.length) return { p: pick(near), N };
+    if (near.length) return { p: choose(near), N };
   }
 }
 
@@ -560,9 +575,10 @@ function renderOpView() {
   for (const b of document.querySelectorAll('#op-view-seg button')) b.setAttribute('aria-pressed', String(b.dataset.v === settings.opView));
   if (trainMode !== 'opening' || !PUZZLES.length) return;
   // how many puzzles each game length has, with all the other filters applied
-  const per = new Array(OP_MAX + 1).fill(0);
-  for (const p of pool(undefined, null, false, null)) per[Math.min(OP_MAX, p.ply)]++;
-  opCounts = per;
+  // (with parts of the 11–20 ply pool still to load: estimates, each puzzle with its weight, see est)
+  const per = new Array(OP_MAX + 1).fill(0), w = weightIn('opening');
+  for (const p of pool(undefined, null, false, null)) per[Math.min(OP_MAX, p.ply)] += w(p);
+  opCounts = per.map(Math.round);
   const stops = opStops(), range = settings.opRange.on;
   $('op-plies').max = stops.length - 1;
   $('op-plies').value = Math.max(0, stops.indexOf(settings.opBin));
@@ -589,16 +605,17 @@ function showOpBin(b, preview = null) {
   const range = settings.opRange.on;
   const lens = range ? rangeOf(preview || settings.opRange, OP_MIN, OP_MAX) : opBinLengths(b);
   const n = lens.reduce((s, x) => s + (opCounts[x] || 0), 0);
+  const about = lens.some((x) => x >= 11) && !store.complete('ol');
   $('op-plies-val').textContent = binLabel(b);
   const what = lens.length === 1 ? 'of this length' : `from ${lens[0]} to ${lens[lens.length - 1]} plies`;
-  let txt = `${n.toLocaleString()} puzzle${n === 1 ? '' : 's'} ${what} with your filters`;
+  let txt = `${fmtEst({ n, about })} puzzle${n === 1 ? '' : 's'} ${what} with your filters`;
   // a single bin: how many are still to play in this round
   if (!range && !settings.opPairs && b === settings.opBin && PUZZLES.length) {
     const h = opTrack(settings.opView, b), since = roundStart(progress, h);
     const done = since ? playedSince(h, since) : seen;
-    const left = pool().filter((p) => !done.has(p.id)).length;
+    const left = est(pool().filter((p) => !done.has(p.id)), 'opening');
     const k = roundsOf(progress, h).length;
-    if (n) txt += ` · ${left.toLocaleString()} left in round ${k + 1}`;
+    if (n) txt += ` · ${fmtEst(left)} left in round ${k + 1}`;
   }
   $('op-count').textContent = txt;
 }
@@ -617,6 +634,14 @@ function nextPuzzle() {
   const c = choosePuzzle();
   if (!c) {
     cur = null;
+    // none in what is loaded: the next part of this mode's pools may have some
+    const more = sourcesOf().find((p) => store.left(p));
+    if (more) {
+      $('status').textContent = 'Loading more puzzles…';
+      $('moves').innerHTML = ''; $('info').innerHTML = ''; $('info').hidden = true;
+      if (!refilling) refilling = store.more(more).then(() => { refilling = null; puzzlesAdded(); if (!cur) nextPuzzle(); }, (err) => { refilling = null; $('status').textContent = `Couldn't load more puzzles (${err.message}).`; });
+      return;
+    }
     const tip = trainMode === 'opening' ? 'Try another game length (or a custom range of lengths), or fewer filters.'
       : trainMode === 'blind' ? 'Try fewer filters.' : 'Try other hidden plies or fewer filters.';
     $('status').innerHTML = `No puzzles match your settings. ${tip} <a href="#" id="go-settings">Change settings</a>`;
@@ -625,6 +650,7 @@ function nextPuzzle() {
     return;
   }
   startPuzzle(c.p, c.N);
+  refill();   // running low near your rating: the next part, in the background
 }
 
 // ------------------------------------------------------------- move input --
@@ -750,6 +776,8 @@ function checkRound() {
   if (h == null || !cur || String(cur.track) !== String(h)) return;
   const P = trainMode === 'opening' || trainMode === 'blind' ? pool() : pool(cur.N);
   if (!P.length) return;
+  // with parts still to load, the bin is only played through if those can't hold any of it
+  if (est(P).n > P.length) return;
   const since = roundStart(progress, h);
   const done = since ? playedSince(h, since) : seenFor(h);
   if (!P.every((p) => done.has(p.id))) return;
@@ -953,7 +981,9 @@ function renderModeFilters() {
   $('set-bmin').value = settings[k.bmin]; $('set-bmax').value = settings[k.bmax];
   $('set-info').checked = !!settings[k.info];
   const th = new Map();
-  for (const p of pool(undefined, null, false, undefined, trainMode, true)) for (const t of p.themes) th.set(t, (th.get(t) || 0) + 1);
+  const w = complete(trainMode) ? () => 1 : weightIn(trainMode);   // estimates while parts are to load (see est)
+  for (const p of pool(undefined, null, false, undefined, trainMode, true)) { const x = w(p); for (const t of p.themes) th.set(t, (th.get(t) || 0) + x); }
+  for (const [t, n] of th) th.set(t, Math.round(n));
   const sel = new Set(settings[k.themes]);
   for (const t of sel) if (!th.has(t)) th.set(t, 0);
   $('set-themes').innerHTML = [...th].sort((a, b) => themeName(a[0]).localeCompare(themeName(b[0])))
@@ -970,8 +1000,8 @@ function renderModeFilters() {
 // "Settings · 1,234 puzzles" at the top while the settings are open: changes with every choice.
 function renderCount() {
   if (!PUZZLES.length) return;
-  const n = pool().length;
-  $('ss-count-train').textContent = `· ${n.toLocaleString()} puzzle${n === 1 ? '' : 's'}`;
+  const e = est(pool());
+  $('ss-count-train').textContent = `· ${fmtEst(e)} puzzle${e.n === 1 ? '' : 's'}`;
 }
 // Tactics settings (behind the icon in the Tactics section); Blind tactics has the same panel without
 // the hidden plies, with its own choices (tk())
@@ -988,27 +1018,27 @@ function renderTacticsSettings() {
   $('set-rmin').value = settings[k.rmin]; $('set-rmax').value = settings[k.rmax];
   $('set-mg').value = settings[k.mg]; $('set-mg-val').textContent = mgText(settings[k.mg]);
   $('set-side').innerHTML = sideSeg(settings[k.side]);
-  const P = pool(undefined, null, false, undefined, m), n = P.length, neg = P.filter((p) => p.eg).length;
-  $('pool-count').textContent = `Now: ${(n - neg).toLocaleString()} middlegame, ${neg.toLocaleString()} endgame.`;
+  const P = pool(undefined, null, false, undefined, m), mid = est(P.filter((p) => !p.eg), m), end = est(P.filter((p) => p.eg), m);
+  $('pool-count').textContent = `Now: ${fmtEst(mid)} middlegame, ${fmtEst(end)} endgame.`;
 }
 
 // opening games, and how many of them pass the unusual-openings setting (counted once per setting)
 const bookMemo = new Map();
 function bookCounts() {
   const k = `${PUZZLES.length}|${settings.bookMin}`;
-  if (!bookMemo.has(k)) { const all = PUZZLES.filter(wholeGameClean); bookMemo.set(k, { all, n: all.filter(bookOk).length }); }
+  if (!bookMemo.has(k)) { const all = PUZZLES.filter(wholeGameClean); bookMemo.set(k, { all, n: all.filter(bookOk).length, est: est(all, 'opening', store.complete('ol')), estOk: est(all.filter(bookOk), 'opening', store.complete('ol')) }); }
   return bookMemo.get(k);
 }
 function renderBookSetting() {
   $('set-book').innerHTML = BOOK_STEPS.map(([v, l]) =>
     `<button type="button" data-v="${v}" aria-pressed="${v === settings.bookMin}">${l}</button>`).join('');
-  const { all, n } = bookCounts();
+  const { all, est: e, estOk } = bookCounts();
   const pct = (settings.bookMin / 100).toLocaleString();
   $('book-note').textContent = settings.bookMin
     ? `Opening training leaves out games in which one of the first 3 moves on either side is chosen in fewer than ${pct}% of Lichess games from that position (players rated 1600–2500, blitz to classical).`
-      + (all.length ? ` ${n.toLocaleString()} of ${all.length.toLocaleString()} opening games.` : '')
+      + (all.length ? ` ${fmtEst(estOk)} of ${fmtEst(e)} opening games.` : '')
     : `Opening training shows every game, however unusual its first moves.`
-      + (all.length ? ` ${all.length.toLocaleString()} opening games.` : '');
+      + (all.length ? ` ${fmtEst(e)} opening games.` : '');
 }
 
 function changed(restartIfFresh) {
@@ -1358,7 +1388,7 @@ function puzzlePly(id) { return puzzleById(id)?.ply; }
 function setProgress(p, persist = true) {
   progress = p;
   [seen, seenB] = seenSets();
-  if (needsPuzzleUpgrade()) ensurePuzzles();   // e.g. an old backup: see upgradeWithPuzzles
+  if (needsPuzzleUpgrade()) ensureAllPuzzles();   // e.g. an old backup: see upgradeWithPuzzles
   if (persist) saveProgress(); else renderBackupNotice();
   renderRating();
   if (currentTab === 'stats') renderStats();
@@ -1912,7 +1942,8 @@ function bind() {
     closeSettings: () => setTune('games', false), layout: gamesLayout });
   drillsUI = initDrills({ settings, save: saveSettings, get progress() { return progress; }, saveProgress, boardLook: lookFor });
   runsUI = initRuns({ settings, save: saveSettings, get progress() { return progress; }, saveProgress, boardLook: lookFor,
-    puzzles: () => PUZZLES, seen: () => ({ has: (id) => seen.has(id) || seenB.has(id) }) });
+    puzzles: () => PUZZLES, seen: () => ({ has: (id) => seen.has(id) || seenB.has(id) }),
+    weight: (p) => store.weight(p), more: () => refillRuns(true) });
   installUI = initInstall();
   $('op-plies').oninput = (e) => showOpBin(opStops()[Number(e.target.value)]);
   $('op-plies').onchange = (e) => { settings.opBin = opStops()[Number(e.target.value)]; changed(true); };
@@ -2033,21 +2064,26 @@ function updateReady() {
   box.hidden = false;
 }
 
-// ------------------------------------------------------------ puzzle file --
-// The puzzle file (~12 MB to download) is fetched only when a puzzle page needs it: Visualisation
-// tactics, Blind tactics, Opening, Blind storm and Blind streak. A visitor who only reads the home
-// page, plays endgames or games, or does drills never downloads it. The page itself keeps what it
-// downloaded in the offline copy (the cache sw.js keeps across deploys), so it is downloaded once:
-// the offline copy no longer fetches it a second time. The installed app loads it at start, so it
-// works offline from the first launch.
-const PUZZLE_URL = typeof __PUZZLE_FILE__ !== 'undefined' ? __PUZZLE_FILE__ : 'puzzles.json';
+// ----------------------------------------------------------- puzzle parts --
+// The puzzles come in parts (src/puzzlestore.js, tools/split_puzzles.mjs): a puzzle page (Visualisation
+// tactics, Blind tactics, Opening, Blind storm and Blind streak) first loads the starter set and the
+// parts this device fetched before; refill() fetches the next part of a pool when you run low on fresh
+// puzzles near your rating. A visitor who only reads the home page, plays endgames or games, or does
+// drills downloads no puzzles. Every file is kept in the offline copy, so it downloads once.
+// The installed app gets the first part of every pool at start and fetches the next part early (see
+// refill), so it rarely runs out offline. Automated browsers (the tests) load every part at once,
+// unless localStorage 'bt.test.parts' is set (test-parts.mjs).
 const DATA_CACHE = 'bt-data';   // the same name as in sw.js
+const store = createStore({ indexUrl: typeof __PUZZLE_INDEX__ !== 'undefined' ? __PUZZLE_INDEX__ : 'puzzles/index.json',
+  decode: decodePuzzles, offlineOk, cacheName: DATA_CACHE, say: (t) => loadingMsg(t) });
+const testAll = () => { try { return !!navigator.webdriver && !localStorage.getItem('bt.test.parts'); } catch { return false; } };
 let puzzlesLoading = null;
 /** Resolves true once the puzzles are in (at once if they are), false if they couldn't load. */
 function ensurePuzzles() {
   if (PUZZLES.length) return Promise.resolve(true);
   if (!puzzlesLoading) {
-    puzzlesLoading = loadPuzzles().then(() => { puzzlesIn(); return true; }, (err) => {
+    // old results need every puzzle once (upgradeWithPuzzles)
+    puzzlesLoading = store.start({ all: testAll() || needsPuzzleUpgrade() }).then(() => { puzzlesIn(); return true; }, (err) => {
       puzzlesLoading = null;   // the next puzzle page tries again
       loadingMsg(`Couldn't load the puzzles (${err.message}).`);
       return false;
@@ -2055,39 +2091,91 @@ function ensurePuzzles() {
   }
   return puzzlesLoading;
 }
-function loadingMsg(text) { if (!cur) $('status').textContent = text; runsUI?.loading(text); }
-async function loadPuzzles() {
-  loadingMsg('Loading puzzles…');
-  let store = null, res = null;
-  if (offlineOk) {
-    try { store = await caches.open(DATA_CACHE); res = await store.match(PUZZLE_URL); } catch { store = null; }
-  }
-  const kept = !!res;
-  if (!res) {
-    res = await fetch(PUZZLE_URL);
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  }
-  const reader = res.body.getReader(), chunks = [];
-  let got = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    chunks.push(value); got += value.length;
-    if (!kept) loadingMsg(`Loading puzzles… ${(got / 1e6).toFixed(1)} MB`);
-  }
-  const blob = new Blob(chunks, { type: 'application/json' });
-  // keep it for next time and for offline use (a full browser storage just means downloading again)
-  if (store && !kept) store.put(PUZZLE_URL, new Response(blob, { headers: { 'Content-Type': 'application/json' } })).catch(() => {});
-  PUZZLES = decodePuzzles(JSON.parse(await blob.text()));
+/** Every part (old results from an old backup). */
+function ensureAllPuzzles() {
+  return ensurePuzzles().then((ok) => ok && store.loadAll().then(() => { puzzlesAdded(); return true; }, () => false));
 }
-// The puzzles are in: fill in what was waiting for them.
+function loadingMsg(text) { if (!cur) $('status').textContent = text; runsUI?.loading(text); }
+// The first puzzles are in: fill in what was waiting for them.
 function puzzlesIn() {
-  PUZZLE_BY_ID = null;
-  upgradeWithPuzzles();
-  renderOpView();
-  if (tuning === 'train' || currentTab === 'settings') renderSettings();
+  puzzlesAdded();
   if (!cur) nextPuzzle();
   runsUI.ready();   // Blind storm / streak opened before the puzzles were in
+  if (isInstalledApp()) keepAhead();
+}
+// More puzzles are in (the first ones or a part): lists, counts and caches follow.
+function puzzlesAdded() {
+  PUZZLES = store.list.slice();   // a new array: every cache keyed on the list starts over
+  PUZZLE_BY_ID = null;
+  if (store.allLoaded && needsPuzzleUpgrade()) upgradeWithPuzzles();
+  renderOpView();
+  if (tuning === 'train' || currentTab === 'settings') renderSettings();
+}
+// The pools a mode's puzzles come from, in the order their parts are fetched. Visualisation tactics
+// with up to 10 hidden plies play the 1–10 pool first (the deep puzzles stay for deep training);
+// Opening the 11–20 ply pool only for those lengths (5–10 are all in the starter set).
+function sourcesOf(mode = trainMode) {
+  if (mode === 'opening') return (opLengths() || [OP_MAX]).some((n) => n >= 11) ? ['ol'] : [];
+  if (mode === 'blind' || mode === 'storm' || mode === 'streak') return ['vs', 'vl'];
+  return Math.min(...tacticsNs()) <= 10 ? ['vs', 'vl'] : ['vl'];
+}
+const complete = (mode) => sourcesOf(mode).every((p) => store.complete(p)) && (mode !== 'blind' || store.complete('ol'));
+// A count over puzzles of partly loaded pools: each puzzle counts with its weight (rare themes are all
+// in part 1). Exact once the pools are complete; else shown as "about …".
+const weightIn = (mode) => (mode === 'opening' ? (p) => store.weight(p, p.ply <= 10 ? 'os' : 'ol') : (p) => store.weight(p));
+function est(arr, mode = trainMode, exact = complete(mode)) {
+  if (exact) return { n: arr.length, about: false };
+  const w = weightIn(mode);
+  let s = 0;
+  for (const p of arr) s += w(p);
+  return { n: Math.round(s), about: s > arr.length + 0.5 };
+}
+const fmtEst = ({ n, about }) => (about ? `about ${(n >= 100 ? Number(n.toPrecision(2)) : n).toLocaleString()}` : n.toLocaleString());
+const pickWeighted = (arr) => {
+  let s = 0;
+  const wt = weightIn(trainMode), w = arr.map((p) => (s += wt(p)));
+  const x = Math.random() * s;
+  return arr[Math.max(0, w.findIndex((v) => v > x))];
+};
+// Refill: fewer than REFILL fresh puzzles near your rating with your settings, and the next part of
+// one of the mode's pools should add some of them (store.gain; the first such pool in the mode's
+// order). The installed app fetches early, while about one part's worth is left, so it has a part in
+// hand offline.
+const REFILL = 30, NEAR = 200, GAIN = 5;
+let refilling = null;
+function refill(mode = trainMode) {
+  if (refilling || !PUZZLES.length || !['tactics', 'blind', 'opening'].includes(mode) || mode !== trainMode) return refilling;
+  const pools = sourcesOf(mode).filter((p) => store.left(p));
+  if (!pools.length) return null;
+  const c = candidates();
+  if (!c) return null;
+  const { P, isFresh, target } = c;
+  const near = P.filter((p) => !target || Math.abs(p.rating - target(p)) <= NEAR);
+  const fresh = near.filter(isFresh).length;
+  const parts = sourcesOf(mode).reduce((s, p) => s + store.loaded(p) + store.left(p), 0) || 1;
+  const need = REFILL + (isInstalledApp() ? Math.round(est(near, mode).n / parts) : 0);
+  if (fresh >= need) return null;
+  const pool = pools.find((p) => store.gain(p, near) >= GAIN);
+  if (!pool) return null;
+  refilling = store.more(pool).then(() => { refilling = null; puzzlesAdded(); refill(mode); }, () => { refilling = null; });
+  return refilling;
+}
+/** Storm and streak: a step of the curve with fewer than twice its puzzles fresh fetches a part. */
+function refillRuns(low) {
+  if (refilling || !low) return;
+  const pool = ['vs', 'vl'].filter((p) => store.left(p)).sort((a, b) => store.loaded(a) - store.loaded(b))[0];
+  if (!pool) return;
+  refilling = store.more(pool).then(() => { refilling = null; puzzlesAdded(); }, () => { refilling = null; });
+}
+/** The installed app: the first part of every pool, and Stockfish, kept for offline use. */
+function keepAhead() {
+  const first = ['vs', 'vl', 'ol'].filter((p) => !store.loaded(p) && store.left(p));
+  (async () => {
+    for (const p of first) { try { await store.more(p); } catch { return; } }
+    if (first.length) puzzlesAdded();
+    refill();
+    keepForOffline('stockfish-19-lite-single.wasm');
+  })();
 }
 /** The installed app keeps a file of the offline copy's on-demand list (sw.js) at hand. */
 async function keepForOffline(url) {
@@ -2110,8 +2198,9 @@ async function init() {
   // Results from old versions need the puzzle file once (upgradeWithPuzzles); sync waits for that,
   // so the other devices get them upgraded.
   const before = needsPuzzleUpgrade() ? ensurePuzzles() : Promise.resolve();
-  // The installed app: everything it needs offline (Stockfish, 1.8 MB, after the puzzles)
-  if (isInstalledApp()) ensurePuzzles().then(() => keepForOffline('stockfish-19-lite-single.wasm'));
+  // The installed app: what it needs offline (the starter set and a part of every pool, then
+  // Stockfish, 1.8 MB: puzzlesIn → keepAhead)
+  if (isInstalledApp()) ensurePuzzles();
   // results saved in an older format: save them in today's
   if (load(KEY_P, null)?.v !== progress.v && progress.attempts.length + progress.endgames.length > 0) save(KEY_P, progress);
   renderBackupNotice();
@@ -2148,4 +2237,6 @@ function upgradeWithPuzzles() {
 init();
 
 // Read-only hook for automated tests.
-window.__bt = { showTab: (t) => showTab(t), puzzles: () => ensurePuzzles(), tune: (sec, on = true) => setTune(sec, on), get tab() { return currentTab; }, choose: () => choosePuzzle(), get cur() { return cur; }, get board() { return cg; }, get progress() { return progress; }, pool, get eg() { return endgameUI?.state; }, egStart: (p) => endgameUI?.start(p), egNew: () => endgameUI?.next(), get memo() { return memoUI?.state; }, get pl() { return playUI?.state; }, maia, get drills() { return drillsUI; }, get runs() { return runsUI; } };
+window.__bt = { showTab: (t) => showTab(t), puzzles: () => ensurePuzzles(),
+  get parts() { return { loaded: Object.fromEntries(['vs', 'vl', 'os', 'ol'].map((x) => [x, store.loaded(x)])), all: store.allLoaded, busy: !!refilling || store.busy(), n: PUZZLES.length }; }, weight: (id) => store.weight(store.byId.get(id)),
+  refill: () => refill(), morePuzzles: (pool) => store.more(pool).then(puzzlesAdded), tune: (sec, on = true) => setTune(sec, on), get tab() { return currentTab; }, choose: () => choosePuzzle(), get cur() { return cur; }, get board() { return cg; }, get progress() { return progress; }, pool, get eg() { return endgameUI?.state; }, egStart: (p) => endgameUI?.start(p), egNew: () => endgameUI?.next(), get memo() { return memoUI?.state; }, get pl() { return playUI?.state; }, maia, get drills() { return drillsUI; }, get runs() { return runsUI; } };

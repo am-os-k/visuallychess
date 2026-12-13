@@ -1,17 +1,19 @@
 // Offline support. Two caches:
 //  - shell (app code, styles, icons): renewed on every deploy, refreshed in the background;
-//  - data (puzzle file named by its content hash, engine files): kept across deploys, so a code
-//    update never re-downloads the multi-megabyte puzzle file.
-// Nothing big downloads at install: the page stores the puzzle file in the data cache itself when a
-// puzzle page first needs it (main.js ensurePuzzles), and the engines go in when first used.
-const SHELL_CACHE = 'bt-shell-20261213105731', DATA_CACHE = 'bt-data';
+//  - data (puzzle files named by their content hash, engine files): kept across deploys, so a code
+//    update never downloads puzzles again.
+// Nothing big downloads at install: the page stores each puzzle file (starter set, pool parts) in the
+// data cache itself when it first needs it (src/puzzlestore.js), and the engines go in when first used.
+// The small puzzle index is part of the shell, so the app starts offline.
+const SHELL_CACHE = 'bt-shell-20261213111849', DATA_CACHE = 'bt-data';
 const SHELL = ['./', 'index.html', 'app.js', 'app.css', 'manifest.webmanifest', 'knight-192.png', 'knight-512.png',
-  'knight-180.png', 'openings.json', 'endgames.json', 'stockfish-19-lite-single.js', 'maia-worker.js'].concat(["games.json"]);   // + files of features that are switched on (build.mjs)
-const DATA = ['puzzles-91c63ecb90.json'];
+  'knight-180.png', 'openings.json', 'endgames.json', 'stockfish-19-lite-single.js', 'maia-worker.js', 'puzzles/index-47c3fc2990.json'].concat(["games.json"]);   // + files of features that are switched on (build.mjs)
+// every puzzle file of this version (build.mjs): files of older versions are deleted from the data cache
+const DATA = ["puzzles/starter-32753d3eb9.json","puzzles/vs-1-c7d1231ddc.json","puzzles/vs-2-95c6e155be.json","puzzles/vs-3-8ee0046fd4.json","puzzles/vs-4-5f133340de.json","puzzles/vs-5-287efe7358.json","puzzles/vs-6-2222ba18ab.json","puzzles/vl-1-98e5e92e7a.json","puzzles/vl-2-61c7ef753b.json","puzzles/vl-3-d9a64a5f99.json","puzzles/vl-4-25eb389148.json","puzzles/vl-5-a841ff0507.json","puzzles/vl-6-c775e9a7ed.json","puzzles/ol-1-e063e2ae5f.json","puzzles/ol-2-e4ae6d6f5d.json","puzzles/ol-3-c0f875a9ad.json"];
 // Downloaded the first time they are used, then kept like the data files: Stockfish (1.8 MB, when
 // its switch is turned on or an endgame starts) and Maia-3 (22 MB, the first game against it).
 const ON_DEMAND = ['stockfish-19-lite-single.wasm', 'maia3-5m-q8.onnx', 'ort-wasm-simd-1.31.1.wasm'];
-const PUZZLE_FILE = /\/puzzles-[0-9a-f]+\.json$/;
+const PUZZLE_FILE = /\/puzzles\/[a-z0-9-]+\.json$/;
 self.addEventListener('install', (e) => {
   e.waitUntil((async () => {
     // cache: 'reload' skips the browser's HTTP cache, which could otherwise hand back last
@@ -43,8 +45,9 @@ self.addEventListener('fetch', (e) => {
       if (res.ok) dataCache.put(e.request, res.clone());
       return res;
     }
-    // a puzzle file not stored yet: the page stores it (never in the shell cache, never twice)
-    if (PUZZLE_FILE.test(url.pathname)) return fetch(e.request);
+    // a puzzle file not stored yet: the page stores it (never in the shell cache, never twice); the
+    // index goes on to the shell cache like the app code
+    if (PUZZLE_FILE.test(url.pathname) && !/\/index-[0-9a-f]+\.json$/.test(url.pathname)) return fetch(e.request);
     const shell = await caches.open(SHELL_CACHE);
     const hit = await shell.match(e.request, { ignoreSearch: true });
     const fresh = fetch(e.request, { cache: 'no-cache' }).then((res) => {   // revalidate, never a stale HTTP copy

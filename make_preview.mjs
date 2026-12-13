@@ -5,14 +5,16 @@
 //  - it serves only some file types (not .onnx, .bin, .dat …; .wasm yes), so the Maia model is
 //    published as maia3-5m-q8.onnx.wasm (same bytes; the worker fetches it as plain data, it is
 //    never compiled) and maia-worker.js is pointed at that name.
-// Publish every file in ../preview to the artifact (the puzzle file only when it changed).
-import { copyFileSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+// Publish every file in ../preview to the artifact, puzzles/ included as puzzles/<name> (only the
+// puzzle files that changed: their names change with their content).
+import { copyFileSync, cpSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 
 const OUT = '../preview';
 rmSync(OUT, { recursive: true, force: true });
 mkdirSync(OUT, { recursive: true });
 for (const f of readdirSync('dist')) {
-  if (f === 'icon.svg' || f === 'puzzles.json' || f === 'puzzles-9f42524024.json') continue;   // unused there
+  if (f === 'icon.svg' || f === '_headers') continue;   // unused there
+  if (statSync(`dist/${f}`).isDirectory()) { cpSync(`dist/${f}`, `${OUT}/${f}`, { recursive: true }); continue; }   // puzzles/
   if (f.endsWith('.onnx')) { copyFileSync(`dist/${f}`, `${OUT}/${f}.wasm`); continue; }
   copyFileSync(`dist/${f}`, `${OUT}/${f}`);
 }
@@ -26,4 +28,4 @@ writeFileSync(`${OUT}/index.html`, html);
 const worker = readFileSync(`${OUT}/maia-worker.js`, 'utf8');
 if (!worker.includes('maia3-5m-q8.onnx')) throw new Error('model name not found in maia-worker.js');
 writeFileSync(`${OUT}/maia-worker.js`, worker.replaceAll('maia3-5m-q8.onnx', 'maia3-5m-q8.onnx.wasm'));
-console.log(`preview copy in ${OUT}:`, readdirSync(OUT).join(' '));
+console.log(`preview copy in ${OUT}:`, readdirSync(OUT).join(' '), '| puzzles/:', readdirSync(`${OUT}/puzzles`).join(' '));

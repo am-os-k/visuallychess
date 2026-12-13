@@ -174,7 +174,34 @@ ratings are always recalculated from the results).
 ## Build
 
     npm install
-    node build.mjs path/to/puzzles-app.json   # writes dist/
+    node build.mjs                            # writes dist/ from the puzzle parts in puzzles/
+    node build.mjs path/to/puzzles-app.json   # first adds new puzzles as new parts (see below), then builds
+
+### Puzzle parts (December 2026)
+
+Visitors no longer download one big puzzle file. `tools/split_puzzles.mjs` (run by `build.mjs` when a puzzle
+file is given, or on its own: `node tools/split_puzzles.mjs <puzzles-app.json> [--fresh]`) cuts it into
+self-contained v2 files in `puzzles/` (committed), listed in `puzzles/manifest.json`:
+
+- **starter** (~0.8 MB gzip): 75 puzzles per 100-point band of each tactics pool, all 2-10 ply opening
+  puzzles, 150 per ply length of the 11-20 ply ones. Loaded on the first visit to a puzzle page.
+- **pools**: `vs` visualisation tactics with 1-10 hidden plies (6 parts), `vl` 11+ (6 parts), `ol` 11-20 ply
+  openings (3 parts). Each part holds an equal share of every rating band. Themes with fewer than 1,000
+  puzzles ("rare", listed in the manifest) are all in part 1 of their pool, so theme filters work early; the
+  app weights picks by total/loaded per pool and stratum (`store.weight`) so they still come up at their real
+  share, and shows counts as "about …" until a pool is complete.
+- **refill** (`refill` in main.js): when fewer than 30 fresh puzzles are left within 200 points of your rating
+  with the current settings, the next part of the pool you play comes in (only if it would add at least 5).
+  An empty filter fetches parts until something fits. Storm/streak refill when a rating step runs short.
+- **installed app** (`keepAhead`): loads part 1 of every pool at once and always keeps one part ahead.
+- **adding puzzles**: run the split again with the new full file: old files are never rewritten (names and
+  caches stay), new puzzles become new parts at the end of their pool; new 2-10 ply openings get
+  `eager: true`, so every visitor fetches them. **Deleting**: puzzles missing from the new file go into the
+  manifest's `removed` list and the app skips them. `--fresh` re-splits everything (everyone downloads again).
+- `build.mjs` copies the listed files to `dist/puzzles/` and writes a small index (`puzzles/index-<hash>.json`).
+  The service worker precaches only that index; the page caches each part in `bt-data` when it fetches it.
+- Tests: `test-parts.mjs` (own server, counts downloads), `test-downloads.mjs`. Automated browsers load all
+  parts at once unless `localStorage['bt.test.parts']` is set, so the older tests see every puzzle.
 
 Tests: `node test-merge.mjs` (progress model, plain Node). Browser tests (headless Chrome, test-only):
 `node test.mjs`, `test2.mjs`, `test10.mjs`, `test12.mjs` (privacy), `test-backup.mjs` (backup files),
@@ -207,7 +234,7 @@ The code lives in a public GitHub repository (it must stay public: Maia is AGPL-
 [statichost.eu](https://www.statichost.eu) (Sweden, no visitor data collected), which publishes the ready-built
 `dist/` folder straight from the repository: `statichost.yml` says `public: dist`, so there is no build step there.
 
-1. Build locally (`node build.mjs …`) and commit the source together with `dist/`.
+1. Build locally (`node build.mjs`) and commit the source together with `dist/`.
 2. Push to GitHub.
 3. On statichost.eu: create a site from the repository's address. The site is at
    `https://<site-name>.statichost.page/` until a domain of your own is pointed at it (an ALIAS/CNAME record to
