@@ -177,10 +177,10 @@ built by `tools/blind_pools.py` (branch `mac-scripts`, run on the Mac next to th
 300+ plays, rating deviation 90 or less, at least two moves of yours, no `equality` puzzles, none of the
 app's other puzzles, about 70 / 20 / 10 middlegame / endgame / opening.
 
-- **`bt` Blind tactics** (`blind-tactics-app.json`, ~53,000, full v2 rows with game info; 5 parts):
+- **`bt` Blind tactics** (`blind-tactics-app.json`, ~53,000, full v2 rows with game info, ~5.6 MB gzip; 7 parts of ~0.8 MB):
   400s all ~500, 500s 1,000, 600-799 1,500 per 100, 800-2599 2,500 per 100, 2600s 2,000, 2700+ all there is.
 - **`br` Blind storm + streak** (`blind-runs-app.json`, 48,000, lean rows: `id fen hidden solution color
-  rating themes`; 4 parts): Lichess's storm/streak rating steps only (6,000 each in 1000-1100 and
+  rating themes`, ~2.3 MB gzip; 4 parts of ~0.57 MB): Lichess's storm/streak rating steps only (6,000 each in 1000-1100 and
   1100-1200, fewer higher up), with a longest puzzle per step: 2 moves below 1100, 3 below 1270, 4 below
   2100, then 5, in the natural mix of lengths within that.
 
@@ -213,7 +213,7 @@ self-contained v2 files in `puzzles/` (committed), listed in `puzzles/manifest.j
 - **starter** (~0.8 MB gzip): 75 puzzles per 100-point band of each tactics pool, all 2-10 ply opening
   puzzles, 150 per ply length of the 11-20 ply ones. Loaded on the first visit to a puzzle page.
 - **pools**: `vs` visualisation tactics with 1-10 hidden plies (6 parts), `vl` 11+ (6 parts), `ol` 11-20 ply
-  openings (3 parts); the blind pools `bt` (5 parts) and `br` (4 parts), see Blind pools above. Each part holds an equal share of every rating band. Themes with fewer than 1,000
+  openings (3 parts); the blind pools `bt` (7 parts) and `br` (4 parts), see Blind pools above. Each part holds an equal share of every rating band. Themes with fewer than 1,000
   puzzles ("rare", listed in the manifest) are all in part 1 of their pool, so theme filters work early; the
   app weights picks by total/loaded per pool and stratum (`store.weight`) so they still come up at their real
   share, and shows counts as "about …" until a pool is complete.

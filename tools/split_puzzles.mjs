@@ -21,7 +21,7 @@
 // The blind modes have pools of their own (December 2026), from their own files (the pipeline's
 // tools/blind_pools.py; puzzles in none of the pools above, so playing blind never uses up a
 // visualisation puzzle):
-//   bt  Blind tactics (full game info)              5 parts
+//   bt  Blind tactics (full game info)              7 parts
 //   br  Blind storm and Blind streak (lean rows)    4 parts
 // No starter share and no rare-theme part: a blind page loads part 1 of its pool first, and every
 // part holds an equal share of each 100-point band, each phase (and for br each number of moves).
@@ -43,7 +43,7 @@ const STARTER_PER_BAND = 75, STARTER_PER_LENGTH = 150, RARE_UNDER = 1000;
 export const POOL_NAMES = { vs: 'Visualisation tactics, 1-10 hidden plies', vl: 'Visualisation tactics, 11-20 hidden plies',
   os: 'Opening, 5-10 plies', ol: 'Opening, 11-20 plies' };
 // the blind pools: the kind of their input file → pool, parts, name
-export const BLIND = { 'blind-tactics': { pool: 'bt', parts: 5, name: 'Blind tactics' },
+export const BLIND = { 'blind-tactics': { pool: 'bt', parts: 7, name: 'Blind tactics' },
   'blind-runs': { pool: 'br', parts: 4, name: 'Blind storm and Blind streak' } };
 
 // rows of the v2 format: 2 hidden moves, 5 rating, 9 themes, 10 opening, 13 ply, 19 opening tags, 21 oc

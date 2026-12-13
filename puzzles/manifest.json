@@ -158,10 +158,107 @@
    ],
    "r": 2581,
    "n": 15698
+  },
+  "bt": {
+   "name": "Blind tactics",
+   "own": true,
+   "parts": [
+    {
+     "f": "bt-1-122b8a1ebe.json",
+     "n": 7574,
+     "r": 0
+    },
+    {
+     "f": "bt-2-1227a67fe7.json",
+     "n": 7574,
+     "r": 0
+    },
+    {
+     "f": "bt-3-85448d3803.json",
+     "n": 7574,
+     "r": 0
+    },
+    {
+     "f": "bt-4-0b1ba4679c.json",
+     "n": 7574,
+     "r": 0
+    },
+    {
+     "f": "bt-5-e92e8843e5.json",
+     "n": 7573,
+     "r": 0
+    },
+    {
+     "f": "bt-6-afaac0cbe5.json",
+     "n": 7573,
+     "r": 0
+    },
+    {
+     "f": "bt-7-1ddae877f6.json",
+     "n": 7573,
+     "r": 0
+    }
+   ],
+   "n": 53015,
+   "r": 0
+  },
+  "br": {
+   "name": "Blind storm and Blind streak",
+   "own": true,
+   "parts": [
+    {
+     "f": "br-1-1d8999cb50.json",
+     "n": 12000,
+     "r": 0
+    },
+    {
+     "f": "br-2-3105973ecc.json",
+     "n": 12000,
+     "r": 0
+    },
+    {
+     "f": "br-3-1f808394c1.json",
+     "n": 12000,
+     "r": 0
+    },
+    {
+     "f": "br-4-c8bcba78b6.json",
+     "n": 12000,
+     "r": 0
+    }
+   ],
+   "n": 48000,
+   "r": 0
   }
  },
  "starter": {
   "f": "starter-32753d3eb9.json",
   "n": 7353
+ },
+ "btSource": {
+  "generated": "2026-12-13T11:51Z",
+  "source": "Lichess puzzle database (database.lichess.org, CC0) and Lichess game API",
+  "settings": {
+   "min_popularity": 90,
+   "min_plays": 300,
+   "max_rating_deviation": 90,
+   "min_own_moves": 2,
+   "no_theme": "equality",
+   "phase_mix": "70/20/10 middlegame/endgame/opening",
+   "pick": "random (fixed seed), never in puzzles-app.json, the two blind pools never overlap"
+  }
+ },
+ "brSource": {
+  "generated": "2026-12-13T11:51Z",
+  "source": "Lichess puzzle database (database.lichess.org, CC0)",
+  "settings": {
+   "min_popularity": 90,
+   "min_plays": 300,
+   "max_rating_deviation": 90,
+   "min_own_moves": 2,
+   "no_theme": "equality",
+   "phase_mix": "70/20/10 middlegame/endgame/opening",
+   "pick": "random (fixed seed), never in puzzles-app.json, the two blind pools never overlap"
+  }
  }
 }
