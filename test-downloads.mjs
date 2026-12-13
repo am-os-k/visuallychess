@@ -20,6 +20,13 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
 const hits = new Map();
 const count = (re) => [...hits].filter(([p]) => re.test(p)).reduce((s, [, n]) => s + n, 0);
 const PZ = /^\/puzzles-[0-9a-f]+\.json$/, SF = /^\/stockfish-19-lite-single\.wasm$/;
+// dist/_headers as statichost.eu applies it: a path (with * wildcards), then its headers indented
+const rules = [];
+for (const line of readFileSync(join(DIST, '_headers'), 'utf8').split('\n')) {
+  if (/^\S/.test(line)) rules.push({ re: new RegExp(`^${line.trim().replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*')}$`), h: {} });
+  else if (line.trim() && rules.length) { const [k, ...v] = line.trim().split(':'); rules.at(-1).h[k.trim()] = v.join(':').trim(); }
+}
+const headersFor = (path) => Object.assign({ 'Cache-Control': 'no-cache' }, ...rules.filter((r) => r.re.test(path)).map((r) => r.h));
 let server = null;
 function serve() {
   server = createServer((req, res) => {
@@ -27,7 +34,7 @@ function serve() {
     hits.set(path, (hits.get(path) || 0) + 1);
     const file = join(DIST, path.endsWith('/') ? path + 'index.html' : path);
     if (!file.startsWith(DIST) || !existsSync(file) || statSync(file).isDirectory()) { res.writeHead(404); res.end(); return; }
-    res.writeHead(200, { 'Content-Type': TYPES[extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
+    res.writeHead(200, { 'Content-Type': TYPES[extname(file)] || 'application/octet-stream', ...headersFor(path) });
     res.end(readFileSync(file));
   });
   return new Promise((r) => server.listen(PORT, r));
@@ -188,6 +195,27 @@ await page.reload({ waitUntil: 'networkidle0' });
 await settle(page);
 check(await page.evaluate(() => !window.__bt.cur), 'next visit on Home: no puzzles loaded again');
 await upCtx.close();
+
+// ------------------- 11. no offline copy (inside another app): the browser keeps it ---
+const pzName = [...hits.keys()].find((p) => PZ.test(p));
+check(/immutable/.test(headersFor(pzName)['Cache-Control']) && headersFor('/app.js')['Cache-Control'] === 'no-cache'
+  && headersFor('/stockfish-19-lite-single.wasm')['Cache-Control'] === 'no-cache', '_headers: only the puzzle file is kept for good', headersFor(pzName)['Cache-Control']);
+const frameSrv = createServer((q, r) => { r.writeHead(200, { 'Content-Type': 'text/html' }); r.end(`<iframe src="${URL}" width="1200" height="800"></iframe>`); });
+await new Promise((r) => frameSrv.listen(PORT + 2, r));
+const fCtx = b.defaultBrowserContext();   // (a private context keeps its HTTP cache in memory, too small for this file)
+const host = await fCtx.newPage();
+host.on('pageerror', (e) => errors.push(String(e)));
+const inFrame = async () => { await host.goto(`http://localhost:${PORT + 2}/`, { waitUntil: 'networkidle0' }); return host.frames().find((x) => x.url().startsWith(URL)); };
+const pz2 = count(PZ);
+let fr = await inFrame();
+await fr.waitForFunction(() => window.__bt);
+await fr.evaluate(() => window.__bt.showTab('train'));
+await fr.waitForFunction(() => window.__bt.cur, { timeout: 60000 });
+check(await fr.evaluate(() => !navigator.serviceWorker?.controller), 'in a frame: no offline copy');
+fr = await inFrame();
+await fr.waitForFunction(() => window.__bt && window.__bt.cur, { timeout: 60000 });
+check(count(PZ) - pz2 === 1, 'in a frame: opened twice, downloaded once (the browser kept it)', `+${count(PZ) - pz2}`);
+await host.close(); frameSrv.close();
 
 check(!errors.length, `no page errors${errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''}`);
 await b.close();

@@ -12,7 +12,7 @@ const OUT = '../preview';
 rmSync(OUT, { recursive: true, force: true });
 mkdirSync(OUT, { recursive: true });
 for (const f of readdirSync('dist')) {
-  if (f === 'icon.svg' || f === 'puzzles.json' || f === 'puzzles-9f42524024.json') continue;   // unused there
+  if (f === 'icon.svg' || f === 'puzzles.json' || f === 'puzzles-9f42524024.json' || f === '_headers') continue;   // unused there
   if (f.endsWith('.onnx')) { copyFileSync(`dist/${f}`, `${OUT}/${f}.wasm`); continue; }
   copyFileSync(`dist/${f}`, `${OUT}/${f}`);
 }

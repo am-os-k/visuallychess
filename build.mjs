@@ -47,6 +47,12 @@ if (dropHosts.length) {
 if (syncUrl) html = html.replace(/(<meta http-equiv="Content-Security-Policy" content="[^"]*connect-src [^;"]*)/, (m) => `${m} ${new URL(syncUrl).origin}`);
 writeFileSync('dist/index.html', html);
 for (const f of readdirSync('public')) if (!skip.has(f)) copyFileSync(`public/${f}`, `dist/${f}`);
+// Response headers for statichost.eu (https://www.statichost.eu/docs/custom-headers/): a path, then
+// its headers indented. Puzzle files are named by their content, so a name never gets other content:
+// browsers may keep them for a year without asking the server again. That helps where the offline
+// copy (sw.js) doesn't run, such as the browsers inside other apps. Stockfish and Maia are left out:
+// their names would stay the same if their files were ever swapped. (No comments in the file itself.)
+writeFileSync('dist/_headers', '/puzzles-*\n    Cache-Control: public, max-age=31536000, immutable\n');
 const off = Object.keys(FEATURES).filter((k) => !FEATURES[k]);
 const test = Object.keys(FEATURES).filter((k) => FEATURES[k] === 'test');
 console.log(`built dist/ (${stamp}) with ${puzzles} -> ${puzzleFile}${off.length ? `; parked: ${off.join(', ')}` : ''}${test.length ? `; test only: ${test.join(', ')}` : ''}; sync: ${syncUrl || 'not set up'}`);
