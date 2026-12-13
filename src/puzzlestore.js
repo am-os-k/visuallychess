@@ -10,8 +10,13 @@
 // Rare themes are all in part 1 of their pool, so they are over-represented until the whole pool is
 // in. weight(p) = (puzzles of that pool and kind, rare or not, in the whole pool) / (of them loaded)
 // gives each puzzle its real share: main.js picks puzzles and estimates counts with it.
+//
+// The blind modes have pools of their own (December 2026): bt Blind tactics, br Blind storm and streak.
+// Their puzzles are in no other pool, their files say which pool they are (data.pool), and they have
+// no starter share: a blind page loads part 1 of its pool first (open). No rare themes in them.
 const KEY = 'bt.v1.parts';   // { pool: number of its parts this device has fetched }
-export const POOLS = ['vs', 'vl', 'os', 'ol'];
+export const MAIN = ['vs', 'vl', 'os', 'ol'], BLIND = ['bt', 'br'];
+export const POOLS = [...MAIN, ...BLIND];
 /** The pools a puzzle is in: a visualisation pool, an opening pool, or both (as in split_puzzles.mjs). */
 export function poolsOf(p) {
   const out = [];
@@ -48,10 +53,11 @@ export function createStore({ indexUrl, decode, offlineOk, cacheName, say = () =
   }
   function add(data) {
     let n = 0;
+    const own = BLIND.includes(data.pool) ? data.pool : null;
     for (const p of decode(data)) {
       if (byId.has(p.id) || removed.has(p.id)) continue;
-      p.pools = poolsOf(p);
-      p.rare = p.themes.some((t) => rare.has(t));
+      p.pools = own ? [own] : poolsOf(p);
+      p.rare = !own && p.themes.some((t) => rare.has(t));
       byId.set(p.id, p); list.push(p); n++;
       for (const x of p.pools) cnt[x][p.rare ? 'r' : 'n']++;
     }
@@ -79,20 +85,28 @@ export function createStore({ indexUrl, decode, offlineOk, cacheName, say = () =
   return {
     list,
     byId,
-    /** Index, starter set and the parts this device had (all = every part: tests, old results). */
+    /** Index, starter set and the parts of the visualisation and opening pools this device had
+     *  (all = every part of every pool, the blind ones too: tests). */
     async start({ all = false } = {}) {
       const ix = await getIndex();
-      await load([ix.starter.f, ...POOLS.flatMap((p) => wanted(p, all).map((x) => x.f))], 'Loading puzzles…');
+      await load([ix.starter.f, ...(all ? POOLS : MAIN).flatMap((p) => wanted(p, all).map((x) => x.f))], 'Loading puzzles…');
       return list;
     },
-    /** Every part of every pool. */
+    /** A blind pool: the parts this device had, or its first part (all = every part: tests). */
+    async open(pool, { all = false } = {}) {
+      await getIndex();
+      await load(wanted(pool, all).map((x) => x.f), 'Loading puzzles…');
+      if (!this.loaded(pool) && parts(pool).length) await this.more(pool);
+      return list;
+    },
+    /** Every part of the visualisation and opening pools (old results: upgradeWithPuzzles). */
     async loadAll() {
       const ix = await getIndex();
-      await load([ix.starter.f, ...POOLS.flatMap((p) => parts(p).map((x) => x.f))], 'Loading all puzzles…');
-      for (const p of POOLS) want[p] = parts(p).length;
+      await load([ix.starter.f, ...MAIN.flatMap((p) => parts(p).map((x) => x.f))], 'Loading all puzzles…');
+      for (const p of MAIN) want[p] = parts(p).length;
       remember();
     },
-    get allLoaded() { return !!index && POOLS.every((p) => this.complete(p)); },
+    get allLoaded() { return !!index && MAIN.every((p) => this.complete(p)); },
     /** Every part of this pool is in. */
     complete(pool) { return !!index && parts(pool).every((x) => files.has(x.f)); },
     /** Parts of this pool still to load. */
@@ -104,7 +118,7 @@ export function createStore({ indexUrl, decode, offlineOk, cacheName, say = () =
       await getIndex();
       const next = parts(pool).find((x) => !files.has(x.f));
       if (!next) return 0;
-      const n = await load([next.f]);
+      const n = await load([next.f], BLIND.includes(pool) && !this.loaded(pool) ? 'Loading puzzles…' : undefined);
       want[pool] = Math.max(want[pool] || 0, parts(pool).indexOf(next) + 1);
       // a pool now in use also gets its eager parts
       await load(parts(pool).filter((x) => x.eager).map((x) => x.f));

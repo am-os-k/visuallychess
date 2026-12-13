@@ -4,14 +4,19 @@
 //   node build.mjs                          the puzzles in puzzles/ as they are
 //   node build.mjs path/to/puzzles-app.json  first adds that file's new puzzles to puzzles/ (and lists
 //                                            the ones it no longer has as removed): tools/split_puzzles.mjs
+//   node build.mjs puzzles-app.json blind-tactics-app.json blind-runs-app.json
+//                                            the same for each file given (the blind pools' files, by
+//                                            their kind field; the main file first)
 import * as esbuild from 'esbuild';
 import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { FEATURES } from './src/features.js';
 import { SYNC_URL } from './src/sync-config.js';
-import { split, listed, DIR } from './tools/split_puzzles.mjs';
-const puzzles = process.argv[2];
-if (puzzles) split(puzzles);
+import { split, splitBlind, kindOf, listed, DIR } from './tools/split_puzzles.mjs';
+const inputs = process.argv.slice(2).filter((a) => !a.startsWith('--'));
+for (const f of [...inputs.filter((x) => !kindOf(x)), ...inputs.filter((x) => kindOf(x))]) {
+  if (kindOf(f)) splitBlind(f); else split(f, { fresh: process.argv.includes('--fresh') });
+}
 if (!existsSync(`${DIR}/manifest.json`)) throw new Error(`no ${DIR}/manifest.json: run node build.mjs path/to/puzzles-app.json once`);
 rmSync('dist', { recursive: true, force: true });
 mkdirSync('dist/puzzles', { recursive: true });

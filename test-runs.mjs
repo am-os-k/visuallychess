@@ -29,18 +29,17 @@ check(progressSince(m, 15).pzruns.length === 1 && counts(m).pzruns === 3, 'sync 
 // ---------------------------------------------------------------- curves ---
 check(CURVES.storm.reduce((s, [, n]) => s + n, 0) === 137 && CURVES.streak.reduce((s, [, n]) => s + n, 0) === 149, 'Lichess curves: 137 storm, 149 streak puzzles');
 check(String(band(1050)) === '1000,1100' && String(band(1900)) === '1830,2000' && String(band(2799)) === '2650,2800', 'rating bands around the targets', `${band(1050)} ${band(1900)} ${band(2799)}`);
-// every puzzle of the starter set and the pool parts (dist/puzzles/, each file with its own field list)
-const pz = [], seenId = new Set();
-for (const file of readdirSync('dist/puzzles').filter((f) => /^(starter|v[sl]-\d+|ol-\d+)-[0-9a-f]+\.json$/.test(f))) {
-  const data = JSON.parse(readFileSync(`dist/puzzles/${file}`, 'utf8')), f = data.fields;
-  const [id, ss, hid, st, rating, color] = ['id', 'solution', 'hidden', 'start', 'rating', 'color'].map((k) => f.indexOf(k));
-  for (const r of data.rows) if (!seenId.has(r[id])) {
-    seenId.add(r[id]);
-    pz.push({ id: r[id], ss: r[ss], hlen: r[hid] ? 1 : 0, st: r[st] || '', rating: r[rating], color: r[color] === 'w' ? 'white' : 'black' });
-  }
-}
+// their own pool (br, December 2026): the parts of the puzzle index (lean rows, read by field name)
+const index = JSON.parse(readFileSync(`dist/puzzles/${readdirSync('dist/puzzles').find((f) => /^index-.*\.json$/.test(f))}`, 'utf8'));
+const rowsOf = (f) => { const d = JSON.parse(readFileSync(`dist/puzzles/${f}`, 'utf8')); const F = Object.fromEntries(d.fields.map((n, i) => [n, i])); return d.rows.map((r) => ({ r, F })); };
+const pz = (index.pools.br?.parts || []).flatMap((x) => rowsOf(x.f)).map(({ r, F }) => ({ id: r[F.id], ss: r[F.solution], hlen: r[F.hidden] ? 1 : 0, st: '', rating: r[F.rating], color: r[F.color] === 'w' ? 'white' : 'black' }));
 const pool = pz.filter(eligible);
-check(pool.length > 80000 && pool.every((p) => p.ss.split(' ').length >= 3), 'pool: only puzzles with at least two moves of yours', String(pool.length));
+check(pool.length === pz.length && pool.length >= 40000 && pool.every((p) => p.ss.split(' ').length >= 3), 'pool: its own, only puzzles with at least two moves of yours', String(pool.length));
+const own = (p) => (p.ss.split(' ').length + 1) / 2, cap = (r) => (r < 1100 ? 2 : r < 1270 ? 3 : r < 2100 ? 4 : 5);
+check(pool.every((p) => own(p) <= cap(p.rating) && p.rating >= 1000 && p.rating < 2800), 'longest puzzle per rating: 2 moves below 1100, 3 below 1270, 4 below 2100, then 5');
+check(pool.filter((p) => p.rating < 1100).length >= 5000 && pool.some((p) => p.rating >= 1270 && own(p) === 4) && pool.some((p) => p.rating >= 2100 && own(p) === 5), 'most of them low (1000–1100 the most), 4- and 5-move puzzles higher up');
+const mainIds = new Set([index.starter.f, ...['vs', 'vl', 'os', 'ol'].flatMap((q) => index.pools[q].parts.map((x) => x.f))].flatMap((f) => rowsOf(f).map(({ r }) => r[0])));
+check(!pool.some((p) => mainIds.has(p.id)), 'none of them in Visualisation tactics or Opening');
 for (const mode of ['storm', 'streak']) {
   const run = pickRun(pool, mode, { color: mode === 'storm' ? 'black' : null });
   const n = CURVES[mode].reduce((s, [, k]) => s + k, 0);

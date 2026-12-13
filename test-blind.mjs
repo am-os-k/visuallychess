@@ -83,9 +83,16 @@ c = await C(page);
 check(boardOf(c.boardFen) === boardOf(c.fen) && !c.blind && c.lastMove?.length === 2, 'then the opponent\'s move, marked, with the pieces in view', c.lastMove?.join());
 check(c.line.length === 1 && (await page.$$eval('#moves .m', (ms) => ms.filter((m) => !m.classList.contains('muted')).length)) === 1, 'the move list shows that move');
 await page.screenshot({ path: '/tmp/blind-start.png' });
-// the whole pool
-const pool = await page.evaluate(() => { const P = window.__bt.pool(undefined, null, false, undefined, 'blind'); return { n: P.length, ok: P.every((p) => p.solution.length >= 3 && (p.hlen > 0 || p.st)) }; });
-check(pool.n > 80000 && pool.ok, 'pool: puzzles with at least two moves of yours', String(pool.n));
+// the whole pool: its own (bt, December 2026), never a puzzle of Visualisation tactics or Opening
+const pool = await page.evaluate(() => {
+  const P = window.__bt.pool(undefined, null, false, undefined, 'blind');
+  const vis = [6, 12].flatMap((h) => window.__bt.pool(h, null, false, undefined, 'tactics')).concat(window.__bt.pool(undefined, null, false, null, 'opening'));
+  return { n: P.length, all: window.__bt.parts.blind, own: P.every((p) => p.pools.join() === 'bt'), vis: vis.filter((p) => p.pools.includes('bt')).length,
+    ok: P.every((p) => p.solution.length >= 3 && (p.hlen > 0 || p.st)), ph: P.reduce((a, p) => { a[p.ph]++; return a; }, { m: 0, o: 0, e: 0 }) };
+});
+check(pool.n > 0.9 * pool.all && pool.all > 0 && pool.own && pool.ok, 'pool: its own puzzles (bt), at least two moves of yours', `${pool.n} of ${pool.all}`);
+check(pool.vis === 0, 'none of them in Visualisation tactics or Opening');
+check(pool.ph.m > pool.ph.e && pool.ph.e > pool.ph.o && pool.ph.o > 0, 'middlegame, endgame and opening puzzles (Lichess phase tags)', JSON.stringify(pool.ph));
 
 // --- your first move: the pieces go, the reply at once with an arrow ---
 await type(page, await right(page));
@@ -137,7 +144,22 @@ await wait(100);
 const before = await page.evaluate(() => ({ diff: (JSON.parse(localStorage.getItem('bt.v1.settings')) || {}).diff ?? '0' }));
 await page.click('.tune[data-tune=train]');
 await wait(100);
-check(!(await vis(page, '#ss-plies')) && await vis(page, '#set-diff') && await vis(page, '#set-mg'), 'Blind tactics settings: no hidden plies, the rest is there');
+check(!(await vis(page, '#ss-plies')) && await vis(page, '#set-diff') && !(await vis(page, '#set-mg')) && await vis(page, '#ph-dual'), 'Blind tactics settings: no hidden plies, a phase mix instead of the middlegame share');
+check(await page.$eval('#ph-range-val', (e) => e.textContent) === 'mid 70 · open 10 · end 20', 'phase mix: 70 / 10 / 20 to begin with', await page.$eval('#ph-range-val', (e) => e.textContent));
+check(/middlegame, .* opening, .* endgame/.test(await page.$eval('#pool-count', (e) => e.textContent)), 'and the pool by phase', await page.$eval('#pool-count', (e) => e.textContent));
+await page.screenshot({ path: '/tmp/blind-settings.png' });
+// the phase mix decides which phase comes (all of one phase: only that one while it has fresh puzzles)
+const setPh = (lo, hi) => page.evaluate((a, b2) => { for (const [id, v] of [['ph-lo', a], ['ph-hi', b2]]) { const e = document.getElementById(id); e.value = v; e.dispatchEvent(new Event('change')); } }, lo, hi);
+const phases = () => page.evaluate(() => { const n = { m: 0, o: 0, e: 0 }; for (let i = 0; i < 40; i++) n[window.__bt.choose().p.ph]++; return n; });
+await setPh(0, 0);
+const allE = await phases();
+await setPh(0, 100);
+const allO = await phases();
+await setPh(70, 80);
+const mix = await phases();
+check(allE.e === 40 && allO.o === 40, 'phase mix 0/0/100: endgames only; 0/100/0: openings only', `${JSON.stringify(allE)} ${JSON.stringify(allO)}`);
+check(mix.m > mix.e && mix.m + mix.o + mix.e === 40, '70/10/20: mostly middlegames', JSON.stringify(mix));
+check(JSON.stringify((await page.evaluate(() => JSON.parse(localStorage.getItem('bt.v1.settings')))).bPhase) === '{"lo":70,"hi":80}', 'kept in the settings');
 check(await page.$eval('.tune[data-tune=train]', (e) => e.getAttribute('aria-label')) === 'Blind tactics settings', 'its settings button is named');
 await page.select('#set-diff', '300');
 await page.click('#set-side button[data-v="black"]');

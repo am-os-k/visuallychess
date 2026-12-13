@@ -74,7 +74,10 @@ const DEFAULTS = { plies: 6, diff: '0', rmin: 1000, rmax: 2000, bmin: 1500, bmax
   // Tactics uses themes / tOpenFilter / bmin–bmax, Opening uses oThemes / openFilter / oBmin–oBmax.
   tOpenFilter: null, oThemes: [], oBmin: 1500, oBmax: 3200,
   // Tactics → Blind tactics (December 2026) has its own copy of the Tactics filters (no hidden plies)
-  bDiff: '0', bRmin: 1000, bRmax: 2000, bMg: 60, bSide: 'any', bThemes: [], bOpenFilter: null, bBmin: 1500, bBmax: 3200, bInfo: false,
+  bDiff: '0', bRmin: 1000, bRmax: 2000, bSide: 'any', bThemes: [], bOpenFilter: null, bBmin: 1500, bBmax: 3200, bInfo: false,
+  // Blind tactics: phase mix, one slider with two dots (%): middlegame up to lo, opening from lo to hi,
+  // endgame from hi (Lichess's own phase tags). Its own puzzle pool is 70 / 20 / 10 middlegame / endgame / opening.
+  bPhase: { lo: 70, hi: 80 },
   // Rated or casual puzzles, per mode (December 2026): casual ones never change the rating
   tCasual: false, oCasual: false, bCasual: false,
   hints: {},          // first-open tips per section that were closed with ✕ ({ train: true, … })
@@ -117,7 +120,7 @@ function migrateSettings() {
     settings.opSplit2 = 1;
   }
   if (!settings.bSplit) {   // Blind tactics (December 2026): starts with the Tactics difficulty, share and blunderer range
-    Object.assign(settings, { bDiff: settings.diff, bRmin: settings.rmin, bRmax: settings.rmax, bMg: settings.mgShare,
+    Object.assign(settings, { bDiff: settings.diff, bRmin: settings.rmin, bRmax: settings.rmax,
       bBmin: settings.bmin, bBmax: settings.bmax });
     settings.bSplit = 1;
   }
@@ -311,7 +314,14 @@ function lookFor(el) {
 function applyBoardLook() { applyInputPrefs(); document.body.classList.toggle('compact-moves', settings.moveRows === 'compact'); lookFor(boardEl); for (const id of ['eg-board', 'gm-board', 'pl-board', 'dr-board', 'rn-board']) { const el = document.getElementById(id); if (el) lookFor(el); } }
 
 // ------------------------------------------------------------------ puzzles --
-let PUZZLES = [];
+// The puzzles loaded so far (src/puzzlestore.js), by the pools they come from:
+let PUZZLES = [];   // Visualisation tactics + Opening: the starter set and parts of vs, vl, os, ol
+let BLIND = [];     // Blind tactics: its own pool (bt) since December 2026
+let RUNS = [];      // Blind storm + streak: their own pool (br, no game info)
+// The pools never share a puzzle, so playing blind never uses up a visualisation puzzle.
+const puzzlesOf = (mode = trainMode) => (mode === 'blind' ? BLIND : PUZZLES);
+/** What a mode loads: 'main' (starter set + visualisation/opening parts), 'bt' or 'br' (a blind pool). */
+const kindOf = (mode = trainMode) => (mode === 'blind' ? 'bt' : mode === 'storm' || mode === 'streak' ? 'br' : 'main');
 let cur = null;   // current puzzle state
 
 // Opening mode: lens = the game lengths to pick from (plies from move 1, up to and including the
@@ -334,7 +344,7 @@ const FK = {
     diff: 'diff', rmin: 'rmin', rmax: 'rmax', mg: 'mgShare', side: 'side' },
   opening: { themes: 'oThemes', open: 'openFilter', bmin: 'oBmin', bmax: 'oBmax', info: 'oInfo', casual: 'oCasual', diff: 'opDiff' },
   blind: { themes: 'bThemes', open: 'bOpenFilter', bmin: 'bBmin', bmax: 'bBmax', info: 'bInfo', casual: 'bCasual',
-    diff: 'bDiff', rmin: 'bRmin', rmax: 'bRmax', mg: 'bMg', side: 'bSide' },
+    diff: 'bDiff', rmin: 'bRmin', rmax: 'bRmax', side: 'bSide' },   // (no middlegame share: settings.bPhase)
 };
 const fk = (mode = trainMode) => FK[mode] || FK.tactics;
 // the keys behind the Tactics settings panel: Blind tactics' own while it is on, else Tactics'
@@ -355,7 +365,8 @@ function pool(h = tacticsNs()[0], useRange = null, ignoreOpening = false, lens =
   const side = opening ? 'any' : settings[k.side];
   const bmin = settings[k.bmin], bmax = settings[k.bmax], of = ignoreOpening ? null : settings[k.open];
   const rmin = settings[k.rmin], rmax = settings[k.rmax];
-  const key = JSON.stringify([PUZZLES.length, mode === 'opening' || mode === 'blind' ? mode : 'tactics', opening ? [lens, settings.bookMin] : blind ? 0 : h,
+  const src = puzzlesOf(mode);
+  const key = JSON.stringify([src.length, mode === 'opening' || mode === 'blind' ? mode : 'tactics', opening ? [lens, settings.bookMin] : blind ? 0 : h,
     themes, side, bmin, bmax, of, of?.kind === 'rep' ? settings.rep : null, useRange ? [rmin, rmax] : null], noCaches);
   const hit = poolCache.get(key);
   if (hit) return hit;
@@ -363,7 +374,7 @@ function pool(h = tacticsNs()[0], useRange = null, ignoreOpening = false, lens =
   const L = lens && new Set(lens);
   // Tactics never start from the initial position (a puzzle whose hidden moves reach back to move 1
   // at this number of hidden plies): those games belong to opening training.
-  const out = PUZZLES.filter((p) => (opening ? wholeGameClean(p) && bookOk(p) && p.ply >= OP_MIN && (!L || L.has(p.ply)) : blind ? blindOk(p) : p.hlen >= h && p.ply > h)
+  const out = src.filter((p) => (opening ? wholeGameClean(p) && bookOk(p) && p.ply >= OP_MIN && (!L || L.has(p.ply)) : blind ? blindOk(p) : p.hlen >= h && p.ply > h)
     && p.blundererRating >= bmin && p.blundererRating <= bmax
     && (side === 'any' || p.color === side)
     && (ignoreOpening || openingMatches(p, of, settings.rep))
@@ -415,10 +426,21 @@ function choosePuzzle() {
   else {
     // Tactics: middlegame or endgame first (Tactics settings → Middlegame share), then a fresh
     // puzzle of that side; when that side has none left in the round, the other side fills in.
-    const mg = Math.random() * 100 < settings[fk().mg];
-    const side = (arr, m) => arr.filter((p) => p.eg !== m);
-    const fresher = blind ? fresh.filter((p) => !seen.has(p.id)) : [];
-    for (const take of [() => side(fresher, mg), () => side(fresher, !mg), () => side(fresh, mg), () => side(fresh, !mg), () => side(P, mg), () => P]) {
+    // Blind tactics: a phase first (Blind tactics settings → Phase mix), then a fresh puzzle of it;
+    // when it has none left in the round, the other phases fill in (the bigger share first).
+    let tries;
+    if (blind) {
+      const { lo, hi } = settings.bPhase, w = { m: lo, o: hi - lo, e: 100 - hi }, r = Math.random() * 100;
+      const first = r < lo ? 'm' : r < hi ? 'o' : 'e';
+      const order = [first, ...['m', 'e', 'o'].filter((x) => x !== first).sort((a, b) => w[b] - w[a])];
+      const of = (arr, ph) => () => arr.filter((p) => p.ph === ph);
+      tries = [...order.map((ph) => of(fresh, ph)), ...order.map((ph) => of(P, ph)), () => P];
+    } else {
+      const mg = Math.random() * 100 < settings[fk().mg];
+      const side = (arr, m) => () => arr.filter((p) => p.eg !== m);
+      tries = [side(fresh, mg), side(fresh, !mg), side(P, mg), () => P];
+    }
+    for (const take of tries) {
       const a = take();
       if (a.length) { P = a; break; }
     }
@@ -560,7 +582,7 @@ function setTrainMode(m) {
   cur = curByMode[m];
   renderOpView();
   renderTuneGroups();
-  if (!cur) { if (PUZZLES.length) nextPuzzle(); return; }
+  if (!cur) { if (puzzlesOf().length) nextPuzzle(); return; }   // (else showTab loads them)
   // settings changed while on another tab: a puzzle not started yet that no longer fits is replaced
   if (!cur.rated && !cur.done && !fitsSettings(cur)) { nextPuzzle(); return; }
   // bring back where this mode was
@@ -597,7 +619,8 @@ function paintDual(pre) {
   const at = (v) => `calc(${((v - min) / (max - min)) * 100}% + ${(0.5 - (v - min) / (max - min)) * 18}px)`;   // centre of a dot (18 px)
   const f = $(`${pre}-fill`);
   f.style.left = at(lo); f.style.width = `calc(${at(hi)} - ${at(lo)})`;
-  $(`${pre}-range-val`).textContent = pre === 'op' ? `${lo}–${hi} plies` : lo === hi ? `${lo} (${pliesText(lo)})` : `${lo}–${hi}`;
+  $(`${pre}-range-val`).textContent = pre === 'op' ? `${lo}–${hi} plies` : pre === 'ph' ? `mid ${lo} · open ${hi - lo} · end ${100 - hi}`
+    : lo === hi ? `${lo} (${pliesText(lo)})` : `${lo}–${hi}`;
 }
 let opCounts = [];
 // The length picker's label and count (b: the slider's stop while dragging, or the setting).
@@ -630,7 +653,7 @@ function votePuzzle(v) {
 }
 
 function nextPuzzle() {
-  if (!PUZZLES.length) { ensurePuzzles(); return; }   // (the next puzzle comes once they are in)
+  if (!puzzlesOf().length) { ensurePuzzles(kindOf()); return; }   // (the next puzzle comes once they are in)
   const c = choosePuzzle();
   if (!c) {
     cur = null;
@@ -999,7 +1022,7 @@ function renderModeFilters() {
 }
 // "Settings · 1,234 puzzles" at the top while the settings are open: changes with every choice.
 function renderCount() {
-  if (!PUZZLES.length) return;
+  if (!puzzlesOf().length) return;
   const e = est(pool());
   $('ss-count-train').textContent = `· ${fmtEst(e)} puzzle${e.n === 1 ? '' : 's'}`;
 }
@@ -1016,10 +1039,22 @@ function renderTacticsSettings() {
   $('set-diff').value = settings[k.diff];
   $('custom-range').hidden = settings[k.diff] !== 'custom';
   $('set-rmin').value = settings[k.rmin]; $('set-rmax').value = settings[k.rmax];
-  $('set-mg').value = settings[k.mg]; $('set-mg-val').textContent = mgText(settings[k.mg]);
+  const blind = m === 'blind';
+  $('mg-row').hidden = blind; $('ph-row').hidden = !blind;
+  $('mg-note-text').textContent = blind
+    ? 'Middlegame up to the left dot, opening between the dots, endgame from the right one (Lichess\'s own phase tags). When a phase has no new puzzles left, the others fill in.'
+    : 'The rest are endgames. Puzzles from the opening phase count as middlegame. When one side has no new puzzles left, the other side fills in.';
+  if (blind) setDual('ph', settings.bPhase);
+  else { $('set-mg').value = settings[k.mg]; $('set-mg-val').textContent = mgText(settings[k.mg]); }
   $('set-side').innerHTML = sideSeg(settings[k.side]);
-  const P = pool(undefined, null, false, undefined, m), mid = est(P.filter((p) => !p.eg), m), end = est(P.filter((p) => p.eg), m);
-  $('pool-count').textContent = `Now: ${fmtEst(mid)} middlegame, ${fmtEst(end)} endgame.`;
+  const P = pool(undefined, null, false, undefined, m);
+  if (blind) {
+    const [mid, op, end] = ['m', 'o', 'e'].map((x) => fmtEst(est(P.filter((p) => p.ph === x), m)));
+    $('pool-count').textContent = `Now: ${mid} middlegame, ${op} opening, ${end} endgame.`;
+  } else {
+    const mid = est(P.filter((p) => !p.eg), m), end = est(P.filter((p) => p.eg), m);
+    $('pool-count').textContent = `Now: ${fmtEst(mid)} middlegame, ${fmtEst(end)} endgame.`;
+  }
 }
 
 // opening games, and how many of them pass the unusual-openings setting (counted once per setting)
@@ -1049,7 +1084,7 @@ function changed(restartIfFresh) {
   renderRating();
   applyBoardLook();
   applyKeypad();
-  if (!cur && PUZZLES.length) { nextPuzzle(); return; }
+  if (!cur && puzzlesOf().length) { nextPuzzle(); return; }
   if (restartIfFresh && cur && !cur.rated && !cur.done) {
     if (fitsSettings(cur)) startPuzzle(cur.p, cur.N);
     else nextPuzzle();
@@ -1072,6 +1107,10 @@ function bindSettings() {
   }
   $('set-mg').oninput = (e) => { $('set-mg-val').textContent = mgText(e.target.value); };
   $('set-mg').onchange = (e) => { settings[tk().mg] = Number(e.target.value); changed(false); };
+  for (const k of ['lo', 'hi']) {   // Blind tactics: phase mix
+    $(`ph-${k}`).oninput = () => paintDual('ph');
+    $(`ph-${k}`).onchange = () => { settings.bPhase = readDual('ph'); changed(false); };
+  }
   $('set-side').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; settings[tk().side] = b.dataset.v; changed(true); };
   $('op-diff').onchange = (e) => { settings.opDiff = e.target.value; changed(false); };
   $('set-rated').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; settings[fk().casual] = b.dataset.v === 'casual'; changed(false); };
@@ -1377,11 +1416,8 @@ function drawChart(svgId, legendId, series, empty) {
 // A backup file = progress + settings (progress-model.js makeBackup). Opening one shows what it
 // would add, then merges (default) or replaces. The same merge runs for other open tabs and, later,
 // for a sync server; only the way the backup travels would differ.
-let PUZZLE_BY_ID = null, storageKept = null;
-function puzzleById(id) {
-  if (!PUZZLE_BY_ID && PUZZLES.length) PUZZLE_BY_ID = new Map(PUZZLES.map((p) => [p.id, p]));
-  return PUZZLE_BY_ID?.get(id);
-}
+let storageKept = null;
+const puzzleById = (id) => store.byId.get(id);   // (every puzzle loaded, of any pool)
 function puzzleRd(id) { return puzzleById(id)?.rd; }
 // an opening puzzle's game length (plies from move 1), for the old warm-up results (deriveRatings)
 function puzzlePly(id) { return puzzleById(id)?.ply; }
@@ -1714,7 +1750,8 @@ function showTab(name, back = null) {
   if (name === 'drills') drillsUI.show(); else drillsUI.hide();
   if (name === 'memo') memoUI?.show(); else memoUI?.hide();
   if (RUN_TABS.has(name)) runsUI.show(name); else runsUI.hide();
-  if (TRAIN_TABS[name] || RUN_TABS.has(name)) ensurePuzzles();
+  if (RUN_TABS.has(name)) ensurePuzzles('br');
+  else if (TRAIN_TABS[name]) ensurePuzzles(kindOf(TRAIN_TABS[name]));
   if (name === 'install') installUI.render();
   if (TRAIN_TABS[name]) cg.redrawAll();   // (a redraw of a hidden board would draw NaN arrows)
   if (name === 'stats') { if (!back || stView.op == null) initStatsViews(); renderStats(); }   // back: the views you picked stay
@@ -1942,7 +1979,7 @@ function bind() {
     closeSettings: () => setTune('games', false), layout: gamesLayout });
   drillsUI = initDrills({ settings, save: saveSettings, get progress() { return progress; }, saveProgress, boardLook: lookFor });
   runsUI = initRuns({ settings, save: saveSettings, get progress() { return progress; }, saveProgress, boardLook: lookFor,
-    puzzles: () => PUZZLES, seen: () => ({ has: (id) => seen.has(id) || seenB.has(id) }),
+    puzzles: () => RUNS, seen: () => ({ has: (id) => seen.has(id) || seenB.has(id) }),
     weight: (p) => store.weight(p), more: () => refillRuns(true) });
   installUI = initInstall();
   $('op-plies').oninput = (e) => showOpBin(opStops()[Number(e.target.value)]);
@@ -2004,6 +2041,8 @@ class Puzzle {
   get solution() { return this._s || (this._s = this.ss.split(' ')); }
   get start() { return this.st ? this.st.split(' ') : []; }
   get eg() { return this._eg ?? (this._eg = this.themes.includes('endgame')); }   // endgame side of the Middlegame share
+  /** Lichess's phase tag: 'm' middlegame, 'o' opening, 'e' endgame (Blind tactics' phase mix). */
+  get ph() { return this._ph ?? (this._ph = this.themes.includes('endgame') ? 'e' : this.themes.includes('opening') ? 'o' : 'm'); }
 }
 // puzzles.json comes in two shapes: version 1 (one object per puzzle, readable) and
 // version 2 (compact rows with shared theme/opening tables, for the hosted app).
@@ -2013,20 +2052,31 @@ function decodePuzzles(data) {
     return data.puzzles.map(({ hidden, solution, start, bookMin, ...o }) => make({ ...o, hs: hidden.join(' '),
       hlen: hidden.length, ss: solution.join(' '), st: (start || []).join(' '), bm: bookMin ?? null }));
   }
-  const { themes, openings, tags } = data;
+  // Rows are read by field name (data.fields), so a file can leave out what it doesn't have (the
+  // Blind storm + streak pool: no game info, no opening).
+  const { themes, openings = [], tags = [] } = data;
+  const F = {};
+  (data.fields || V2_FIELDS).forEach((n, i) => { F[n] = i; });
+  const at = (r, n, d) => (F[n] === undefined || r[F[n]] == null ? d : r[F[n]]);
   const themeLists = new Map();   // many puzzles share the same theme set
   return data.rows.map((r) => {
-    const tk = r[9].join(',');
+    const ti = at(r, 'themes', []), tk = ti.join(',');
     let th = themeLists.get(tk);
-    if (!th) { th = r[9].map((i) => themes[i]); themeLists.set(tk, th); }
-    let hlen = r[2] ? 1 : 0; for (let i = 0; i < r[2].length; i++) if (r[2].charCodeAt(i) === 32) hlen++;   // 0 = opening-only puzzle
-    return make({ id: r[0], fen: r[1], hs: r[2], hlen, ss: r[3],
-      color: r[4] === 'w' ? 'white' : 'black', rating: r[5], rd: r[6], popularity: r[7], plays: r[8],
-      themes: th, opening: openings[r[10]], eco: r[11], game: r[12], ply: r[13],
-      speed: r[14], clock: r[15], date: r[16], blundererRating: r[17], solverRating: r[18],
-      openingTags: r[19].length ? r[19].map((i) => tags[i]) : [], st: r[20] || '', oc: r[21], bm: r[22] ?? null });
+    if (!th) { th = ti.map((i) => themes[i]); themeLists.set(tk, th); }
+    const hs = at(r, 'hidden', ''), tg = at(r, 'openingTags', []);
+    let hlen = hs ? 1 : 0; for (let i = 0; i < hs.length; i++) if (hs.charCodeAt(i) === 32) hlen++;   // 0 = opening-only puzzle
+    return make({ id: r[F.id], fen: r[F.fen], hs, hlen, ss: at(r, 'solution', ''),
+      color: at(r, 'color', 'w') === 'w' ? 'white' : 'black', rating: at(r, 'rating', 1500), rd: at(r, 'rd', null),
+      popularity: at(r, 'popularity', null), plays: at(r, 'plays', null), themes: th,
+      opening: F.opening === undefined ? '' : openings[r[F.opening]] ?? '', eco: at(r, 'eco', ''), game: at(r, 'game', ''),
+      ply: at(r, 'ply', 0), speed: at(r, 'speed', ''), clock: at(r, 'clock', ''), date: at(r, 'date', ''),
+      blundererRating: at(r, 'blundererRating', null), solverRating: at(r, 'solverRating', null),
+      openingTags: tg.length ? tg.map((i) => tags[i]) : [], st: at(r, 'start', ''), oc: at(r, 'openingOnly', 0), bm: at(r, 'bookMin', null) });
   });
 }
+// The fields of a version-2 row, for files written before they listed them
+const V2_FIELDS = ['id', 'fen', 'hidden', 'solution', 'color', 'rating', 'rd', 'popularity', 'plays', 'themes', 'opening', 'eco',
+  'game', 'ply', 'speed', 'clock', 'date', 'blundererRating', 'solverRating', 'openingTags', 'start', 'openingOnly', 'bookMin'];
 
 // Installable/offline only where service workers are allowed (not inside previews).
 const offlineOk = (() => { try { return 'serviceWorker' in navigator && window.isSecureContext && window.top === window.self; } catch { return false; } })();
@@ -2065,9 +2115,10 @@ function updateReady() {
 }
 
 // ----------------------------------------------------------- puzzle parts --
-// The puzzles come in parts (src/puzzlestore.js, tools/split_puzzles.mjs): a puzzle page (Visualisation
-// tactics, Blind tactics, Opening, Blind storm and Blind streak) first loads the starter set and the
-// parts this device fetched before; refill() fetches the next part of a pool when you run low on fresh
+// The puzzles come in parts (src/puzzlestore.js, tools/split_puzzles.mjs): Visualisation tactics and
+// Opening first load the starter set and the parts of their pools this device fetched before; Blind
+// tactics and Blind storm / streak have pools of their own (bt, br) and load the parts of theirs it
+// fetched before, at first part 1. refill() fetches the next part of a pool when you run low on fresh
 // puzzles near your rating. A visitor who only reads the home page, plays endgames or games, or does
 // drills downloads no puzzles. Every file is kept in the offline copy, so it downloads once.
 // The installed app gets the first part of every pool at start and fetches the next part early (see
@@ -2077,49 +2128,56 @@ const DATA_CACHE = 'bt-data';   // the same name as in sw.js
 const store = createStore({ indexUrl: typeof __PUZZLE_INDEX__ !== 'undefined' ? __PUZZLE_INDEX__ : 'puzzles/index.json',
   decode: decodePuzzles, offlineOk, cacheName: DATA_CACHE, say: (t) => loadingMsg(t) });
 const testAll = () => { try { return !!navigator.webdriver && !localStorage.getItem('bt.test.parts'); } catch { return false; } };
-let puzzlesLoading = null;
-/** Resolves true once the puzzles are in (at once if they are), false if they couldn't load. */
-function ensurePuzzles() {
-  if (PUZZLES.length) return Promise.resolve(true);
-  if (!puzzlesLoading) {
-    // old results need every puzzle once (upgradeWithPuzzles)
-    puzzlesLoading = store.start({ all: testAll() || needsPuzzleUpgrade() }).then(() => { puzzlesIn(); return true; }, (err) => {
-      puzzlesLoading = null;   // the next puzzle page tries again
+const puzzlesLoading = {}, isIn = { main: () => PUZZLES.length > 0, bt: () => BLIND.length > 0, br: () => RUNS.length > 0 };
+/** Resolves true once the puzzles of a kind (kindOf) are in (at once if they are), false if they
+ *  couldn't load. 'main': the starter set and the visualisation / opening parts this device had;
+ *  'bt', 'br': a blind pool (the parts this device had; at first part 1). */
+function ensurePuzzles(kind = 'main') {
+  if (isIn[kind]()) return Promise.resolve(true);
+  if (!puzzlesLoading[kind]) {
+    // old results need every visualisation and opening puzzle once (upgradeWithPuzzles)
+    const go = kind === 'main' ? store.start({ all: testAll() || needsPuzzleUpgrade() }) : store.open(kind, { all: testAll() });
+    puzzlesLoading[kind] = go.then(() => { puzzlesIn(kind); return true; }, (err) => {
+      puzzlesLoading[kind] = null;   // the next puzzle page tries again
       loadingMsg(`Couldn't load the puzzles (${err.message}).`);
       return false;
     });
   }
-  return puzzlesLoading;
+  return puzzlesLoading[kind];
 }
 /** Every part (old results from an old backup). */
 function ensureAllPuzzles() {
   return ensurePuzzles().then((ok) => ok && store.loadAll().then(() => { puzzlesAdded(); return true; }, () => false));
 }
 function loadingMsg(text) { if (!cur) $('status').textContent = text; runsUI?.loading(text); }
-// The first puzzles are in: fill in what was waiting for them.
-function puzzlesIn() {
+// The first puzzles of a kind are in: fill in what was waiting for them.
+function puzzlesIn(kind) {
   puzzlesAdded();
-  if (!cur) nextPuzzle();
-  runsUI.ready();   // Blind storm / streak opened before the puzzles were in
+  if (!cur && kindOf() === kind) nextPuzzle();
+  if (kind === 'br') runsUI.ready();   // Blind storm / streak opened before the puzzles were in
   if (isInstalledApp()) keepAhead();
 }
 // More puzzles are in (the first ones or a part): lists, counts and caches follow.
 function puzzlesAdded() {
-  PUZZLES = store.list.slice();   // a new array: every cache keyed on the list starts over
-  PUZZLE_BY_ID = null;
+  // new arrays: every cache keyed on a list starts over
+  const main = [], blind = [], runs = [];
+  for (const p of store.list) (p.pools[0] === 'bt' ? blind : p.pools[0] === 'br' ? runs : main).push(p);
+  PUZZLES = main; BLIND = blind; RUNS = runs;
   if (store.allLoaded && needsPuzzleUpgrade()) upgradeWithPuzzles();
   renderOpView();
   if (tuning === 'train' || currentTab === 'settings') renderSettings();
 }
 // The pools a mode's puzzles come from, in the order their parts are fetched. Visualisation tactics
 // with up to 10 hidden plies play the 1–10 pool first (the deep puzzles stay for deep training);
-// Opening the 11–20 ply pool only for those lengths (5–10 are all in the starter set).
+// Opening the 11–20 ply pool only for those lengths (5–10 are all in the starter set); the blind
+// modes their own pools.
 function sourcesOf(mode = trainMode) {
   if (mode === 'opening') return (opLengths() || [OP_MAX]).some((n) => n >= 11) ? ['ol'] : [];
-  if (mode === 'blind' || mode === 'storm' || mode === 'streak') return ['vs', 'vl'];
+  if (mode === 'blind') return ['bt'];
+  if (mode === 'storm' || mode === 'streak') return ['br'];
   return Math.min(...tacticsNs()) <= 10 ? ['vs', 'vl'] : ['vl'];
 }
-const complete = (mode) => sourcesOf(mode).every((p) => store.complete(p)) && (mode !== 'blind' || store.complete('ol'));
+const complete = (mode) => sourcesOf(mode).every((p) => store.complete(p));
 // A count over puzzles of partly loaded pools: each puzzle counts with its weight (rare themes are all
 // in part 1). Exact once the pools are complete; else shown as "about …".
 const weightIn = (mode) => (mode === 'opening' ? (p) => store.weight(p, p.ply <= 10 ? 'os' : 'ol') : (p) => store.weight(p));
@@ -2144,7 +2202,7 @@ const pickWeighted = (arr) => {
 const REFILL = 30, NEAR = 200, GAIN = 5;
 let refilling = null;
 function refill(mode = trainMode) {
-  if (refilling || !PUZZLES.length || !['tactics', 'blind', 'opening'].includes(mode) || mode !== trainMode) return refilling;
+  if (refilling || !puzzlesOf(mode).length || !['tactics', 'blind', 'opening'].includes(mode) || mode !== trainMode) return refilling;
   const pools = sourcesOf(mode).filter((p) => store.left(p));
   if (!pools.length) return null;
   const c = candidates();
@@ -2163,13 +2221,13 @@ function refill(mode = trainMode) {
 /** Storm and streak: a step of the curve with fewer than twice its puzzles fresh fetches a part. */
 function refillRuns(low) {
   if (refilling || !low) return;
-  const pool = ['vs', 'vl'].filter((p) => store.left(p)).sort((a, b) => store.loaded(a) - store.loaded(b))[0];
+  const pool = sourcesOf('storm').find((p) => store.left(p));
   if (!pool) return;
   refilling = store.more(pool).then(() => { refilling = null; puzzlesAdded(); }, () => { refilling = null; });
 }
-/** The installed app: the first part of every pool, and Stockfish, kept for offline use. */
+/** The installed app: the first part of every pool (the blind ones too), and Stockfish, kept for offline use. */
 function keepAhead() {
-  const first = ['vs', 'vl', 'ol'].filter((p) => !store.loaded(p) && store.left(p));
+  const first = ['vs', 'vl', 'ol', 'bt', 'br'].filter((p) => !store.loaded(p) && store.left(p));
   (async () => {
     for (const p of first) { try { await store.more(p); } catch { return; } }
     if (first.length) puzzlesAdded();
@@ -2237,6 +2295,6 @@ function upgradeWithPuzzles() {
 init();
 
 // Read-only hook for automated tests.
-window.__bt = { showTab: (t) => showTab(t), puzzles: () => ensurePuzzles(),
-  get parts() { return { loaded: Object.fromEntries(['vs', 'vl', 'os', 'ol'].map((x) => [x, store.loaded(x)])), all: store.allLoaded, busy: !!refilling || store.busy(), n: PUZZLES.length }; }, weight: (id) => store.weight(store.byId.get(id)),
+window.__bt = { showTab: (t) => showTab(t), puzzles: (kind = 'main') => ensurePuzzles(kind),
+  get parts() { return { loaded: Object.fromEntries(['vs', 'vl', 'os', 'ol', 'bt', 'br'].map((x) => [x, store.loaded(x)])), all: store.allLoaded, busy: !!refilling || store.busy(), n: PUZZLES.length, blind: BLIND.length, runs: RUNS.length }; }, weight: (id) => store.weight(store.byId.get(id)),
   refill: () => refill(), morePuzzles: (pool) => store.more(pool).then(puzzlesAdded), tune: (sec, on = true) => setTune(sec, on), get tab() { return currentTab; }, choose: () => choosePuzzle(), get cur() { return cur; }, get board() { return cg; }, get progress() { return progress; }, pool, get eg() { return endgameUI?.state; }, egStart: (p) => endgameUI?.start(p), egNew: () => endgameUI?.next(), get memo() { return memoUI?.state; }, get pl() { return playUI?.state; }, maia, get drills() { return drillsUI; }, get runs() { return runsUI; } };

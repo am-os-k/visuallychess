@@ -6,9 +6,12 @@
 //   Blind storm   3:00 from your first move, all puzzles with the same colour (as on Lichess)
 //   Blind streak  no clock; one skip per run plays the move you're stuck on for you (as on Lichess).
 //                 A streak survives a reload (as on Lichess); a storm stops when you leave it.
-// Difficulty: Lichess's own curves, exactly (see CURVES). Puzzles: the app's own Lichess puzzles with
-// at least two moves of yours (in a one-move puzzle the pieces would never be hidden). Fresh ones
-// first: not played in Tactics or Opening, nor in your last few thousand storm and streak puzzles.
+// Difficulty: Lichess's own curves, exactly (see CURVES). Puzzles: their own pool since December 2026
+// (pool br of src/puzzlestore.js; tools/blind_pick.py on the mac-scripts branch): Lichess puzzles with
+// 90+ popularity, 300+ plays and a deviation of 90 or less, at least two moves of yours (in a one-move
+// puzzle the pieces would never be hidden), none of them in Visualisation tactics, Opening or Blind
+// tactics, and a longest puzzle per rating step: 2 moves at the start, then 3, 4 from 1270 and 5 from
+// 2100. Fresh ones first: not in your last few thousand storm and streak puzzles.
 // Finished runs go to progress.pzruns (progress-model.js); the best score is the high score (Stats).
 import { Chess } from 'chess.js';
 import { makeBoard } from './board.js';

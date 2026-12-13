@@ -4,7 +4,9 @@
 //   node tools/split_puzzles.mjs <puzzles-app.json>         first split, or add new puzzles
 //   node tools/split_puzzles.mjs <puzzles-app.json> --fresh  start over (every file new: everyone
 //                                                            downloads again what they use)
-// build.mjs runs it when given a puzzle file, then copies puzzles/ into dist/puzzles/.
+//   node tools/split_puzzles.mjs <blind-tactics-app.json>   a blind pool (its "kind" field says which):
+//   node tools/split_puzzles.mjs <blind-runs-app.json>      first split, or add new puzzles
+// build.mjs runs it when given puzzle files, then copies puzzles/ into dist/puzzles/.
 //
 // Pools (a puzzle can be in a visualisation pool and an opening pool at once):
 //   vs  Visualisation tactics, 1–10 hidden plies    6 parts
@@ -15,6 +17,14 @@
 // length of ol. Every part holds an equal share of each 100-point rating band, so any part serves any
 // rating. Rare themes (fewer than 1,000 puzzles among the visualisation puzzles at the first split)
 // all go into part 1 of their pool; the app weights them back to their real share (puzzlestore.js).
+//
+// The blind modes have pools of their own (December 2026), from their own files (the pipeline's
+// tools/blind_pools.py; puzzles in none of the pools above, so playing blind never uses up a
+// visualisation puzzle):
+//   bt  Blind tactics (full game info)              5 parts
+//   br  Blind storm and Blind streak (lean rows)    4 parts
+// No starter share and no rare-theme part: a blind page loads part 1 of its pool first, and every
+// part holds an equal share of each 100-point band, each phase (and for br each number of moves).
 //
 // Files never change once written: a later run with more puzzles adds new parts at the end of their
 // pool (a new part of os, whose puzzles everyone gets, is marked eager: fetched as soon as that pool is
@@ -32,6 +42,9 @@ export const PARTS = { vs: 6, vl: 6, ol: 3 };
 const STARTER_PER_BAND = 75, STARTER_PER_LENGTH = 150, RARE_UNDER = 1000;
 export const POOL_NAMES = { vs: 'Visualisation tactics, 1-10 hidden plies', vl: 'Visualisation tactics, 11-20 hidden plies',
   os: 'Opening, 5-10 plies', ol: 'Opening, 11-20 plies' };
+// the blind pools: the kind of their input file → pool, parts, name
+export const BLIND = { 'blind-tactics': { pool: 'bt', parts: 5, name: 'Blind tactics' },
+  'blind-runs': { pool: 'br', parts: 4, name: 'Blind storm and Blind streak' } };
 
 // rows of the v2 format: 2 hidden moves, 5 rating, 9 themes, 10 opening, 13 ply, 19 opening tags, 21 oc
 const hlenOf = (r) => (r[2] ? r[2].split(' ').length : 0);
@@ -54,17 +67,20 @@ const shuffle = (a, rand) => { for (let i = a.length - 1; i > 0; i--) { const j 
 const groupBy = (arr, key) => { const m = new Map(); for (const x of arr) { const k = key(x); if (!m.has(k)) m.set(k, []); m.get(k).push(x); } return m; };
 const byKey = (m) => [...m.keys()].sort((a, b) => a - b).map((k) => m.get(k));
 
+/** The column of each field of a v2 file (its own fields list: the blind runs' rows are shorter). */
+const columns = (src) => Object.fromEntries(src.fields.map((n, i) => [n, i]));
 /** One self-contained file in the v2 format: rows decoded to names, then re-coded with its own lists. */
 function encode(src, items, extra = {}) {
-  const themes = [...new Set(items.flatMap((x) => x.r[9].map((i) => src.themes[i])))].sort();
-  const openings = [...new Set(items.map((x) => src.openings[x.r[10]]))].sort();
-  const tags = [...new Set(items.flatMap((x) => x.r[19].map((i) => src.tags[i])))].sort();
+  const { themes: T, opening: O, openingTags: G } = columns(src);
+  const themes = T == null ? [] : [...new Set(items.flatMap((x) => x.r[T].map((i) => src.themes[i])))].sort();
+  const openings = O == null ? [] : [...new Set(items.map((x) => src.openings[x.r[O]]))].sort();
+  const tags = G == null ? [] : [...new Set(items.flatMap((x) => x.r[G].map((i) => src.tags[i])))].sort();
   const ti = new Map(themes.map((t, i) => [t, i])), oi = new Map(openings.map((t, i) => [t, i])), gi = new Map(tags.map((t, i) => [t, i]));
-  const rows = items.slice().sort((a, b) => (a.r[0] < b.r[0] ? -1 : a.r[0] > b.r[0] ? 1 : 0)).map(({ r }) => {
+  const rows = items.slice().sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)).map(({ r }) => {
     const o = r.slice();
-    o[9] = r[9].map((i) => ti.get(src.themes[i])).sort((a, b) => a - b);
-    o[10] = oi.get(src.openings[r[10]]);
-    o[19] = r[19].map((i) => gi.get(src.tags[i]));
+    if (T != null) o[T] = r[T].map((i) => ti.get(src.themes[i])).sort((a, b) => a - b);
+    if (O != null) o[O] = oi.get(src.openings[r[O]]);
+    if (G != null) o[G] = r[G].map((i) => gi.get(src.tags[i]));
     return o;
   });
   return JSON.stringify({ version: 2, ...extra, fields: src.fields, themes, openings, tags, count: rows.length, rows });
@@ -132,7 +148,7 @@ export function split(input, { fresh = false, log = console.log } = {}) {
   // ---------------------------------------------------------- add / remove --
   const m = readJson(MANIFEST);
   const R = new Set(m.rare);
-  const files = [m.starter.f, ...Object.values(m.pools).flatMap((x) => x.parts.map((y) => y.f))];
+  const files = [m.starter.f, ...Object.keys(POOL_NAMES).flatMap((p) => m.pools[p].parts.map((y) => y.f))];   // (not the blind pools)
   const have = new Set();
   for (const f of files) for (const r of readJson(join(DIR, f)).rows) have.add(r[0]);
   const now = new Set(items.map((x) => x.id));
@@ -153,7 +169,62 @@ export function split(input, { fresh = false, log = console.log } = {}) {
   // files no longer listed (from an earlier --fresh) are left out of dist by build.mjs
   total(m, R);
   writeFileSync(MANIFEST, JSON.stringify(m, null, 1));
-  log(`puzzles: ${added.length} new (${Object.entries(m.pools).map(([p, x]) => `${p} ${x.parts.length} parts`).join(', ')}), ${removed.length} removed now, ${m.removed.length} removed in all`);
+  log(`puzzles: ${added.length} new (${Object.keys(POOL_NAMES).map((p) => `${p} ${m.pools[p].parts.length} parts`).join(', ')}), ${removed.length} removed now, ${m.removed.length} removed in all`);
+  return m;
+}
+
+/** The kind of a puzzle file ('blind-tactics', 'blind-runs'; null: the main file), from its first bytes. */
+export function kindOf(input) {
+  const head = readFileSync(input, { encoding: 'utf8' }).slice(0, 4000);   // (the kind comes right after the version)
+  return /"kind"\s*:\s*"([^"]+)"/.exec(head)?.[1] || null;
+}
+
+/** A blind pool from its own file (after the main split): cut into parts the first time, later new
+ *  puzzles as new parts at the end and missing ones on the removed list, as above. */
+export function splitBlind(input, { log = console.log } = {}) {
+  const src = readJson(input);
+  const B = BLIND[src.kind];
+  if (src.version !== 2 || !B) throw new Error(`${input}: expected a blind pool file (v2, kind blind-tactics or blind-runs)`);
+  if (!existsSync(MANIFEST)) throw new Error(`no ${MANIFEST}: split the main puzzle file first`);
+  const m = readJson(MANIFEST), p = B.pool, F = columns(src);
+  // a puzzle never sits in two kinds of pool (the pick leaves out the app's puzzles; this is a guard)
+  const main = new Set();
+  for (const f of [m.starter.f, ...Object.keys(POOL_NAMES).flatMap((q) => m.pools[q].parts.map((y) => y.f))]) for (const r of readJson(join(DIR, f)).rows) main.add(r[0]);
+  const ph = (th) => (th.includes('endgame') ? 'e' : th.includes('opening') ? 'o' : 'm');
+  const items = src.rows.filter((r) => !main.has(r[F.id])).map((r) => {
+    const themes = r[F.themes].map((i) => src.themes[i]);
+    // dealt per 100-point band and phase (storm/streak: and number of moves), so every part has the mix
+    return { r, id: r[F.id], group: `${Math.floor(r[F.rating] / 100)}|${ph(themes)}|${p === 'br' ? r[F.solution].split(' ').length : ''}` };
+  });
+  const skipped = src.rows.length - items.length;
+  const tag = (k) => ({ part: `${p}-${k}`, pool: p });
+  if (!m.pools[p]) {
+    const rand = rng(p === 'bt' ? 20261214 : 20261215);
+    const parts = Array.from({ length: B.parts }, () => []);
+    const groups = groupBy(items, (x) => x.group);
+    let k = 0;
+    for (const key of [...groups.keys()].sort()) for (const x of shuffle(groups.get(key), rand)) { parts[k].push(x); k = (k + 1) % B.parts; }
+    m.pools[p] = { name: B.name, own: true, parts: parts.map((list, i) => ({ f: writeFile(`${p}-${i + 1}`, encode(src, list, tag(i + 1))), n: list.length, r: 0 })) };
+    log(`${p}: ${items.length} puzzles in ${B.parts} parts (${m.pools[p].parts.map((x) => x.n).join(', ')})${skipped ? `; ${skipped} left out (in the other pools)` : ''}`);
+  } else {
+    const have = new Set();
+    for (const x of m.pools[p].parts) for (const r of readJson(join(DIR, x.f)).rows) have.add(r[0]);
+    const now = new Set(items.map((x) => x.id));
+    const removed = [...have].filter((id) => !now.has(id));
+    m.removed = [...new Set([...m.removed, ...removed])].filter((id) => !now.has(id)).sort();
+    const added = items.filter((x) => !have.has(x.id)), parts = m.pools[p].parts;
+    const size = Math.max(500, Math.round(parts.reduce((s, x) => s + x.n, 0) / parts.length));
+    for (let i = 0; i < added.length; i += size) {
+      const chunk = added.slice(i, i + size), k = parts.length + 1;
+      parts.push({ f: writeFile(`${p}-${k}`, encode(src, chunk, tag(k))), n: chunk.length, r: 0 });
+    }
+    log(`${p}: ${added.length} new (${parts.length} parts), ${removed.length} removed now`);
+  }
+  const gone = new Set(m.removed);
+  m.pools[p].n = items.filter((x) => !gone.has(x.id)).length;
+  m.pools[p].r = 0;
+  m[`${p}Source`] = { generated: src.generated, source: src.source, settings: src.settings };
+  writeFileSync(MANIFEST, JSON.stringify(m, null, 1));
   return m;
 }
 
@@ -162,7 +233,8 @@ export function listed(m) { return [m.starter.f, ...Object.values(m.pools).flatM
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const input = process.argv[2];
-  if (!input) { console.log('usage: node tools/split_puzzles.mjs <puzzles-app.json> [--fresh]'); process.exit(1); }
-  split(input, { fresh: process.argv.includes('--fresh') });
+  if (!input) { console.log('usage: node tools/split_puzzles.mjs <puzzles-app.json> [--fresh] | <blind-tactics-app.json> | <blind-runs-app.json>'); process.exit(1); }
+  if (kindOf(input)) splitBlind(input);
+  else split(input, { fresh: process.argv.includes('--fresh') });
   console.log(`files in ${DIR}/:`, readdirSync(DIR).length);
 }
