@@ -29,9 +29,16 @@ check(progressSince(m, 15).pzruns.length === 1 && counts(m).pzruns === 3, 'sync 
 // ---------------------------------------------------------------- curves ---
 check(CURVES.storm.reduce((s, [, n]) => s + n, 0) === 137 && CURVES.streak.reduce((s, [, n]) => s + n, 0) === 149, 'Lichess curves: 137 storm, 149 streak puzzles');
 check(String(band(1050)) === '1000,1100' && String(band(1900)) === '1830,2000' && String(band(2799)) === '2650,2800', 'rating bands around the targets', `${band(1050)} ${band(1900)} ${band(2799)}`);
-const file = readdirSync('dist').find((f) => /^puzzles-.*\.json$/.test(f));
-const data = JSON.parse(readFileSync(`dist/${file}`, 'utf8'));
-const pz = data.rows.map((r) => ({ id: r[0], ss: r[3], hlen: r[2] ? 1 : 0, st: r[20] || '', rating: r[5], color: r[4] === 'w' ? 'white' : 'black' }));
+// every puzzle of the starter set and the pool parts (dist/puzzles/, each file with its own field list)
+const pz = [], seenId = new Set();
+for (const file of readdirSync('dist/puzzles').filter((f) => /^(starter|v[sl]-\d+|ol-\d+)-[0-9a-f]+\.json$/.test(f))) {
+  const data = JSON.parse(readFileSync(`dist/puzzles/${file}`, 'utf8')), f = data.fields;
+  const [id, ss, hid, st, rating, color] = ['id', 'solution', 'hidden', 'start', 'rating', 'color'].map((k) => f.indexOf(k));
+  for (const r of data.rows) if (!seenId.has(r[id])) {
+    seenId.add(r[id]);
+    pz.push({ id: r[id], ss: r[ss], hlen: r[hid] ? 1 : 0, st: r[st] || '', rating: r[rating], color: r[color] === 'w' ? 'white' : 'black' });
+  }
+}
 const pool = pz.filter(eligible);
 check(pool.length > 80000 && pool.every((p) => p.ss.split(' ').length >= 3), 'pool: only puzzles with at least two moves of yours', String(pool.length));
 for (const mode of ['storm', 'streak']) {
@@ -46,6 +53,7 @@ const firstBand = pool.filter((p) => p.rating >= 1000 && p.rating <= 1100).map((
 const avoid = new Set(firstBand.slice(0, firstBand.length - 3));
 const fr = pickRun(pool, 'storm', { fresh: (p) => !avoid.has(p.id) });
 check(fr.slice(0, 7).filter((p) => !avoid.has(p.id)).length === 3, 'fresh puzzles first, played ones only to fill up');
+check(fr.low && !pickRun(pool, 'storm', {}).low, 'a step short of fresh puzzles asks for more (out.low), a full pool does not');
 
 // ------------------------------------------------------------------ app ---
 const b = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome', headless: 'new', args: ['--no-sandbox'] });
