@@ -25,6 +25,18 @@ export function poolsOf(p) {
   return out;
 }
 
+/** A JSON file named by its content (puzzle parts, the endgame trainer's parts): from the offline copy
+ *  if it is there, else downloaded and put there (only where the offline copy may run: offlineOk). */
+export async function fetchKept(url, { offlineOk, cacheName }) {
+  let store = null, res = null;
+  if (offlineOk) { try { store = await caches.open(cacheName); res = await store.match(url); } catch { store = null; } }
+  const kept = !!res;
+  if (!res) { res = await fetch(url); if (!res.ok) throw new Error(`HTTP ${res.status}`); }
+  const text = await res.text();
+  if (store && !kept) store.put(url, new Response(text, { headers: { 'Content-Type': 'application/json' } })).catch(() => {});
+  return JSON.parse(text);
+}
+
 export function createStore({ indexUrl, decode, offlineOk, cacheName, say = () => {} }) {
   let index = null, indexLoading = null;
   const list = [], byId = new Map(), files = new Set(), loading = new Map();
@@ -40,17 +52,7 @@ export function createStore({ indexUrl, decode, offlineOk, cacheName, say = () =
       .then((x) => { index = x; removed = new Set(x.removed); rare = new Set(x.rare); return x; }, (e) => { indexLoading = null; throw e; });
     return indexLoading;
   }
-  // one file: from the offline copy if it is there, else downloaded and put there
-  async function getFile(f) {
-    const url = `puzzles/${f}`;
-    let store = null, res = null;
-    if (offlineOk) { try { store = await caches.open(cacheName); res = await store.match(url); } catch { store = null; } }
-    const kept = !!res;
-    if (!res) { res = await fetch(url); if (!res.ok) throw new Error(`HTTP ${res.status}`); }
-    const text = await res.text();
-    if (store && !kept) store.put(url, new Response(text, { headers: { 'Content-Type': 'application/json' } })).catch(() => {});
-    return JSON.parse(text);
-  }
+  const getFile = (f) => fetchKept(`puzzles/${f}`, { offlineOk, cacheName });
   function add(data) {
     let n = 0;
     const own = BLIND.includes(data.pool) ? data.pool : null;
@@ -113,6 +115,20 @@ export function createStore({ indexUrl, decode, offlineOk, cacheName, say = () =
     left(pool) { return parts(pool).filter((x) => !files.has(x.f)).length; },
     loaded(pool) { return parts(pool).filter((x) => files.has(x.f)).length; },
     busy: () => loading.size > 0,
+    /** The kinds of puzzles this device downloaded before ('main', 'bt', 'br': the offline copy has a
+     *  file of theirs, or it remembers parts of their pools), e.g. for the endgame trainer, which uses
+     *  every batch at hand. */
+    async usedKinds() {
+      const ix = await getIndex();
+      let kept = new Set();
+      if (offlineOk) {
+        try { kept = new Set((await (await caches.open(cacheName)).keys()).map((r) => new URL(r.url).pathname.split('/').pop())); } catch { /* no offline copy */ }
+      }
+      const used = (pools, starter) => (starter && kept.has(starter)) || pools.some((p) => (want[p] || 0) > 0 || parts(p).some((x) => kept.has(x.f)));
+      return [used(MAIN, ix.starter.f) && 'main', used(['bt']) && 'bt', used(['br']) && 'br'].filter(Boolean);
+    },
+    /** The files loaded (starter set and parts), e.g. for the endgame trainer's notes. */
+    loadedFiles: () => [...files],
     /** The next part of a pool; resolves with the number of new puzzles (0: none left). */
     async more(pool) {
       await getIndex();

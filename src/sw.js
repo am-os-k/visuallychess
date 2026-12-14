@@ -7,8 +7,9 @@
 // The small puzzle index is part of the shell, so the app starts offline.
 const SHELL_CACHE = 'bt-shell-__BUILD__', DATA_CACHE = 'bt-data';
 const SHELL = ['./', 'index.html', 'app.js', 'app.css', 'manifest.webmanifest', 'knight-192.png', 'knight-512.png',
-  'knight-180.png', 'openings.json', 'endgames.json', 'stockfish-19-lite-single.js', 'stockfish-boot.js', 'maia-worker.js', '__PUZZLE_INDEX__'].concat(/*EXTRA_SHELL*/[]);   // + files of features that are switched on (build.mjs)
-// every puzzle file of this version (build.mjs): files of older versions are deleted from the data cache
+  'knight-180.png', 'openings.json', 'stockfish-19-lite-single.js', 'stockfish-boot.js', 'maia-worker.js', '__PUZZLE_INDEX__'].concat(/*EXTRA_SHELL*/[]);   // + files of features that are switched on (build.mjs)
+// every puzzle file of this version (build.mjs; the endgame trainer's position parts too): files of
+// older versions are deleted from the data cache
 const DATA = /*PUZZLE_FILES*/[];
 // Downloaded the first time they are used, then kept like the data files: Stockfish (1.8 MB, when
 // its switch is turned on or an endgame starts) and Maia-3 (22 MB, the first game against it).

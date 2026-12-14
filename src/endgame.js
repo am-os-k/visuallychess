@@ -3,7 +3,10 @@
 // after your first move (only the last move stays highlighted) and you're told when the win slips.
 // Positions come from your own bullet games you lost on time (or drew/lost) while ahead,
 // technique drills (K+Q, K+R, two bishops, bishop+knight, Q vs R), and, for blindfold mode,
-// the final positions of popular Lichess endgame puzzles (endgames.json, tools/make_endgames.py).
+// the final positions of Lichess endgame puzzles: since December 2026 the endgame puzzles of the
+// puzzle batches this device has downloaded, from any mode, played or not (the position is where the
+// puzzle ended, so nothing is spoilt). Each batch has a small note with Stockfish's best reply and
+// evaluation for its endgame puzzles (tools/endgame_notes.mjs), fetched when Endgames opens.
 import { makeBoard } from './board.js';
 import { Chess } from 'chess.js';
 import { createAnalysis } from './analysis.js';
@@ -88,8 +91,15 @@ export function endgameSettings(S) {
   return moved;
 }
 
+// The note of each puzzle file (build.mjs: { puzzle file: dist/puzzles/eg-<part>-<hash>.json }).
+const EG_NOTES = typeof __EG_NOTES__ !== 'undefined' ? __EG_NOTES__ : {};
+const EG_REFILL = 10;          // fewer positions you haven't played match your settings: fetch another batch
+                               // (an endgame takes minutes, so a few in hand is plenty)
+const ENDING_TAGS = ['pawnEndgame', 'rookEndgame', 'bishopEndgame', 'knightEndgame', 'queenEndgame', 'queenRookEndgame'];
+
 export function initEndgames(ctx) {
-  // ctx: { settings, save(), progress, saveProgress(), boardLook(el) }
+  // ctx: { settings, save(), progress, saveProgress(), boardLook(el), fetchKept(url), installed(),
+  //        puzzles: { list(), files(), some(), more() } (main.js: the downloaded puzzle batches) }
   const S = ctx.settings;
   if (endgameSettings(S)) ctx.save();
   // With speed endgames parked (src/features.js) every game is blindfold; the stored choice is kept.
@@ -102,7 +112,10 @@ export function initEndgames(ctx) {
   }
   const maiaEloFor = (v) => (v === 'mine' ? clampElo(myMaiaRating()) : Number(v));
   const maiaEloNow = () => maiaEloFor(S.eg.maiaElo);
-  let EGP = null;         // winning endings from Lichess puzzles (loaded on first use)
+  let EGP = null;         // winning endings: the endgame puzzles of the downloaded batches with a note
+  let egSync = null, egMore = null, egListed = -1;
+  const noted = new Set();    // puzzle files whose note is in
+  const notes = new Map();    // puzzle id → [id, reply, cp, mate, pieces]
   const engine = new Engine();
   let cg = null;
   let an = null;          // looking back after the game (analysis.js)
@@ -548,13 +561,45 @@ export function initEndgames(ctx) {
   }
 
   // ------------------------------------------ endings from Lichess puzzles ---
-  async function loadPositions() {
-    if (EGP) return EGP;
-    const r = await fetch('endgames.json');
-    if (!r.ok) throw new Error(`HTTP ${r.status}`);
-    const d = await r.json();
-    EGP = d.rows.map((x) => ({ fen: x[0], last: x[1], cp: x[2], mate: x[3], id: x[4], rating: x[5], type: d.types[x[6]] || 'other', pieces: x[7] }));
-    return EGP;
+  /** The notes of every downloaded batch (at first the smallest batch, if none is in yet), and the
+   *  positions they give. */
+  function loadPositions() {
+    // nothing new since the last time (no batch came in): the same positions, at once
+    if (EGP && ctx.puzzles.list().length === egListed && !ctx.puzzles.files().some((f) => EG_NOTES[f] && !noted.has(f))) return Promise.resolve(EGP);
+    egSync ||= (async () => {
+      if (!EGP || !ctx.puzzles.list().length) await ctx.puzzles.some();   // the first time: every kind of batch at hand
+      const todo = ctx.puzzles.files().filter((f) => EG_NOTES[f] && !noted.has(f));
+      const got = await Promise.all(todo.map((f) => ctx.fetchKept(`puzzles/${EG_NOTES[f]}`).then((d) => [f, d])));
+      for (const [f, d] of got) { noted.add(f); for (const r of d.rows) notes.set(r[0], r); }
+      const list = ctx.puzzles.list();
+      if (!EGP || got.length || list.length !== egListed) {
+        egListed = list.length;
+        EGP = [];
+        for (const p of list) {
+          const n = notes.get(p.id);
+          if (n) EGP.push({ id: p.id, rating: p.rating, type: ENDING_TAGS.find((t) => p.themes.includes(t)) || 'other',
+            last: n[1], cp: n[2], mate: n[3], pieces: n[4], puzzle: p });
+        }
+      }
+      return EGP;
+    })().finally(() => { egSync = null; });
+    return egSync;
+  }
+  /** Another puzzle batch and its note; resolves with how many positions came in (0: no batch left). */
+  function morePositions() {
+    egMore ||= (async () => {
+      const before = (await loadPositions()).length;
+      if (!(await ctx.puzzles.more())) return 0;
+      return (await loadPositions()).length - before;
+    })().finally(() => { egMore = null; });
+    return egMore;
+  }
+  const egLeft = () => ctx.puzzles.left();
+  /** When you last played each position (its key: pz:<puzzle id>). */
+  function playedAt() {
+    const m = new Map();
+    for (const a of ctx.progress.endgames || []) if (a.key) m.set(a.key, Math.max(m.get(a.key) || 0, a.t || 0));
+    return m;
   }
   function blindPool() {
     const f = S.eg.blind;
@@ -562,24 +607,50 @@ export function initEndgames(ctx) {
       && (f.type === 'any' || p.type === f.type)
       && (!f.pieces || p.pieces <= f.pieces));
   }
+  /** The position to play: the puzzle's start, its hidden moves and solution, then the defender's reply
+   *  (null if a move doesn't fit, which shouldn't happen). */
   function puzzlePos(p) {
-    return { key: `pz:${p.id}`, src: 'puzzle', fen: p.fen, color: p.fen.split(' ')[1] === 'w' ? 'white' : 'black',
+    let fen;
+    try {
+      const ch = new Chess(p.puzzle.fen);
+      for (const san of `${p.puzzle.hs} ${p.puzzle.ss}`.split(' ')) if (san) ch.move(san);
+      ch.move({ from: p.last.slice(0, 2), to: p.last.slice(2, 4), promotion: p.last[4] });
+      fen = ch.fen();
+    } catch { return null; }
+    return { key: `pz:${p.id}`, src: 'puzzle', fen, color: fen.split(' ')[1] === 'w' ? 'white' : 'black',
       lastMove: [p.last.slice(0, 2), p.last.slice(2, 4)], eval: p.mate != null ? 100 - p.mate : p.cp / 100,
       id: p.id, rating: p.rating, typeName: TYPE_NAMES[p.type] || 'Mixed ending', pieces: p.pieces };
   }
+  let egReq = 0;   // the latest request for a position: an earlier one still loading gives way to it
   async function startPuzzleEnding(opts = {}) {
-    const msg = $('eb-msg');
+    const msg = $('eb-msg'), my = ++egReq;
     try { await loadPositions(); } catch (e) { msg.textContent = `Couldn't load the positions: ${e.message}`; showNoGame(`Couldn't load the positions: ${e.message}`); return; }
-    const pool = blindPool();
+    if (my !== egReq) return;
+    // positions you haven't played first; running low on them fetches another puzzle batch (waited for
+    // only when none are left), and once every batch is in and played, the ones played longest ago come back
+    const played = playedAt();
+    const freshOf = (arr) => arr.filter((p) => !played.has(`pz:${p.id}`) && p.id !== g?.pos.id);
+    let pool = blindPool(), fresh = freshOf(pool);
+    if (!fresh.length && egLeft()) {
+      msg.textContent = 'Loading more positions…';
+      try { while (!fresh.length && egLeft()) { await morePositions(); pool = blindPool(); fresh = freshOf(pool); } } catch { /* offline: play what is here */ }
+      if (my !== egReq) return;
+    }
     if (!pool.length) {
       msg.textContent = 'No positions match; widen the advantage range or the kind of ending.';
       if (!g) showNoGame('No positions match your endgame settings.');
       return;
     }
-    const recent = new Set((ctx.progress.endgames || []).slice(-300).map((a) => a.key));
-    const fresh = pool.filter((p) => !recent.has(`pz:${p.id}`) && p.id !== g?.pos.id);
-    const from = fresh.length ? fresh : pool;
-    await startGame(puzzlePos(from[Math.floor(Math.random() * from.length)]), opts);
+    if (fresh.length < EG_REFILL && egLeft()) morePositions().then(renderBlindMsg, () => {});
+    let from = fresh;
+    if (!from.length) {
+      const old = pool.filter((p) => p.id !== g?.pos.id || pool.length === 1).sort((a, b) => (played.get(`pz:${a.id}`) || 0) - (played.get(`pz:${b.id}`) || 0));
+      from = old.slice(0, Math.max(1, Math.ceil(old.length / 4)));
+    }
+    let pos = null;
+    for (let i = 0; i < 5 && !pos; i++) pos = puzzlePos(from[Math.floor(Math.random() * from.length)]);
+    if (!pos) { msg.textContent = 'Couldn\'t set up a position; try again.'; return; }
+    await startGame(pos, opts);
     renderBlindMsg();
   }
   // A position that hasn't been touched yet follows changed settings at once (like a fresh puzzle).
@@ -593,11 +664,12 @@ export function initEndgames(ctx) {
   }
   function renderBlindMsg() {
     if (!EGP) return;
-    const n = blindPool().length;
+    const n = blindPool().length, num = `${n.toLocaleString()} position${n === 1 ? '' : 's'}`;
     const done = (ctx.progress.endgames || []).filter((a) => a.mode === 'blind');
     const won = done.filter((a) => a.ok).length;
-    $('eb-msg').textContent = `${n.toLocaleString()} position${n === 1 ? '' : 's'} match.` + (done.length ? ` Blindfold so far: ${won} of ${done.length} converted.` : '');
-    $('ss-count-endgames').textContent = `· ${n.toLocaleString()} position${n === 1 ? '' : 's'}`;
+    $('eb-msg').textContent = `${num} match${egLeft() ? ' in the puzzles downloaded so far (more come with further puzzle batches)' : ''}.`
+      + (done.length ? ` Blindfold so far: ${won} of ${done.length} converted.` : '');
+    $('ss-count-endgames').textContent = `· ${num}`;
   }
   // The line at the top of the panel: what you're training.
   function renderHead() {
@@ -919,6 +991,10 @@ export function initEndgames(ctx) {
       if (g && !g.done && g.turnStart != null) { stopClock(); g.pausedAt = Date.now(); }
     },
     boardEl: () => $('eg-board'),
+    /** The installed app: the notes of the batches it keeps, for offline use. */
+    keepAhead: () => loadPositions().catch(() => {}),
+    /** Tests: notes loaded, positions. */
+    get parts() { return { notes: noted.size, positions: EGP?.length || 0 }; },
     start: (pos) => startGame(pos),     // used by the automated tests
     next: () => startPuzzleEnding(),    // a new position from the settings (tests; the app starts one by itself)
     get state() { return g; },

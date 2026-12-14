@@ -236,7 +236,7 @@ self-contained v2 files in `puzzles/` (committed), listed in `puzzles/manifest.j
 
 Tests: `node test-merge.mjs` (progress model, plain Node). Browser tests (headless Chrome, test-only):
 `node test.mjs`, `test2.mjs`, `test10.mjs`, `test12.mjs` (privacy), `test-backup.mjs` (backup files),
-`test-lean.mjs` (parked features), `test-clean.mjs` (home/about, last page, per-section settings, info, arrows), `test-round2.mjs` (filters per mode, sticky strips, general input settings, illegal-move count, trimmed Stats), `test-round4.mjs` (phone knight tab, side-to-move inputs, update dot and box with a real service-worker update), `test-hidden.mjs` (arrows on boards of hidden tabs, see `src/board.js`), `test-peek.mjs` (rated/casual Maia games and peeking), `test-mouse.mjs` (drag and click moves without feedback, see `src/blindinput.js`), `test-book.mjs` (Opening settings → Skip unusual openings: Off / 0.5 / 1 / 2 %), `test-bins.mjs` (opening warm-up / pairs / ranges, tactics range, "bin played through" rounds, Stats sections, Maia time controls and clocks while `maiaClock` is on); plain Node: `test-rounds.mjs` (rounds, warm-up tracks, ratings per time control, Maia's thinking time)
+`test-lean.mjs` (parked features), `test-clean.mjs` (home/about, last page, per-section settings, info, arrows), `test-round2.mjs` (filters per mode, sticky strips, general input settings, illegal-move count, trimmed Stats), `test-round4.mjs` (phone knight tab, side-to-move inputs, update dot and box with a real service-worker update), `test-hidden.mjs` (arrows on boards of hidden tabs, see `src/board.js`), `test-peek.mjs` (rated/casual Maia games and peeking), `test-mouse.mjs` (drag and click moves without feedback, see `src/blindinput.js`), `test-book.mjs` (Opening settings → Skip unusual openings: Off / 0.5 / 1 / 2 %), `test-egnotes.mjs` (endgames from the downloaded puzzle batches and their notes, own server), `test-bins.mjs` (opening warm-up / pairs / ranges, tactics range, "bin played through" rounds, Stats sections, Maia time controls and clocks while `maiaClock` is on); plain Node: `test-rounds.mjs` (rounds, warm-up tracks, ratings per time control, Maia's thinking time)
 with `cd dist && python3 -m http.server 8765` running. The tests of the parked game import (`test3.mjs`, `test4.mjs`)
 need a Lichess account with games: `LICHESS_USER=<username> node test3.mjs` (no username is stored in the code).
 
@@ -247,8 +247,18 @@ need a Lichess account with games: `LICHESS_USER=<username> node test3.mjs` (no 
   list is at the top of that script. Games already in the file keep their id, so saved progress stays attached.
   (`tools/commentary.json` and `tools/merge_commentary.py` are no longer used.)
 
-- `public/endgames.json`: winning endings for the blindfold endgame trainer, made with
-  `python3 tools/make_endgames.py lichess_db_puzzle.csv.zst public/endgames.json` (Stockfish, ~15 min on 2 cores).
+- Endgame trainer (December 2026): no positions of its own. It starts from the final position of an endgame
+  puzzle in the puzzle batches the device has downloaded, from any mode, played or not (the solution is behind
+  you, nothing is spoilt); opened first, it fetches Blind storm's part 1 (87 KB), and running low on positions you
+  haven't played, another batch. The defender's best reply and Stockfish's evaluation (for Easy / Medium / Hard,
+  and to leave out puzzles that don't end clearly winning) come from a small note per batch
+  (`dist/puzzles/eg-<part>-<hash>.json`, written by `build.mjs` from `endgames/analysis.json`; see
+  `tools/endgame_notes.mjs`). To analyse the endgame puzzles of new batches: `python3 tools/endgame_candidates.py
+  candidates.json.gz` (the ones not analysed yet), `python3 tools/make_endgames.py candidates.json.gz out.json`
+  (Stockfish, 400k nodes a position, resumable; on a Mac: `tools/endgames/run.sh` of the side branch
+  `mac-scripts`), `node tools/endgame_notes.mjs add out.json`, then `node build.mjs`. (Until December 2026 the
+  trainer had its own list, `public/endgames.json`, from `python3 tools/make_endgames.py lichess_db_puzzle.csv.zst
+  out.json`; its analysis is part of `endgames/analysis.json`.)
 
 ## Maia-3 (human-like opponent)
 

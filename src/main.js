@@ -14,7 +14,7 @@ import { initPlay, PLAY_VIEWS, playSettings } from './play.js';
 import { initDrills, drillSettings, DRILL_ROWS } from './drills.js';
 import { initRuns, RUN_NAMES, eligible as runEligible } from './runs.js';
 import { initInstall } from './install.js';
-import { createStore } from './puzzlestore.js';
+import { createStore, fetchKept } from './puzzlestore.js';
 import { FEATURES, parkFeatures, isOn, testFeatures, setTestFeatures } from './features.js';
 import { LICHESS, startLogin, loadAuth, onAuthChange, checkAuth, logout, isInstalledApp } from './lichess.js';
 import { createSync } from './sync.js';
@@ -1997,7 +1997,8 @@ function bind() {
   bindData();
   openingsUI = initOpenings({ settings, save: saveSettings, changed: () => changed(true), basePool, filterKey: () => fk().open });
   endgameUI = initEndgames({ settings, save: saveSettings, get progress() { return progress; }, saveProgress, boardLook: lookFor,
-    openSettings: () => setTune('endgames', true), closeSettings: () => setTune('endgames', false) });
+    openSettings: () => setTune('endgames', true), closeSettings: () => setTune('endgames', false),
+    fetchKept: (url) => fetchKept(url, { offlineOk, cacheName: DATA_CACHE }), installed: isInstalledApp, puzzles: endgamePuzzles });
   if (FEATURES.miniatures) memoUI = initMemo({ settings, save: saveSettings, get progress() { return progress; }, saveProgress, boardLook: lookFor, layout: memoLayout });
   playUI = initPlay({ settings, save: saveSettings, get progress() { return progress; }, saveProgress, boardLook: lookFor,
     closeSettings: () => setTune('games', false), layout: gamesLayout });
@@ -2144,7 +2145,7 @@ function updateReady() {
 // tactics and Blind storm / streak have pools of their own (bt, br) and load the parts of theirs it
 // fetched before, at first part 1. refill() fetches the next part of a pool when you run low on fresh
 // puzzles near your rating. A visitor who only reads the home page, plays endgames or games, or does
-// drills downloads no puzzles. Every file is kept in the offline copy, so it downloads once.
+// drills downloads no puzzles (Endgames fetch their own position parts: src/endgame.js). Every file is kept in the offline copy, so it downloads once.
 // The installed app gets the first part of every pool at start and fetches the next part early (see
 // refill), so it rarely runs out offline. Automated browsers (the tests) load every part at once,
 // unless localStorage 'bt.test.parts' is set (test-parts.mjs).
@@ -2249,8 +2250,28 @@ function refillRuns(low) {
   if (!pool) return;
   refilling = store.more(pool).then(() => { refilling = null; puzzlesAdded(); }, () => { refilling = null; });
 }
+// Endgames take their positions from the endgame puzzles of the batches this device has (src/endgame.js):
+// every kind of puzzles it downloaded before (from the offline copy), else the smallest batch (Blind
+// storm's starter part: 87 KB, 332 endgames); running low, the next part of a pool, those already in use
+// first, in order of endgames per kilobyte.
+const EG_POOLS = ['br', 'vl', 'vs', 'bt'];
+const endgamePuzzles = {
+  list: () => store.list,
+  files: () => store.loadedFiles(),
+  some: async () => {
+    const kinds = await store.usedKinds().catch(() => []);
+    if (!kinds.length && !store.list.length) kinds.push('br');
+    await Promise.all(kinds.map((k) => ensurePuzzles(k)));
+  },
+  left: () => EG_POOLS.some((p) => store.left(p)),
+  /** The next part for Endgames; resolves with 1, or 0 if there's none left. */
+  more: () => {
+    const pool = EG_POOLS.find((p) => store.loaded(p) && store.left(p)) || EG_POOLS.find((p) => store.left(p));
+    return pool ? store.more(pool).then(() => { puzzlesAdded(); return 1; }) : Promise.resolve(0);
+  },
+};
 /** The installed app: the first part of every pool, and Stockfish, kept for offline use (the blind
- *  pools: their starter part and the first full one). */
+ *  pools: their starter part and the first full one; the endgame notes of those). */
 function keepAhead() {
   const want = { vs: 1, vl: 1, ol: 1, bt: 2, br: 2 };
   const first = Object.keys(want).filter((p) => store.loaded(p) < want[p] && store.left(p));
@@ -2258,6 +2279,7 @@ function keepAhead() {
     for (const p of first) { try { while (store.loaded(p) < want[p] && store.left(p)) await store.more(p); } catch { return; } }
     if (first.length) puzzlesAdded();
     refill();
+    endgameUI?.keepAhead();
     keepStockfish(keepForOffline);   // from jsDelivr when it can (sw.js keeps it), else this host's copy
   })();
 }
@@ -2323,4 +2345,4 @@ init();
 // Read-only hook for automated tests.
 window.__bt = { showTab: (t) => showTab(t), puzzles: (kind = 'main') => ensurePuzzles(kind),
   get parts() { return { loaded: Object.fromEntries(['vs', 'vl', 'os', 'ol', 'bt', 'br'].map((x) => [x, store.loaded(x)])), all: store.allLoaded, busy: !!refilling || store.busy(), n: PUZZLES.length, blind: BLIND.length, runs: RUNS.length }; }, weight: (id) => store.weight(store.byId.get(id)),
-  refill: () => refill(), morePuzzles: (pool) => store.more(pool).then(puzzlesAdded), tune: (sec, on = true) => setTune(sec, on), get tab() { return currentTab; }, choose: () => choosePuzzle(), get cur() { return cur; }, get board() { return cg; }, get progress() { return progress; }, pool, get eg() { return endgameUI?.state; }, egStart: (p) => endgameUI?.start(p), egNew: () => endgameUI?.next(), get memo() { return memoUI?.state; }, get pl() { return playUI?.state; }, maia, sfBest: (fen) => new Engine().search(fen, 'depth 6').then((r) => r.best), get drills() { return drillsUI; }, get runs() { return runsUI; } };
+  refill: () => refill(), morePuzzles: (pool) => store.more(pool).then(puzzlesAdded), tune: (sec, on = true) => setTune(sec, on), get tab() { return currentTab; }, choose: () => choosePuzzle(), get cur() { return cur; }, get board() { return cg; }, get progress() { return progress; }, pool, get eg() { return endgameUI?.state; }, get egParts() { return endgameUI?.parts; }, puzzleById: (id) => { const p = store.byId.get(id); return p && { themes: p.themes, pools: p.pools }; }, egStart: (p) => endgameUI?.start(p), egNew: () => endgameUI?.next(), get memo() { return memoUI?.state; }, get pl() { return playUI?.state; }, maia, sfBest: (fen) => new Engine().search(fen, 'depth 6').then((r) => r.best), get drills() { return drillsUI; }, get runs() { return runsUI; } };

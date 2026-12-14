@@ -1,6 +1,7 @@
 // Bundle the app into dist/: index.html, app.js, app.css, sw.js, manifest, icons, engine,
 // opening names and the puzzles: dist/puzzles/ gets the starter set and pool parts of puzzles/ and an
-// index (each named by a hash of its content, so caches know when one changed).
+// index (each named by a hash of its content, so caches know when one changed), and the endgame
+// trainer's note for each puzzle file (tools/endgame_notes.mjs; their list goes into app.js).
 //   node build.mjs                          the puzzles in puzzles/ as they are
 //   node build.mjs path/to/puzzles-app.json  first adds that file's new puzzles to puzzles/ (and lists
 //                                            the ones it no longer has as removed): tools/split_puzzles.mjs
@@ -14,6 +15,7 @@ import { FEATURES } from './src/features.js';
 import { CDN_ON, MODEL_CDN, STOCKFISH_CDN, ortCdnUrl } from './src/cdn.js';
 import { SYNC_URL } from './src/sync-config.js';
 import { split, splitBlind, kindOf, listed, DIR } from './tools/split_puzzles.mjs';
+import { writeNotes } from './tools/endgame_notes.mjs';
 const inputs = process.argv.slice(2).filter((a) => !a.startsWith('--'));
 for (const f of [...inputs.filter((x) => !kindOf(x)), ...inputs.filter((x) => kindOf(x))]) {
   if (kindOf(f)) splitBlind(f); else split(f, { fresh: process.argv.includes('--fresh') });
@@ -23,8 +25,10 @@ rmSync('dist', { recursive: true, force: true });
 mkdirSync('dist/puzzles', { recursive: true });
 const stamp = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14);
 const manifest = JSON.parse(readFileSync(`${DIR}/manifest.json`, 'utf8'));
-const puzzleFiles = listed(manifest);
-for (const f of puzzleFiles) copyFileSync(`${DIR}/${f}`, `dist/puzzles/${f}`);
+for (const f of listed(manifest)) copyFileSync(`${DIR}/${f}`, `dist/puzzles/${f}`);
+// the endgame trainer's notes: Stockfish's reply and evaluation for the endgame puzzles of each file
+const egNotes = writeNotes(listed(manifest), DIR, 'dist/puzzles');
+const puzzleFiles = listed(manifest).concat(Object.values(egNotes));   // (notes: kept like puzzle files)
 // the index: what the app needs to know of the parts (src/puzzlestore.js)
 const index = JSON.stringify({ v: manifest.v, rare: manifest.rare, removed: manifest.removed, starter: manifest.starter, pools: manifest.pools });
 const indexFile = `puzzles/index-${createHash('sha1').update(index).digest('hex').slice(0, 10)}.json`;
@@ -49,7 +53,7 @@ const stockfish = cdnFile('stockfish-19-lite-single.wasm', 'public/stockfish-19-
 const cdnMap = Object.fromEntries([...maiaFiles, stockfish].filter((f) => f.cdn).map((f) => [f.cdn, [f.name, f.sha256]]));
 await esbuild.build({ entryPoints: ['src/main.js'], bundle: true, minify: true, format: 'iife',
   target: 'es2020', outfile: 'dist/app.js', legalComments: 'eof',
-  define: { __PUZZLE_INDEX__: JSON.stringify(indexFile), __BUILD__: JSON.stringify(stamp), __SYNC_URL__: JSON.stringify(syncUrl),
+  define: { __PUZZLE_INDEX__: JSON.stringify(indexFile), __EG_NOTES__: JSON.stringify(egNotes), __BUILD__: JSON.stringify(stamp), __SYNC_URL__: JSON.stringify(syncUrl),
     __STOCKFISH_CDN__: JSON.stringify(stockfish.cdn ? { cdn: stockfish.cdn, sha256: stockfish.sha256 } : null) } });
 // Maia-3 runs in its own worker with the WebAssembly-only ONNX Runtime (no WebGPU build).
 await esbuild.build({ entryPoints: ['src/maia-worker.js'], bundle: true, minify: true, format: 'iife',
@@ -94,4 +98,4 @@ for (const f of readdirSync('public')) if (!skip.has(f)) copyFileSync(`public/${
 writeFileSync('dist/_headers', '/puzzles/*\n    Cache-Control: public, max-age=31536000, immutable\n');   // (every file in puzzles/: parts, starters, index)
 const off = Object.keys(FEATURES).filter((k) => !FEATURES[k]);
 const test = Object.keys(FEATURES).filter((k) => FEATURES[k] === 'test');
-console.log(`built dist/ (${stamp}) with ${puzzleFiles.length} puzzle files (${indexFile})${off.length ? `; parked: ${off.join(', ')}` : ''}${test.length ? `; test only: ${test.join(', ')}` : ''}; sync: ${syncUrl || 'not set up'}; from jsDelivr: ${Object.values(cdnMap).map(([n]) => n).join(', ') || 'nothing'}`);
+console.log(`built dist/ (${stamp}) with ${puzzleFiles.length - Object.keys(egNotes).length} puzzle files (${indexFile}), ${Object.keys(egNotes).length} endgame notes${off.length ? `; parked: ${off.join(', ')}` : ''}${test.length ? `; test only: ${test.join(', ')}` : ''}; sync: ${syncUrl || 'not set up'}; from jsDelivr: ${Object.values(cdnMap).map(([n]) => n).join(', ') || 'nothing'}`);

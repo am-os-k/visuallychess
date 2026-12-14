@@ -1,24 +1,33 @@
 """Winning endgame positions for the blindfold conversion trainer.
 
-Source: the final positions of popular Lichess endgame puzzles (CC0). After the
-solver's last move the opponent is to move; Stockfish plays the opponent's best
-reply, and the position after it (solver to move, reply highlighted) is stored
-with the solver's evaluation, so the app can filter by advantage.
+Source: the final positions of Lichess endgame puzzles (CC0). After the solver's
+last move the opponent is to move; Stockfish plays the opponent's best reply, and
+the position after it (solver to move, reply highlighted) is stored with the
+solver's evaluation, so the app can filter by advantage.
 
     python3 tools/make_endgames.py lichess_db_puzzle.csv.zst out.json [--per-band 130] [--nodes 400000]
+        the most popular endgame puzzles per 100 rating points of the Lichess database (first list)
+    python3 tools/make_endgames.py candidates.json.gz out.json [--nodes 400000]
+        every endgame puzzle of the app's pools not analysed yet (tools/endgame_candidates.py,
+        December 2026); tools/endgame_notes.mjs add out.json puts the result in endgames/analysis.json
+
+Stops and resumes: what is done is kept in out.json.part.jsonl, so running it again carries on.
 
 Rows: [fen, lastmove uci, eval cp (solver's view) or null, mate in N (solver mates) or null,
        puzzle id, puzzle rating, endgame-type index, piece count]
+The output also lists the puzzles analysed but not kept (skipped), so a later run leaves them out.
 """
-import argparse, csv, heapq, io, json, multiprocessing as mp, os, random, sys, time
+import argparse, csv, gzip, heapq, io, json, multiprocessing as mp, os, random, shutil, sys, time
 
-import chess, chess.engine, zstandard
+import chess, chess.engine
 
 TYPES = ['pawnEndgame', 'rookEndgame', 'bishopEndgame', 'knightEndgame', 'queenEndgame', 'queenRookEndgame']
 
 
 def rows(path):
     raw = open(path, 'rb')
+    if path.endswith('.zst'):
+        import zstandard
     stream = zstandard.ZstdDecompressor().stream_reader(raw) if path.endswith('.zst') else raw
     yield from csv.DictReader(io.TextIOWrapper(stream, encoding='utf-8'))
 
@@ -44,6 +53,15 @@ def select(path, per_band, min_pop, min_plays, max_rd):
     out = [x[1:] for h in bands.values() for x in h]
     random.Random(2026).shuffle(out)
     print(f'{n} endgame puzzles pass the filters; selected {len(out)} from {len(bands)} rating bands', flush=True)
+    return out
+
+
+def candidates(path):
+    """Rows of tools/endgame_candidates.py: [id, fen, moves, rating, themes]."""
+    with (gzip.open(path, 'rt') if path.endswith('.gz') else open(path)) as fh:
+        d = json.load(fh)
+    out = [(r[0], r[1], r[2], int(r[3]), r[4].split()) for r in d['rows']]
+    print(f'{len(out)} endgame positions from {path}', flush=True)
     return out
 
 
@@ -107,11 +125,15 @@ def main():
     a = ap.parse_args()
     engine = a.engine
     if engine == 'stockfish':
-        for p in ('/opt/homebrew/bin/stockfish', '/usr/local/bin/stockfish', '/usr/games/stockfish'):
-            if os.path.exists(p):
+        for p in (shutil.which('stockfish'), '/opt/homebrew/bin/stockfish', '/usr/local/bin/stockfish', '/usr/games/stockfish'):
+            if p and os.path.exists(p):
                 engine = p
                 break
-    items = select(a.csv, a.per_band, a.min_pop, a.min_plays, a.max_rd)
+        else:
+            sys.exit('Stockfish not found. Install it with: brew install stockfish')
+    print(f'Stockfish: {engine}, {a.workers} at a time, {a.nodes} nodes a position', flush=True)
+    src = a.csv
+    items = candidates(src) if src.endswith(('.json', '.json.gz')) else select(src, a.per_band, a.min_pop, a.min_plays, a.max_rd)
     if a.limit:
         items = items[:a.limit]
     part = a.out + '.part.jsonl'
@@ -132,19 +154,19 @@ def main():
                 rate = i / (time.time() - t0)
                 print(f'{i}/{len(todo)}  {rate:.1f}/s  ~{(len(todo) - i) / rate / 60:.0f} min left', flush=True)
         pool.terminate()
-    keep = []
-    for row in done.values():
-        if not row:
+    keep, skipped = [], []
+    wanted = {x[0] for x in items}
+    for pid, row in done.items():
+        if pid not in wanted:
             continue
-        cp, mate = row[2], row[3]
-        if mate is not None:
-            if mate >= a.min_mate:
-                keep.append(row)
-        elif cp is not None and cp >= a.min_eval * 100:
+        cp, mate = (row[2], row[3]) if row else (None, None)
+        if mate is not None and mate >= a.min_mate or mate is None and cp is not None and cp >= a.min_eval * 100:
             keep.append(row)
+        else:
+            skipped.append(pid)
     keep.sort(key=lambda r: r[5])
-    json.dump({'v': 1, 'types': TYPES, 'rows': keep}, open(a.out, 'w'), separators=(',', ':'))
-    print(f'wrote {len(keep)} winning positions to {a.out}')
+    json.dump({'v': 1, 'types': TYPES, 'rows': keep, 'skipped': sorted(skipped)}, open(a.out, 'w'), separators=(',', ':'))
+    print(f'wrote {len(keep)} winning positions to {a.out} ({len(skipped)} not winning enough, left out)')
 
 
 if __name__ == '__main__':
