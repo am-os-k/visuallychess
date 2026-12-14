@@ -251,7 +251,7 @@
         <div class="ph-play"><span id="r-plies">6 plies</span> <button type="button" class="filt-tag" id="filt-tag" hidden><svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true" fill="currentColor"><path d="M3 5h18l-7 8v6l-4-2v-4z"/></svg><span id="filt-tag-text"></span></button></div>
         <div class="ph-set"><b>Settings</b> <span class="muted" id="ss-count-train"></span></div>
         <div class="ph-end">
-          <div class="r-val ph-play"><span id="r-val">1500?</span><span id="r-delta" class="delta"></span></div>
+          <div class="r-val ph-play rt"><span id="r-val">1500?</span><span id="r-delta" class="delta"></span></div>
           <button type="button" class="tune" data-tune="train" aria-expanded="false" aria-controls="ss-train" aria-label="Visualisation tactics settings" title="Settings"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h9.5M18.5 7H20M4 17h1.5M10.5 17H20"/><circle cx="16" cy="7" r="2.5"/><circle cx="8" cy="17" r="2.5"/></svg></button>
         </div>
       </div>
@@ -615,7 +615,7 @@
       <div class="box" id="dr-intro">
         <p class="dr-desc" id="dr-desc"></p>
         <div class="dr-opts" id="dr-opts"></div>
-        <p class="muted small" id="dr-best"></p>
+        <p class="muted small rt" id="dr-best"></p>
         <button type="button" class="primary dr-go" id="dr-start">Start</button>
       </div>
       <div class="box dr-play" id="dr-play" hidden>
@@ -643,14 +643,14 @@
       <div class="box dr-result" id="dr-result" hidden>
         <div class="pop-title" id="dr-res-title">Time's up</div>
         <div class="dr-res"><b id="dr-res-score">0</b><span class="muted" id="dr-res-mist"></span></div>
-        <p class="feedback" id="dr-res-note"></p>
+        <p class="feedback rt" id="dr-res-note"></p>
         <div class="actions"><button type="button" id="dr-options">Options</button><button type="button" class="primary" id="dr-again">Again ⏎</button></div>
       </div>
     </div>
 
     <!-- TACTICS → BLIND STORM / BLIND STREAK (src/runs.js): one pane for both; the run, then its result -->
     <div class="pane" id="pane-runs" hidden>
-      <div class="rating-strip pane-head"><div class="ph-text"><b id="rn-name">Blind storm</b></div><div class="muted" id="rn-hs"></div></div>
+      <div class="rating-strip pane-head"><div class="ph-text"><b id="rn-name">Blind storm</b></div><div class="muted rt" id="rn-hs"></div></div>
       <div class="box rn-play" id="rn-play">
         <div class="dr-top">
           <div class="dr-sc"><span class="muted small">Score</span><b id="rn-score">0</b></div>
@@ -675,7 +675,7 @@
         <div class="pop-title" id="rn-res-title">Run over</div>
         <div class="dr-res"><b id="rn-res-score">0</b><span class="muted" id="rn-res-sub">puzzles solved</span></div>
         <p class="rn-why" id="rn-res-why"></p>
-        <p class="feedback" id="rn-res-note"></p>
+        <p class="feedback rt" id="rn-res-note"></p>
         <div class="rn-list" id="rn-list"></div>
         <div class="actions"><button type="button" class="primary" id="rn-again">Play again</button></div>
       </div>
@@ -743,18 +743,19 @@
       <div class="box" id="st-sum">
         <h2>Overview</h2>
         <dl class="sum" id="st-sum-list"></dl>
+        <p class="muted small rt-only">Ratings and high scores are hidden, but still kept. To see them again: <button type="button" class="link" data-go="settings">Settings</button></p>
       </div>
       <div class="box" id="st-tactics">
         <h2>Tactics</h2>
-        <p class="muted small">Glicko-2, like Lichess puzzles: Visualisation tactics has one rating per number of hidden plies, from blue (few) to red (many); Blind tactics is the green line. "?" means the rating is still provisional.</p>
+        <p class="muted small rt">Glicko-2, like Lichess puzzles: Visualisation tactics has one rating per number of hidden plies, from blue (few) to red (many); Blind tactics is the green line. "?" means the rating is still provisional.</p>
         <table class="rtable">
-          <thead><tr><th>Tactics</th><th>Rating</th><th>Puzzles</th><th>Solved</th><th>Best</th></tr></thead>
+          <thead><tr><th>Tactics</th><th class="rt">Rating</th><th>Puzzles</th><th>Solved</th><th class="rt">Best</th></tr></thead>
           <tbody id="rt-t"></tbody>
         </table>
-        <div class="fig"><svg id="chart-t" class="chart" role="img" aria-label="Tactics rating history: Blind tactics and Visualisation tactics per number of hidden plies"></svg></div>
-        <div id="legend-t" class="legend"></div>
+        <div class="fig rt"><svg id="chart-t" class="chart" role="img" aria-label="Tactics rating history: Blind tactics and Visualisation tactics per number of hidden plies"></svg></div>
+        <div id="legend-t" class="legend rt"></div>
       </div>
-      <div class="box" id="st-runs">
+      <div class="box rt" id="st-runs">
         <h2>Blind storm &amp; streak</h2>
         <p class="muted small">High scores (puzzles solved in one run, under Tactics); the average is of your last 10 runs.</p>
         <table class="rtable">
@@ -765,33 +766,33 @@
       <div class="box" id="st-opening">
         <h2>Openings</h2>
         <div class="seg st-view" id="st-op-view" role="group" aria-label="Board view"></div>
-        <p class="muted small">One rating per game length, from blue (short) to red (long). Each board view (starting position, empty board, no board) has its own ratings.</p>
+        <p class="muted small rt">One rating per game length, from blue (short) to red (long). Each board view (starting position, empty board, no board) has its own ratings.</p>
         <table class="rtable">
-          <thead><tr><th>Game length</th><th>Rating</th><th>Puzzles</th><th>Solved</th><th>Best</th></tr></thead>
+          <thead><tr><th>Game length</th><th class="rt">Rating</th><th>Puzzles</th><th>Solved</th><th class="rt">Best</th></tr></thead>
           <tbody id="rt-o"></tbody>
         </table>
-        <div class="fig"><svg id="chart-o" class="chart" role="img" aria-label="Opening rating history per game length"></svg></div>
-        <div id="legend-o" class="legend"></div>
+        <div class="fig rt"><svg id="chart-o" class="chart" role="img" aria-label="Opening rating history per game length"></svg></div>
+        <div id="legend-o" class="legend rt"></div>
       </div>
       <div class="box" id="st-maia">
         <h2>Games vs Maia</h2>
         <div class="seg st-view" id="st-pl-view" role="group" aria-label="Mode" data-feature="maiaClock"></div>
-        <p class="muted small" id="st-maia-note"></p>
+        <p class="muted small rt" id="st-maia-note"></p>
         <table class="rtable">
-          <thead><tr><th id="rt-m-h">Time control</th><th>Rating</th><th>Rated games</th><th>Score</th><th>Best</th></tr></thead>
+          <thead><tr><th id="rt-m-h">Time control</th><th class="rt">Rating</th><th>Rated games</th><th>Score</th><th class="rt">Best</th></tr></thead>
           <tbody id="rt-m"></tbody>
         </table>
-        <div class="fig"><svg id="chart-m" class="chart" role="img" aria-label="Rating history against Maia"></svg></div>
-        <div id="legend-m" class="legend"></div>
+        <div class="fig rt"><svg id="chart-m" class="chart" role="img" aria-label="Rating history against Maia"></svg></div>
+        <div id="legend-m" class="legend rt"></div>
       </div>
       <div class="box">
         <h2>Themes</h2>
         <table class="rtable" id="th-table">
-          <thead><tr><th>Theme</th><th>Played</th><th>Solved</th><th>Perf.</th><th></th></tr></thead>
+          <thead><tr><th>Theme</th><th>Played</th><th>Solved</th><th class="rt">Perf.</th><th></th></tr></thead>
           <tbody id="th-body"></tbody>
         </table>
       </div>
-      <div class="box" id="st-drills">
+      <div class="box rt" id="st-drills">
         <h2>Drills</h2>
         <p class="muted small">High scores of the 1:00 runs under More; the average is of your last 10 runs.</p>
         <table class="rtable">
@@ -829,6 +830,11 @@
         <label class="row check"><input id="set-arrows" type="checkbox"> Draw arrows and circles with the right mouse button (any left click clears them)</label>
         <label class="row check"><input id="set-autoq" type="checkbox"> Promote to a queen automatically</label>
         <p class="muted small">Off, you pick the piece: on the board from the little picker, typed as e8=Q, e8=N, e8=R or e8=B.</p>
+      </div>
+      <div class="box" id="ratings-box">
+        <h2>Ratings &amp; high scores</h2>
+        <label class="row check"><input id="set-noratings" type="checkbox"> Hide ratings and high scores</label>
+        <p class="muted small">To train without the numbers: your ratings and how they change, puzzle ratings, the rating charts in Stats and the high scores of storm, streak and the drills are hidden everywhere. They're still kept in the background, so puzzles and Maia keep matching your level, and they all come back when you switch this off.</p>
       </div>
       <div class="box">
         <h2>Stockfish</h2>

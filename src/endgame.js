@@ -17,7 +17,7 @@ import { blindInput } from './blindinput.js';
 import { newId, maiaKey, MAIA_START } from './progress-model.js';
 import { maia, clampElo, MAIA_MB, MAIA_MIN, MAIA_MAX, uciOf } from './maia.js';
 import { FEATURES, featureOn } from './features.js';
-import { $, esc, dests } from './util.js';
+import { $, esc, dests, ratingsOff } from './util.js';
 
 const fmtClock = (ms) => {
   ms = Math.max(0, ms);
@@ -681,7 +681,8 @@ export function initEndgames(ctx) {
   // The name above the board: who you're playing.
   function renderOppName() {
     const opp = g ? g.opp : S.eg.opp;
-    $('eg-opp-name').textContent = opp === 'maia' ? `Maia ${g ? g.maiaElo : maiaEloNow()}` : 'Stockfish';
+    // with ratings hidden (Settings): no number, as Maia often plays at your rating
+    $('eg-opp-name').textContent = opp === 'maia' ? (ratingsOff() ? 'Maia' : `Maia ${g ? g.maiaElo : maiaEloNow()}`) : 'Stockfish';
   }
   function renderMode() {
     renderOptions();     // the Stockfish speeds on offer depend on the mode
@@ -714,7 +715,7 @@ export function initEndgames(ctx) {
     let html = `<div class="status">${g.blind ? 'Blindfold · ' : ''}${what}: mate with ${side}</div>`;
     if (p.src === 'puzzle') {
       html += `<dl><dt>Position</dt><dd>${fmtEval(p.eval)} for you · ${p.pieces} pieces</dd>
-        <dt>From</dt><dd><a href="https://lichess.org/training/${esc(p.id)}" target="_blank" rel="noopener noreferrer">Lichess puzzle ${esc(p.id)}</a> (rated ${p.rating}), after its last move and the best reply</dd></dl>`;
+        <dt>From</dt><dd><a href="https://lichess.org/training/${esc(p.id)}" target="_blank" rel="noopener noreferrer">Lichess puzzle ${esc(p.id)}</a>${ratingsOff() ? '' : ` (rated ${p.rating})`}, after its last move and the best reply</dd></dl>`;
     } else if (!p.drill) {
       html += `<dl><dt>Game</dt><dd><a href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">vs ${esc(p.opponent)}</a> · ${new Date(p.date).toLocaleDateString()}</dd>
         <dt>Then</dt><dd>${fmtEval(p.eval)} for you, ${p.myClock != null ? fmtClock(p.myClock * 10) + ' on your clock' : ''}; ${esc(p.how)}</dd></dl>`;
@@ -727,7 +728,7 @@ export function initEndgames(ctx) {
     // Position info and hints are a setting (off by default); once the game is over they're shown.
     if (!S.eg.info && !g.done) html = '';
     const ms = g.blind ? BLIND_MS : S.eg.speed;
-    const opp = g.opp === 'maia' ? `Maia ${g.maiaElo} (human-like defence)${g.blind ? '; Stockfish judges your moves' : ''}`
+    const opp = g.opp === 'maia' ? `Maia${ratingsOff() ? '' : ` ${g.maiaElo}`} (human-like defence)${g.blind ? '; Stockfish judges your moves' : ''}`
       : `Stockfish, ${secs(ms)} per move`;
     if (S.eg.info || g.done) html += `<p class="muted small">Opponent: ${opp}.${g.optimal ? ` Fastest mate from here: ${g.optimal} moves.` : ''}</p>`;
     box.innerHTML = html;
@@ -886,7 +887,7 @@ export function initEndgames(ctx) {
       sel.innerHTML = '<option value="mine"></option>' + Array.from({ length: (MAIA_MAX - MAIA_MIN) / 100 + 1 }, (_, i) => MAIA_MIN + i * 100)
         .map((r) => `<option value="${r}">${r}</option>`).join('');
     }
-    sel.options[0].textContent = `your rating vs Maia (${maiaEloFor('mine')})`;
+    sel.options[0].textContent = ratingsOff() ? 'your rating vs Maia' : `your rating vs Maia (${maiaEloFor('mine')})`;
     sel.value = String(S.eg.maiaElo);
     $('eg-maia-row').hidden = S.eg.opp !== 'maia';
     $('eg-maia-note').hidden = S.eg.opp !== 'maia';
@@ -976,6 +977,8 @@ export function initEndgames(ctx) {
     $('eg-maia-elo').onchange = (e) => { const v = e.target.value; S.eg.maiaElo = v === 'mine' ? v : Number(v); ctx.save(); oppChanged(); };
   }
   bind();
+  // Settings → hide ratings switched on or off (show() draws it all anyway)
+  document.addEventListener('vc:ratings', () => { if (visible) { renderOptions(); renderPlayInfo(); renderOppName(); } });
 
   return {
     show() {

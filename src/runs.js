@@ -19,7 +19,7 @@ import { blindInput } from './blindinput.js';
 import { createAnalysis } from './analysis.js';
 import { interpret, sameMove, normalise, resolveMove, isPromotion } from './notation.js';
 import { newId, runStats } from './progress-model.js';
-import { $, esc } from './util.js';
+import { $, esc, ratingsOff } from './util.js';
 
 // ----------------------------------------------------------------- curves ---
 // Lichess (lila, December 2026): modules/storm/src/main/StormSelector.scala and
@@ -397,13 +397,15 @@ export function initRuns(ctx) {
     $('rn-skip').title = 'Plays the right move for you, so the streak goes on. Once per run.';
     $('rn-stop').hidden = !R.started;
     $('rn-stop').textContent = storm ? 'Stop' : 'End streak';
-    $('rn-stop').title = storm ? 'Stop this run (it won\'t count for the high score)' : 'End the streak here (your score counts)';
+    $('rn-stop').title = ratingsOff() ? (storm ? 'Stop this run' : 'End the streak here')
+      : storm ? 'Stop this run (it won\'t count for the high score)' : 'End the streak here (your score counts)';
   }
   function renderResult() {
     const o = R.over, storm = R.mode === 'storm';
     $('rn-res-title').textContent = { mistake: storm ? 'Run over' : 'Streak over', time: 'Time\'s up', all: 'All puzzles solved!', stop: storm ? 'Stopped' : 'Streak ended' }[o.why] || 'Run over';
     $('rn-res-score').textContent = R.score;
-    $('rn-res-sub').textContent = `${R.score === 1 ? 'puzzle' : 'puzzles'} solved${R.hi ? ` · hardest ${R.hi}` : ''}`;
+    const off = ratingsOff();   // Settings: no ratings or high scores (the high score note is .rt)
+    $('rn-res-sub').textContent = `${R.score === 1 ? 'puzzle' : 'puzzles'} solved${R.hi && !off ? ` · hardest ${R.hi}` : ''}`;
     $('rn-res-why').innerHTML = o.why === 'mistake'
       ? `<span class="bad">✗ ${esc(o.label)}</span> wasn't the move: <b>${esc(o.right)}</b> was (green arrow). Step through the puzzle with ▶ under the board.`
       : o.why === 'time' && R.P?.startFen ? 'The puzzle you were on is under the board: step through it with ▶.' : '';
@@ -415,7 +417,7 @@ export function initRuns(ctx) {
     else note = `High score: ${st.best}`;
     $('rn-res-note').textContent = note;
     $('rn-res-note').className = `feedback${good ? ' good' : ''}`;
-    $('rn-list').innerHTML = R.results.map((x) => `<a class="${x.ok ? 'ok' : 'bad'}" href="https://lichess.org/training/${encodeURIComponent(x.id)}" target="_blank" rel="noopener noreferrer" title="Puzzle #${esc(x.id)} on Lichess">${x.ok ? '✓' : '✗'} ${x.r}</a>`).join('');
+    $('rn-list').innerHTML = R.results.map((x, i) => `<a class="${x.ok ? 'ok' : 'bad'}" href="https://lichess.org/training/${encodeURIComponent(x.id)}" target="_blank" rel="noopener noreferrer" title="Puzzle #${esc(x.id)} on Lichess">${x.ok ? '✓' : '✗'} ${off ? i + 1 : x.r}</a>`).join('');
     $('rn-list').hidden = !R.results.length;
   }
 
@@ -424,6 +426,7 @@ export function initRuns(ctx) {
   $('rn-skip').onclick = skip;
   $('rn-stop').onclick = () => { if (R && !R.over && R.started) end('stop'); };
   $('rn-again').onclick = () => { newRun(); render(); };
+  document.addEventListener('vc:ratings', () => { if (shown) render(); });   // Settings → hide ratings
   document.addEventListener('keydown', (e) => {
     if (!shown || !R || e.metaKey || e.ctrlKey || e.altKey) return;
     if (document.querySelector('.more-menu:not([hidden])')) return;

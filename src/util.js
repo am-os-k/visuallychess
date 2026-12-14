@@ -8,3 +8,6 @@ export function dests(c) {
   for (const m of c.moves({ verbose: true })) { if (!d.has(m.from)) d.set(m.from, []); d.get(m.from).push(m.to); }
   return d;
 }
+/** Settings → "Hide ratings and high scores" is on (main.js puts the class on <html>; CSS hides
+ *  everything marked .rt, and the modules leave ratings out of the texts they write). */
+export const ratingsOff = () => document.documentElement.classList.contains('no-ratings');

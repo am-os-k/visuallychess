@@ -28,7 +28,7 @@ import { normaliseProgress, mergeProgress, deriveRatings, newId, makeBackup, rea
   BLIND_TRACK, isBlindTrack } from './progress-model.js';
 import { KEY_META, loadMeta, saveMeta, backupFileName, canShareFile, shareFirst, downloadFile, shareFile, keepStorage,
   backupStatus, ago, REMIND_EVERY } from './backup.js';
-import { $, esc } from './util.js';
+import { $, esc, ratingsOff } from './util.js';
 
 // ?test=1 in the address switches test features on for this browser, ?test=0 off (src/features.js)
 try {
@@ -85,6 +85,7 @@ const DEFAULTS = { plies: 6, diff: '0', rmin: 1000, rmax: 2000, bmin: 1500, bmax
   hints: {},          // first-open tips per section that were closed with ✕ ({ train: true, … })
   drawArrows: false,  // Settings: draw arrows with the right mouse button (off: it helps you see)
   autoQueen: false,   // Settings: promote to a queen without asking
+  hideRatings: false, // Settings: hide ratings and high scores everywhere (they're still kept)
   bookMin: 100 };     // Opening training: leave out games whose rarest move in the first 6 plies was
                       // chosen in fewer than this share of Lichess games from that position
                       // (hundredths of a percent: 0 = off, 50, 100 = 1 %, 200; pipeline `book`)
@@ -149,6 +150,17 @@ function migrateSettings() {
   if (!FEATURES.gameImport && settings.openFilter?.kind === 'rep') settings.openFilter = null;
 }
 migrateSettings();
+// Settings → "Hide ratings and high scores" (December 2026): a class on <html> (set before anything is
+// drawn, so no number flashes up). CSS hides everything marked .rt; the sections leave ratings out of
+// the texts they write (util.js ratingsOff) and draw themselves again on 'vc:ratings'. Ratings are
+// still calculated, so puzzles and Maia keep following your level.
+function applyRatingsView() {
+  const off = !!settings.hideRatings, el = document.documentElement;
+  if (el.classList.contains('no-ratings') === off) return;
+  el.classList.toggle('no-ratings', off);
+  document.dispatchEvent(new Event('vc:ratings'));
+}
+applyRatingsView();
 // December 2026: the on-screen keypad is on by default on phones (a touch screen whose short side is
 // under 600 px, so not tablets or laptops) until it's switched off. keypadSet = chosen by hand; a
 // keypad already switched on before counts as chosen.
@@ -335,7 +347,7 @@ function lookFor(el) {
   if (settings.board !== 'brown') el.classList.add('t-' + settings.board);
   el.classList.toggle('coords', settings.coords);
 }
-function applyBoardLook() { applyInputPrefs(); document.body.classList.toggle('compact-moves', settings.moveRows === 'compact'); lookFor(boardEl); for (const id of ['eg-board', 'gm-board', 'pl-board', 'dr-board', 'rn-board']) { const el = document.getElementById(id); if (el) lookFor(el); } }
+function applyBoardLook() { applyRatingsView(); applyInputPrefs(); document.body.classList.toggle('compact-moves', settings.moveRows === 'compact'); lookFor(boardEl); for (const id of ['eg-board', 'gm-board', 'pl-board', 'dr-board', 'rn-board']) { const el = document.getElementById(id); if (el) lookFor(el); } }
 
 // ------------------------------------------------------------------ puzzles --
 // The puzzles loaded so far (src/puzzlestore.js), by the pools they come from:
@@ -843,7 +855,12 @@ function showRoundPop(h) {
   const where = trainMode === 'opening' ? trackLabel(h).replace(/^Opening · /, 'Opening, ') : isBlindTrack(h) ? 'Blind tactics'
     : `Visualisation tactics, ${h} hidden plies`;
   let title, text;
-  if (k === 1) {
+  if (ratingsOff()) {   // the same news without the ratings
+    title = k === 1 ? 'Bin complete!' : `Round ${k} complete!`;
+    text = k === 1 ? `You've played all ${x.size.toLocaleString()} puzzles of ${where}, solved first try: ${pctOf(x)}. `
+      + 'The bin now starts over in a new random order. Finish it again to compare.'
+      : `${where}: round ${k - 1} ${pctOf(list[k - 2])} solved first try, round ${k} ${pctOf(x)}. The bin starts over again in a new random order.`;
+  } else if (k === 1) {
     title = 'Bin complete!';
     text = `You've played all ${x.size.toLocaleString()} puzzles of ${where}. Your rating there: ${x.r}${x.prov ? '?' : ''}, `
       + `solved first try: ${pctOf(x)}. The bin now starts over in a new random order, and each puzzle counts for your rating once more. `
@@ -973,12 +990,12 @@ function renderInfo() {
     <dt>Players</dt><dd>${blunderer} (blundered) ${p.blundererRating} · ${p.color === 'white' ? 'White' : 'Black'} ${p.solverRating}</dd>
     <dt>Opening</dt><dd>${esc(p.opening || '—')}</dd>`;
   if (done) {
-    rows = `<dt>Puzzle</dt><dd><a href="https://lichess.org/training/${encodeURIComponent(p.id)}" target="_blank" rel="noopener noreferrer">#${esc(p.id)}</a> · rating ${p.rating} · ${p.popularity}% liked · ${p.plays.toLocaleString()} plays</dd>`
+    rows = `<dt>Puzzle</dt><dd><a href="https://lichess.org/training/${encodeURIComponent(p.id)}" target="_blank" rel="noopener noreferrer">#${esc(p.id)}</a>${ratingsOff() ? '' : ` · rating ${p.rating}`} · ${p.popularity}% liked · ${p.plays.toLocaleString()} plays</dd>`
       + rows
       + `<dt>Source</dt><dd><a href="https://lichess.org/${encodeURIComponent(p.game)}/${p.color}#${p.ply}" target="_blank" rel="noopener noreferrer">View game on Lichess</a></dd>
       <dt>Themes</dt><dd class="themes">${p.themes.map((t) => `<span class="tag">${esc(themeName(t))}</span>`).join('')}</dd>`;
   } else {
-    rows += `<dt>Puzzle</dt><dd class="muted">Rating and themes appear once you finish.</dd>`;
+    rows += `<dt>Puzzle</dt><dd class="muted">${ratingsOff() ? 'Themes appear' : 'Rating and themes appear'} once you finish.</dd>`;
   }
   $('info').innerHTML = `<dl>${rows}</dl>`;
 }
@@ -1009,6 +1026,7 @@ function renderGeneral() {
   $('set-offline').checked = !!settings.offline;
   $('set-arrows').checked = !!settings.drawArrows;
   $('set-autoq').checked = !!settings.autoQueen;
+  $('set-noratings').checked = !!settings.hideRatings;
   $('set-board').innerHTML = Object.entries(SQUARES).map(([k, [l, d]]) =>
     `<button type="button" class="sw" data-v="${k}" aria-pressed="${k === settings.board}" aria-label="${k}"><span style="background:linear-gradient(135deg,${l} 50%,${d} 50%)"></span></button>`).join('');
 }
@@ -1169,6 +1187,9 @@ function bindSettings() {
   $('set-arrows').onchange = (e) => { settings.drawArrows = e.target.checked; saveSettings(); applyInputPrefs(); };
   $('set-autoq').onchange = (e) => { settings.autoQueen = e.target.checked; saveSettings(); applyInputPrefs(); };
   $('set-offline').onchange = (e) => { settings.offline = net.offline = e.target.checked; saveSettings(); };
+  $('set-noratings').onchange = (e) => { settings.hideRatings = e.target.checked; saveSettings(); applyRatingsView(); };
+  // the texts that name a rating are written again (the elements marked .rt only need the CSS)
+  document.addEventListener('vc:ratings', () => { renderRating(); if (cur) renderInfo(); if (currentTab === 'stats') renderStats(); });
 }
 
 // ------------------------------------------------------------------ keypad --
@@ -1228,7 +1249,8 @@ function initStatsViews() {
   if (!OP_VIEWS[stView.op]) stView.op = 'board';
   if (![...PLAY_VIEWS.map(([v]) => v), 'board'].includes(stView.pl)) stView.pl = 'blind';
 }
-const rowHtml = (label, x, cur, cells) => `<tr class="${cur ? 'cur' : ''}"><td>${esc(label)}</td>${cells.map((c) => `<td>${c}</td>`).join('')}</tr>`;
+// cells: rating, count, % solved or score, best; the rating and the best are hidden with the ratings (.rt)
+const rowHtml = (label, x, cur, cells) => `<tr class="${cur ? 'cur' : ''}"><td>${esc(label)}</td>${cells.map((c, i) => `<td${i === 0 || i === 3 ? ' class="rt"' : ''}>${c}</td>`).join('')}</tr>`;
 const ratingCells = (x) => [fmtRating(x), x.n, x.n ? Math.round(100 * x.w / x.n) + '%' : '—', x.best ?? '—'];
 // Stats → Overview, at the top: today at a glance, the ratings you played in the last 7 days with
 // how much each moved, and the high scores of the drills you played last. The boxes below have the rest.
@@ -1273,8 +1295,9 @@ function renderOverview() {
   const label = (k) => DRILL_ROWS.find(([d]) => d === k)?.[1] || k;
   const drills = [...last].sort((a, b) => b[1] - a[1]).slice(0, 4)
     .map(([k]) => `<span class="sum-i">${esc(label(k))} <b>${drillStats(p, k).best}</b></span>`).join('');
-  $('st-sum-list').innerHTML = `<dt>Today</dt><dd>${esc(todayTxt)}</dd>`
-    + `<dt>Last 7 days</dt><dd>${ratingsHtml}</dd>`
+  $('st-sum-list').innerHTML = `<dt>Today</dt><dd>${esc(todayTxt)}</dd>`;
+  if (ratingsOff()) return;   // Settings: no ratings or high scores
+  $('st-sum-list').innerHTML += `<dt>Last 7 days</dt><dd>${ratingsHtml}</dd>`
     + `<dt>Drill high scores</dt><dd>${drills || '<span class="muted">No 1:00 drill runs yet (under More).</span>'}</dd>`;
   // Blind storm and streak, once played
   const pzHigh = ['storm', 'streak'].map((k) => [k, runStats(p, k)]).filter(([, st]) => st)
@@ -1393,7 +1416,7 @@ function renderThemeStats() {
   const rows = [...agg].filter(([, x]) => x.n >= 3)
     .map(([t, x]) => ({ t, ...x, perf: Math.round(x.sum / x.n + 400 * (2 * x.w - x.n) / x.n) }))
     .sort((a, b) => a.perf - b.perf);
-  $('th-body').innerHTML = rows.length ? rows.map((r) => `<tr><td>${esc(themeName(r.t))}</td><td>${r.n}</td><td>${Math.round(100 * r.w / r.n)}%</td><td>${r.perf}</td><td><button type="button" class="practice" data-t="${esc(r.t)}">Practice</button></td></tr>`).join('')
+  $('th-body').innerHTML = rows.length ? rows.map((r) => `<tr><td>${esc(themeName(r.t))}</td><td>${r.n}</td><td>${Math.round(100 * r.w / r.n)}%</td><td class="rt">${r.perf}</td><td><button type="button" class="practice" data-t="${esc(r.t)}">Practice</button></td></tr>`).join('')
     : '<tr><td colspan="5" class="muted">Play a few more puzzles to see your strong and weak themes.</td></tr>';
 }
 

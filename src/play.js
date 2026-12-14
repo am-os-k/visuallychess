@@ -17,7 +17,7 @@ import { maia, clampElo, MAIA_MB, MAIA_MIN, MAIA_MAX, uciOf } from './maia.js';
 import { newId, MAIA_START as START, MAIA_RD, maiaKey } from './progress-model.js';
 import { TIME_CONTROLS, parseTc, tcName, maiaThinkMs } from './timecontrol.js';
 import { FEATURES } from './features.js';
-import { $, esc, dests } from './util.js';
+import { $, esc, dests, ratingsOff } from './util.js';
 
 const RESIGN_BELOW = 0.04;     // Maia resigns when its winning chances stay below 4% …
 const RESIGN_STREAK = 3;       // … for three of its moves in a row …
@@ -353,10 +353,12 @@ export function initPlay(ctx) {
     ctx.saveProgress();
     const what = score === 1 ? 'You won' : score === 0 ? 'Maia won' : 'Draw';
     const d = Math.round(after.r) - Math.round(before.r);
-    let text = `${what}: ${reason.toLowerCase()}.`;
+    const plain = `${what}: ${reason.toLowerCase()}.`;
+    let text = plain;
     if (rated) text += ` Rating ${fmtR(before)} → ${fmtR(after)} (${d >= 0 ? '+' : ''}${d}).${peeked ? ' You peeked: losses still count.' : ''}`;
     else text += g.casual ? ' Casual game: rating unchanged.' : mine < 2 ? ' Unrated: too short.' : ` Unrated: you peeked, so a ${score === 1 ? 'win' : 'draw'} doesn't count.`;
-    $('pl-result').textContent = text;
+    g.results = { text, plain };   // with ratings hidden (Settings): the plain one
+    $('pl-result').textContent = ratingsOff() ? plain : text;
     $('pl-result').className = 'feedback ' + (score === 1 ? 'good' : score === 0 ? 'bad' : '');
     ctx.layout?.();                                      // the board comes back to look at the game
     sync(lastMove());
@@ -404,13 +406,15 @@ export function initPlay(ctx) {
     const color = playing ? g.color : S.pl.color, casual = playing ? g.casual : S.pl.mode === 'casual';
     $('pl-track').textContent = [casual ? 'Casual' : 'Rated', color === 'random' ? 'random colour' : `as ${color === 'white' ? 'White' : 'Black'}`,
       FEATURES.maiaClock ? tcName(tc).toLowerCase() : '', viewName(view).toLowerCase()].filter(Boolean).join(' · ');
-    const maiaNow = playing || (g && g.done) ? g.elo : maiaElo();
-    $('pl-top').textContent = `Maia-3 · ${maiaNow}`;
-    $('pl-bottom').textContent = `You · ${fmtR(track(view, tc))}`;
+    // with ratings hidden (Settings), the names go without numbers: Maia's is usually yours
+    const off = ratingsOff();
+    const maiaNow = off ? '' : ` · ${playing || (g && g.done) ? g.elo : maiaElo()}`, youNow = off ? '' : ` · ${fmtR(track(view, tc))}`;
+    $('pl-top').textContent = `Maia-3${maiaNow}`;
+    $('pl-bottom').textContent = `You${youNow}`;
     // without a board, the names that stand above and below it go into the panel
     const vs = $('pl-vs');
     vs.hidden = boardShown();
-    vs.innerHTML = `<span>You · ${fmtR(track(view, tc))}${playing ? ` · ${g.color === 'white' ? 'White' : 'Black'}` : ''}</span><span>Maia-3 · ${maiaNow}</span>`;
+    vs.innerHTML = `<span>You${youNow}${playing ? ` · ${g.color === 'white' ? 'White' : 'Black'}` : ''}</span><span>Maia-3${maiaNow}</span>`;
     look();
     $('pl-tc').innerHTML = TIME_CONTROLS.map(([k, cat]) => `<button type="button" data-v="${k}" aria-pressed="${k === S.pl.tc}"${playing ? ' disabled' : ''}>`
       + (k === 'untimed' ? `<b class="tc-untimed">Untimed</b>` : `<b>${k}</b><small>${cat}</small>`) + '</button>').join('');
@@ -442,17 +446,17 @@ export function initPlay(ctx) {
         + Array.from({ length: (MAIA_MAX - MAIA_MIN) / 100 + 1 }, (_, i) => MAIA_MIN + i * 100).map((r) => `<option value="${r}">${r}</option>`).join('');
     }
     sel.value = String(S.pl.elo);
-    sel.options[0].textContent = `your rating (now ${clampElo(track(viewNow(), tcNow()).r)})`;
+    sel.options[0].textContent = ratingsOff() ? 'your rating (recommended)' : `your rating (now ${clampElo(track(viewNow(), tcNow()).r)})`;
   }
   function renderHist() {
-    const games = store().games.slice(-15).reverse();
+    const games = store().games.slice(-15).reverse(), off = ratingsOff();
     $('pl-hist').hidden = !games.length;
     $('pl-list').innerHTML = games.map((x) => {
       const res = x.score === 1 ? '<b class="ok">Won</b>' : x.score === 0 ? '<b class="ko">Lost</b>' : '<b class="dr">Draw</b>';
       const d = x.after - x.before;
       const what = [(FEATURES.maiaClock || x.tc) && tcName(x.tc), viewName(x.view).toLowerCase(), x.view !== 'board' && x.peeks ? 'peeked' : '', `${Math.ceil(x.plies / 2)} moves`, x.reason.toLowerCase()].filter(Boolean);
-      return `<div class="pl-row"><span>${res} vs Maia ${x.elo} <small class="muted">· ${esc(what.join(' · '))}</small></span>`
-        + `<span class="muted">${x.rated ? `${x.after} (${d >= 0 ? '+' : ''}${d})` : x.casual ? 'casual' : 'unrated'}</span></div>`;
+      return `<div class="pl-row"><span>${res} vs Maia${off ? '' : ` ${x.elo}`} <small class="muted">· ${esc(what.join(' · '))}</small></span>`
+        + `<span class="muted">${off ? (x.casual ? 'casual' : '') : x.rated ? `${x.after} (${d >= 0 ? '+' : ''}${d})` : x.casual ? 'casual' : 'unrated'}</span></div>`;
     }).join('');
   }
   function renderSection() {
@@ -501,6 +505,11 @@ export function initPlay(ctx) {
     if (!visible || section() !== 'maia' || !g || g.done || g.view === 'moves') return;
     if (['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName) || e.metaKey || e.ctrlKey || e.altKey) return;
     if (/^[a-hKQRBNOo0-8xX=]$/.test(e.key)) $('pl-move').focus();
+  });
+  // Settings → hide ratings switched on or off: the names, the history and the result again
+  document.addEventListener('vc:ratings', () => {
+    render(); renderHist();
+    if (g?.done && g.results) $('pl-result').textContent = ratingsOff() ? g.results.plain : g.results.text;
   });
   render();
 
