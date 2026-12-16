@@ -720,7 +720,7 @@ function submitMove(text) {
   if (!text.trim()) return;
   const { syntax, cands, needPiece } = interpret(cur.ch, text);
   if (!syntax) {
-    setFeedback('Use algebraic notation, e.g. Nxe5, exd5, O-O, e8=Q', '');
+    setFeedback('Use notation like Nxe5, exd5, O-O, e8=Q', '');
     $('move-in').select();
     return;
   }

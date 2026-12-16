@@ -635,3 +635,6 @@ details.fold .op-pick{border-bottom:0;margin-top:0}
    scores is marked .rt; .rt-only says that they're hidden */
 .no-ratings .rt{display:none!important}
 html:not(.no-ratings) .rt-only{display:none!important}
+/* puzzle modes: the message line (wrong move, best move, solved) sits between the moves and the move box,
+   so it shows on phones without scrolling; its line stays reserved, so the box and keypad never jump */
+#feedback,#rn-fb{margin:-4px 0 6px}

@@ -394,13 +394,13 @@
         <div class="box">
           <div id="status" class="status">Loading puzzles…</div>
           <ol id="moves" class="moves" aria-live="polite"></ol>
+          <div id="feedback" class="feedback" role="status"></div>
           <form id="move-form" class="move-form" autocomplete="off">
             <input id="move-in" type="text" spellcheck="false" autocapitalize="off" autocorrect="off"
                    placeholder="White to move, e.g. Nxe5" aria-label="Your move in algebraic notation">
             <button type="submit" class="primary">Play</button>
           </form>
           <div id="keypad" class="keypad" hidden></div>
-          <div id="feedback" class="feedback" role="status"></div>
           <div class="actions">
             <button id="btn-solution">Show solution</button>
             <button id="btn-next" class="primary" hidden>Next puzzle ⏎</button>
@@ -659,13 +659,13 @@
         <div class="dr-bar" id="rn-bar"><i></i></div>
         <p class="muted small rn-desc" id="rn-desc"></p>
         <ol id="rn-moves" class="moves" aria-live="polite"></ol>
+        <div id="rn-fb" class="feedback" role="status"></div>
         <form id="rn-form" class="move-form" autocomplete="off">
           <input id="rn-move" type="text" spellcheck="false" autocapitalize="off" autocorrect="off" enterkeyhint="send"
                  placeholder="White to move, e.g. Nxe5" aria-label="Your move in algebraic notation">
           <button type="submit" class="primary">Play</button>
         </form>
         <div id="rn-keypad" class="keypad" hidden></div>
-        <div id="rn-fb" class="feedback" role="status"></div>
         <div class="actions rn-acts">
           <button type="button" id="rn-skip" hidden>Skip this move</button>
           <button type="button" id="rn-stop" hidden>Stop</button>

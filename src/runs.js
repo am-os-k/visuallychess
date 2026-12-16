@@ -217,7 +217,7 @@ export function initRuns(ctx) {
     if (!R || R.over) return;
     if (!text.trim() || !canMove()) return;
     const { syntax, cands, needPiece } = interpret(R.P.ch, text);
-    if (!syntax) { fb('Use algebraic notation, e.g. Nxe5, exd5, O-O, e8=Q'); $('rn-move').select(); return; }
+    if (!syntax) { fb('Use notation like Nxe5, exd5, O-O, e8=Q'); $('rn-move').select(); return; }
     if (needPiece) { fb(`Which piece? Add it: ${needPiece}=Q, =N, =R or =B.`); $('rn-move').select(); return; }
     $('rn-move').value = '';
     judge(cands, normalise(text));
