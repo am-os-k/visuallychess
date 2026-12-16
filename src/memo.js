@@ -11,7 +11,7 @@
 import { makeBoard } from './board.js';
 import { Chess } from 'chess.js';
 import { newId } from './progress-model.js';
-import { createAnalysis } from './analysis.js';
+import { createAnalysis, addStoredEvals } from './analysis.js';
 import { $, esc, dests } from './util.js';
 import { interpret } from './notation.js';
 import { splitGames, readGame, sortInput, fetchLichess, isFen, gameKey, START_FEN } from './pgn.js';
@@ -26,6 +26,13 @@ const SHOW_ROWS = 300;      // rows in the "found" list (search to see others)
 const PREVIEW = typeof window !== 'undefined' && window.top !== window.self;
 const PREVIEW_NOTE = 'Lichess links work on the website itself, not in this preview. On Lichess, copy the game\u2019s PGN and paste it here.';
 const plural = (n, w) => `${n.toLocaleString()} ${w}${n === 1 ? '' : 's'}`;
+// Stockfish's evaluations of the built-in games (tools/memo_evals.mjs, build.mjs names the file),
+// fetched the first time a game is shown with Stockfish on, so its moves need no search
+const EVALS_FILE = typeof __MEMO_EVALS__ !== 'undefined' ? __MEMO_EVALS__ : '';
+let evals = null;
+const loadEvals = () => (evals ||= !EVALS_FILE ? Promise.resolve()
+  : fetch(EVALS_FILE).then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status))))).then((d) => addStoredEvals(d.d))
+    .catch(() => { evals = null; }));   // offline before it was stored: the live engine, and try again next time
 
 export const moveCount = (g) => Math.ceil(g.moves.length / 2);
 export const gameName = (g) => (g.white && g.black ? `${g.white} – ${g.black}` : g.title || g.white || g.black || `Game of ${plural(moveCount(g), 'move')}`);
@@ -106,9 +113,9 @@ export function initMemo(ctx) {
       draggable: { enabled: true }, premovable: { enabled: false }, drawable: { enabled: true, visible: true },
     });
     ctx.boardLook($('gm-board'));
-    browseAn = createAnalysis({ cg, box: $('gm-an-browse'), settings: ctx.settings, save: ctx.save, navEl: $('gm-ctrl'),
+    browseAn = createAnalysis({ cg, box: $('gm-an-browse'), settings: ctx.settings, save: ctx.save, navEl: $('gm-ctrl'), ahead: true, stored: loadEvals,
       onView: ({ k, inLine }) => { ply = k; renderBrowse(inLine); } });
-    memAn = createAnalysis({ cg, box: $('gm-an-mem'), settings: ctx.settings, save: ctx.save, nav: true, keys: true,
+    memAn = createAnalysis({ cg, box: $('gm-an-mem'), settings: ctx.settings, save: ctx.save, nav: true, keys: true, ahead: true, stored: loadEvals,
       onView: ({ k }) => { memK = k; if (pr) renderMemory($('gm-pfeed').textContent, $('gm-pfeed').className.replace('feedback', '').trim()); } });
   }
   const closeAnalysis = () => { browseAn?.close(); memAn?.close(); memK = null; };

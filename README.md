@@ -247,6 +247,17 @@ need a Lichess account with games: `LICHESS_USER=<username> node test3.mjs` (no 
   list is at the top of that script. Games already in the file keep their id, so saved progress stays attached.
   (`tools/commentary.json` and `tools/merge_commentary.py` are no longer used.)
 
+- Memorisation evaluations (December 2026): Stockfish's evaluation and 3 best lines for every position of the
+  games in `public/games.json`, searched to depth 24 on a computer, so stepping through a game with the Stockfish
+  switch on shows them at once (`memo/evals.json`; `build.mjs` writes the games' rows to
+  `dist/games-evals-<hash>.json`, fetched the first time a game is shown with Stockfish on and kept offline). After
+  adding or changing games: `node tools/memo_evals.mjs positions positions.json` (the positions without an
+  evaluation), `python3 tools/make_memo_evals.py positions.json out.json` (resumable; on a Mac:
+  `tools/memo-evals/run.sh` of the side branch `mac-scripts`, with its own copy of positions.json),
+  `node tools/memo_evals.mjs add out.json`, then `node build.mjs`. `node tools/memo_evals.mjs check` counts what is
+  missing. Positions without one (and games you add yourself) use the live engine, which then also searches the
+  game's next moves while you look at a position.
+
 - Endgame trainer (December 2026): no positions of its own. It starts from the final position of an endgame
   puzzle in the puzzle batches the device has downloaded, from any mode, played or not (the solution is behind
   you, nothing is spoilt); opened first, it fetches Blind storm's part 1 (87 KB), and running low on positions you

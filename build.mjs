@@ -16,6 +16,7 @@ import { CDN_ON, MODEL_CDN, STOCKFISH_CDN, ortCdnUrl } from './src/cdn.js';
 import { SYNC_URL } from './src/sync-config.js';
 import { split, splitBlind, kindOf, listed, DIR } from './tools/split_puzzles.mjs';
 import { writeNotes } from './tools/endgame_notes.mjs';
+import { appEvals } from './tools/memo_evals.mjs';
 const inputs = process.argv.slice(2).filter((a) => !a.startsWith('--'));
 for (const f of [...inputs.filter((x) => !kindOf(x)), ...inputs.filter((x) => kindOf(x))]) {
   if (kindOf(f)) splitBlind(f); else split(f, { fresh: process.argv.includes('--fresh') });
@@ -51,9 +52,13 @@ const maiaFiles = [
 const stockfish = cdnFile('stockfish-19-lite-single.wasm', 'public/stockfish-19-lite-single.wasm', STOCKFISH_CDN);
 // sw.js: CDN address -> [the same file on this host, its sha256]
 const cdnMap = Object.fromEntries([...maiaFiles, stockfish].filter((f) => f.cdn).map((f) => [f.cdn, [f.name, f.sha256]]));
+// Memorisation: Stockfish's evaluations of the built-in games' positions (tools/memo_evals.mjs)
+const memoEvals = FEATURES.miniatures ? appEvals() : { file: '', have: 0, missing: 0 };
+if (memoEvals.file) writeFileSync(`dist/${memoEvals.file}`, memoEvals.text);
 await esbuild.build({ entryPoints: ['src/main.js'], bundle: true, minify: true, format: 'iife',
   target: 'es2020', outfile: 'dist/app.js', legalComments: 'eof',
   define: { __PUZZLE_INDEX__: JSON.stringify(indexFile), __EG_NOTES__: JSON.stringify(egNotes), __BUILD__: JSON.stringify(stamp), __SYNC_URL__: JSON.stringify(syncUrl),
+    __MEMO_EVALS__: JSON.stringify(memoEvals.file),
     __STOCKFISH_CDN__: JSON.stringify(stockfish.cdn ? { cdn: stockfish.cdn, sha256: stockfish.sha256 } : null) } });
 // Maia-3 runs in its own worker with the WebAssembly-only ONNX Runtime (no WebGPU build).
 await esbuild.build({ entryPoints: ['src/maia-worker.js'], bundle: true, minify: true, format: 'iife',
@@ -78,7 +83,8 @@ const skip = new Set(FEATURES.miniatures ? [] : ['games.json']);
 const extraShell = FEATURES.miniatures ? ['games.json'] : [];
 writeFileSync('dist/sw.js', readFileSync('src/sw.js', 'utf8').replace('__BUILD__', stamp).replace('__PUZZLE_INDEX__', indexFile)
   .replace('/*PUZZLE_FILES*/[]', JSON.stringify(puzzleFiles.map((f) => `puzzles/${f}`))).replace('__ORT_WASM__', ortWasm)
-  .replace('/*EXTRA_SHELL*/[]', JSON.stringify(extraShell)).replace('/*CDN*/{}', JSON.stringify(cdnMap)));
+  .replace('/*EXTRA_SHELL*/[]', JSON.stringify(extraShell)).replace('/*CDN*/{}', JSON.stringify(cdnMap))
+  .replace('/*MEMO_EVALS*/[]', JSON.stringify(memoEvals.file ? [memoEvals.file] : [])));
 let html = readFileSync('index.html', 'utf8');
 // lichess.org stays while the Lichess login exists (also when it is only on for testing)
 const dropHosts = [...(FEATURES.gameImport ? [] : ['api\\.chess\\.com']), ...(FEATURES.gameImport || FEATURES.lichessLogin || FEATURES.miniatures ? [] : ['lichess\\.org']),
@@ -98,4 +104,5 @@ for (const f of readdirSync('public')) if (!skip.has(f)) copyFileSync(`public/${
 writeFileSync('dist/_headers', '/puzzles/*\n    Cache-Control: public, max-age=31536000, immutable\n');   // (every file in puzzles/: parts, starters, index)
 const off = Object.keys(FEATURES).filter((k) => !FEATURES[k]);
 const test = Object.keys(FEATURES).filter((k) => FEATURES[k] === 'test');
-console.log(`built dist/ (${stamp}) with ${puzzleFiles.length - Object.keys(egNotes).length} puzzle files (${indexFile}), ${Object.keys(egNotes).length} endgame notes${off.length ? `; parked: ${off.join(', ')}` : ''}${test.length ? `; test only: ${test.join(', ')}` : ''}; sync: ${syncUrl || 'not set up'}; from jsDelivr: ${Object.values(cdnMap).map(([n]) => n).join(', ') || 'nothing'}`);
+console.log(`built dist/ (${stamp}) with ${puzzleFiles.length - Object.keys(egNotes).length} puzzle files (${indexFile}), ${Object.keys(egNotes).length} endgame notes${off.length ? `; parked: ${off.join(', ')}` : ''}${test.length ? `; test only: ${test.join(', ')}` : ''}; sync: ${syncUrl || 'not set up'}; from jsDelivr: ${Object.values(cdnMap).map(([n]) => n).join(', ') || 'nothing'}`
+  + (FEATURES.miniatures ? `; memorisation evals: ${memoEvals.have} of ${memoEvals.have + memoEvals.missing} positions` : ''));

@@ -14,31 +14,57 @@ const PV_PLIES = 6;          // moves shown per line
 
 
 // ------------------------------------------------------------ shared engine ---
-// Only the newest position asked for is searched: a newer request stops the running search.
-let engine = null, busy = false, want = null, cut = false;
+// Only the newest position asked for is searched: a newer request stops the running search. When
+// nothing is asked, the positions queued to look ahead (the next moves of the game shown) are searched
+// one by one, so stepping forward through a game is instant once they are done.
+let engine = null, busy = false, want = null, cut = false, running = null;
+let ahead = [];              // [{ fen, n }] to search when nothing else waits
 const cache = new Map();     // `${fen}|${lines}` → full-length result
 function analyse(fen, n, cb) {
-  const hit = cache.get(`${fen}|${n}`);
+  const hit = fromStored(fen, n) || cache.get(`${fen}|${n}`);
   if (hit) { cb(hit); return; }
+  // already being searched ahead: that search is the answer
+  if (busy && !cut && !running.cb && running.fen === fen && running.n === n) { running.cb = cb; return; }
   want = { fen, n, cb };
   if (busy) { cut = true; engine.stop(); return; }
   run();
 }
-function cancelAnalysis() { want = null; if (busy) { cut = true; engine.stop(); } }
+function cancelAnalysis() { want = null; ahead = []; if (busy) { cut = true; engine.stop(); } }
+function lookAhead(list) { ahead = list; if (!busy) run(); }
+const known = (j) => !!fromStored(j.fen, j.n) || cache.has(`${j.fen}|${j.n}`);
 function run() {
-  const job = want; want = null;
+  let job = want; want = null;
+  while (!job && ahead.length) { const j = ahead.shift(); if (!known(j)) job = { ...j, cb: null }; }
   if (!job) return;
-  busy = true; cut = false;
+  busy = true; cut = false; running = job;
   engine ||= new Engine();
   engine.search(job.fen, `movetime ${SEARCH_MS}`, job.n).then((r) => {
     busy = false;
     if (!cut) {
       cache.set(`${job.fen}|${job.n}`, r);
       if (cache.size > 2000) cache.delete(cache.keys().next().value);
-      job.cb(r);
+      job.cb?.(r);
     }
     run();
-  }, (e) => { busy = false; job.cb(null, e); run(); });
+  }, (e) => { busy = false; ahead = []; job.cb?.(null, e); run(); });
+}
+
+// ------------------------------------------------------- stored evaluations ---
+// Positions searched deeply beforehand on a computer (the Memorisation games: tools/memo_evals.mjs):
+// shown at once, without starting Stockfish. key: the first four fields of the FEN;
+// row: [depth, score, pv, score, pv, …], best line first, score from the side to move: centipawns or
+// "#3" / "#-2" (mate), pv: UCI moves separated by spaces.
+const stored = new Map();
+export function addStoredEvals(rows) { for (const k of Object.keys(rows || {})) stored.set(k, rows[k]); }
+function fromStored(fen, n) {
+  const row = stored.get(fen.split(' ').slice(0, 4).join(' '));
+  if (!row) return null;
+  const lines = [];
+  for (let i = 1; i + 1 < row.length && lines.length < n; i += 2) {
+    const s = row[i];
+    lines.push({ score: typeof s === 'string' ? { mate: Number(s.slice(1)) } : { cp: s }, depth: row[0], pv: String(row[i + 1]).split(' ') });
+  }
+  return lines.length ? { best: lines[0].pv[0], score: lines[0].score, depth: row[0], pv: lines[0].pv, lines, stored: true } : null;
 }
 
 // ------------------------------------------------------------------ helpers ---
@@ -76,9 +102,11 @@ function pvText(fen, pv) {
  * and the side line; settings/save: the app settings (engineOn and engineLines are remembered);
  * nav: ⏮ ◀ ▶ ⏭ buttons in the box, or navEl: the mode's own buttons, moved into the box so the switch
  * sits right next to them; keys: handle ← → Home End itself; onView({k, vi, inLine}): the mode marks
- * the current move in its list.
+ * the current move in its list; ahead: while a game position is shown, search the game's next positions
+ * too (stepping forward is then instant); stored: () => a promise that loads stored evaluations
+ * (addStoredEvals), waited for before Stockfish is asked the first time.
  */
-export function createAnalysis({ cg, box, settings, save, nav = false, navEl = null, keys = false, onView = () => {} }) {
+export function createAnalysis({ cg, box, settings, save, nav = false, navEl = null, keys = false, onView = () => {}, ahead: goAhead = false, stored: loadStored = null }) {
   let st = null;        // { fens, moves, k, line, vi, orientation }
   let saved = null;     // board settings to put back on close
   let result = null;    // { fen, n, r } Stockfish for the shown position
@@ -158,13 +186,19 @@ export function createAnalysis({ cg, box, settings, save, nav = false, navEl = n
     if (settings.engineOn && !over) ask(fen);
   }
   function ask(fen) {
-    const n = nLines();
-    analyse(fen, n, (r, e) => {
-      if (!st || displayed() !== fen) return;
-      if (!r) { error = `Stockfish couldn't start (${e?.message || 'unknown error'}).`; renderOut(); return; }
-      result = { fen, n, r };
-      renderOut(); shapes();
-    });
+    const go = () => {
+      if (!st || displayed() !== fen || !settings.engineOn) return;
+      const n = nLines();
+      analyse(fen, n, (r, e) => {
+        if (!st || displayed() !== fen) return;
+        if (!r) { error = `Stockfish couldn't start (${e?.message || 'unknown error'}).`; renderOut(); return; }
+        result = { fen, n, r };
+        renderOut(); shapes();
+      });
+      // the game's next positions, searched while you look at this one
+      if (goAhead && !st.vi) lookAhead(st.fens.slice(st.k + 1).filter((f) => !new Chess(f).isGameOver()).map((f) => ({ fen: f, n })));
+    };
+    if (loadStored) loadStored().then(go, go); else go();
   }
   function shapes() {
     if (box.offsetParent === null) { stale = true; return; }   // a hidden board would draw arrows with no size

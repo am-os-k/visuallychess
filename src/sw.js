@@ -12,8 +12,9 @@ const SHELL = ['./', 'index.html', 'app.js', 'app.css', 'manifest.webmanifest', 
 // older versions are deleted from the data cache
 const DATA = /*PUZZLE_FILES*/[];
 // Downloaded the first time they are used, then kept like the data files: Stockfish (1.8 MB, when
-// its switch is turned on or an endgame starts) and Maia-3 (22 MB, the first game against it).
-const ON_DEMAND = ['stockfish-19-lite-single.wasm', 'maia3-5m-q8.onnx', '__ORT_WASM__'];
+// its switch is turned on or an endgame starts), Maia-3 (22 MB, the first game against it) and the
+// Memorisation games' stored evaluations (named by their content: the first game shown with Stockfish on).
+const ON_DEMAND = ['stockfish-19-lite-single.wasm', 'maia3-5m-q8.onnx', '__ORT_WASM__'].concat(/*MEMO_EVALS*/[]);
 const PUZZLE_FILE = /\/puzzles\/[a-z0-9-]+\.json$/;
 // The engines' files on jsDelivr (src/cdn.js) -> [the same file on this host, its sha256]. Kept like ON_DEMAND.
 const CDN = /*CDN*/{};
