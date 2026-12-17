@@ -462,6 +462,20 @@ cg-board square.vc-from{background-color:rgba(20,85,30,.5)}
 .home-card p{margin:0 0 6px;flex:1;font-size:14px;line-height:1.5}
 button.link.go{font-size:15px;font-weight:600;padding:4px 0;align-self:flex-start;min-height:32px}
 .home-more{display:flex;flex-direction:column;align-items:flex-start;gap:4px}
+@media (min-width:901px){.home-grid.home-three{grid-template-columns:repeat(3,minmax(0,1fr))}}
+/* feedback (src/feedback.js) */
+.fb-label{display:block;font-weight:600;color:var(--strong);margin:14px 0 6px}
+.fb-label .muted{font-weight:400}
+.fb textarea{display:block;box-sizing:border-box;margin:0;font:15px/1.5 inherit;font-family:inherit;resize:vertical;min-height:140px}
+.fb input.text{box-sizing:border-box}
+.fb-count{min-height:1.4em;margin-top:4px;color:var(--muted);text-align:right}
+.fb-count.bad,.fb-note.bad{color:var(--bad)}
+.fb-privacy{margin:8px 0 4px}
+.fb .actions{justify-content:flex-start}
+.fb-note{margin:8px 0 0;min-height:1.4em}
+.fb-thanks{outline:none}
+.fb-thanks p{font-size:16px;color:var(--strong)}
+.fb-hp{position:absolute;left:-10000px;top:auto;width:1px;height:1px;overflow:hidden}
 /* about */
 .about h1{font-size:22px;margin:0 0 10px;color:var(--strong);font-weight:600}
 .about p{margin:0 0 12px;line-height:1.6}

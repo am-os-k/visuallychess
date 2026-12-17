@@ -159,7 +159,7 @@
           <span class="home-links"><button type="button" class="link go" data-drill="coord">Coordinates</button><button type="button" class="link go" data-drill="colour">Square colours</button><button type="button" class="link go" data-drill="diag">Diagonals</button><button type="button" class="link go" data-drill="bishop">Bishop moves</button><button type="button" class="link go" data-drill="knight">Knight moves</button></span>
         </div>
       </div>
-      <div class="home-grid">
+      <div class="home-grid home-three">
         <div class="box home-more">
           <span>Use visuallychess as an app</span>
           <button type="button" class="link go" data-go="install">How to install →</button>
@@ -167,6 +167,10 @@
         <div class="box home-more">
           <span>Want to know more about this app?</span>
           <button type="button" class="link go" data-go="about">Read about it →</button>
+        </div>
+        <div class="box home-more">
+          <span>Found a bug or have an idea?</span>
+          <button type="button" class="link go" data-go="feedback">Send feedback →</button>
         </div>
       </div>
     </div>
@@ -181,7 +185,31 @@
         <p>The idea came from an episode of the <a href="https://www.perpetualchesspod.com/new-blog/2026/3/3/ep-474-nm-han-schut-on-gm-jan-timmans-legacy-chess-improvement-amp-using-llms-to-create-helpful-chess-tools" target="_blank" rel="noopener noreferrer">Perpetual Chess Podcast with Han Schut</a> and from the <a href="https://listudy.org/en/features/blind-tactics" target="_blank" rel="noopener noreferrer">blind tactics on Listudy</a>.</p>
         <p>The app was built with <a href="https://claude.ai" target="_blank" rel="noopener noreferrer">Claude</a> and open-source material from <a href="https://lichess.org" target="_blank" rel="noopener noreferrer">Lichess</a>: its puzzles, game analysis, opening names and <a href="https://github.com/lichess-org/chessground" target="_blank" rel="noopener noreferrer">board</a>. The code is on <a href="https://github.com/am-os-k/visuallychess" target="_blank" rel="noopener noreferrer">GitHub</a>, and the site is hosted by <a href="https://www.statichost.eu" target="_blank" rel="noopener noreferrer">statichost.eu</a>. There is no tracking and you need no account: your progress stays on your device, unless you log in with Lichess to sync it between your devices.</p>
         <p>You can use visuallychess in the browser or install it as an app on your phone, tablet or computer, from the browser itself, with no app store. Once installed, it works offline too.</p>
-        <span class="home-links"><button type="button" class="link go" data-go="home">← Home</button><button type="button" class="link go" data-go="install">How to install →</button></span>
+        <span class="home-links"><button type="button" class="link go" data-go="home">← Home</button><button type="button" class="link go" data-go="install">How to install →</button><button type="button" class="link go" data-go="feedback">Send feedback →</button></span>
+      </div>
+    </div>
+
+    <!-- FEEDBACK: from the home page and About (src/feedback.js; sent to the sync function, sync/feedback.js) -->
+    <div class="pane" id="pane-feedback" hidden>
+      <div class="box about fb">
+        <h1>Feedback</h1>
+        <p>Found a bug, missing something, or have an idea? Write it here: every message is read.</p>
+        <form id="fb-form" novalidate>
+          <label class="fb-label" for="fb-msg">Your message</label>
+          <textarea id="fb-msg" rows="7" spellcheck="true"></textarea>
+          <div class="small fb-count" id="fb-count" aria-live="polite"></div>
+          <label class="fb-label" for="fb-email">Your email address <span class="muted">(optional)</span></label>
+          <input id="fb-email" class="text" type="email" autocomplete="email" autocapitalize="off" spellcheck="false" placeholder="Only if you'd like an answer">
+          <div class="fb-hp" aria-hidden="true"><label for="fb-website">Leave this empty</label><input id="fb-website" type="text" tabindex="-1" autocomplete="off"></div>
+          <p class="small muted fb-privacy">Your address is only used to answer you. Messages are kept on a server in the EU (Scaleway, Paris) and deleted after 12 months. Along with your message, the app sends only its version number.</p>
+          <div class="actions"><button type="submit" class="primary" id="fb-send">Send</button></div>
+          <p class="small fb-note" id="fb-note" role="status"></p>
+        </form>
+        <div id="fb-thanks" class="fb-thanks" tabindex="-1" hidden>
+          <p id="fb-thanks-text"></p>
+          <div class="actions"><button type="button" id="fb-again">Send another message</button></div>
+        </div>
+        <span class="home-links"><button type="button" class="link go" data-go="home">← Home</button></span>
       </div>
     </div>
 
@@ -905,6 +933,7 @@
         <h2>Privacy</h2>
         <p class="small">No account needed, no cookies, analytics or ads. Your progress stays in this browser, and training works offline. The first time you play Maia or use Stockfish, their files come from <a href="https://www.jsdelivr.com" target="_blank" rel="noopener noreferrer">jsDelivr</a>, the free network for open-source software. Like any website it sees your IP address, which it says it uses only for statistics and deletes soon after.</p>
         <p class="small" data-feature="lichessLogin">Log in with Lichess is optional: Lichess tells the app only your username, and sync keeps your results with it on a server in Paris. You can delete that copy under Lichess account.</p>
+        <p class="small">Feedback you send (Home → Send feedback) is kept on a server in Paris and deleted after 12 months. The email address is optional and only used to answer you.</p>
         <p class="small" data-feature="gameImport">Loading your games sends the username you enter to lichess.org or chess.com.</p>
         <label class="row check" data-feature="gameImport"><input id="set-offline" type="checkbox"> Offline mode: never contact other sites</label>
       </div>

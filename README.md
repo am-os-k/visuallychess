@@ -4,7 +4,8 @@ Chess visualisation training: blind tactics, opening visualisation, blindfold en
 against Maia. Future address: visuallychess.org.
 
 Static web app (PWA). No accounts needed, no cookies, no analytics. The only server code is the small sync
-function (`sync/`) for people who log in with Lichess to sync their progress between devices.
+function (`sync/`) for people who log in with Lichess to sync their progress between devices; it also keeps
+the messages sent with Home → Send feedback and mails them to the owner once a day.
 
 ## Parked features
 
@@ -407,7 +408,7 @@ So new kinds of results (drills, miniatures, anything later) and deleting single
 upload of the function. Settings stay on each device; saved opening lines travel along (kept from both sides).
 
 - **Server:** `sync/handler.js`, a Scaleway Serverless Function (Node, Paris) storing
-  `users/<lichess id>.json` in a private Object Storage bucket (`sync/s3.js`: get/put/delete with AWS
+  `users/<lichess id>.json` in a private Object Storage bucket (`sync/s3.js`: get/put/delete/list with AWS
   Signature V4, no dependencies). It asks Lichess whose the login key is (`/api/account`, cached 10 min),
   handles one request per person at a time, and limits requests per person and body size (5 MB). No tokens or
   progress in its log. Build the upload with `node sync/build.mjs` → `sync/dist/visuallychess-sync.zip`
@@ -453,9 +454,39 @@ upload of the function. Settings stay on each device; saved opening lines travel
   devices) and `test-sync-upgrade.mjs` (moving from the old function to the new one); both need
   `VC_SYNC_URL=https://sync.test.invalid/ node build.mjs …`, then rebuild normally.
 
+## Feedback (December 2026)
+
+Home → **Send feedback** (also linked from About) opens `#pane-feedback` (`src/feedback.js`): a message (at
+most 2,000 characters) and an optional email address, for an answer. It goes to the sync function as
+`{ op: 'feedback', message, email, build, website, ms }` (no Lichess login), which saves it as
+`feedback/<day>/<time>-<random>.json` in the same bucket (`sync/feedback.js`). Only what people type and the
+app's version number are kept. Against spam: `website` is an off-screen field people never fill in, `ms` is how
+long the page was open (the app waits until 3 seconds have passed; quicker counts as a bot): either way the
+function answers "ok" and keeps nothing. Then 5 messages an hour per sender (by IP address, only a hash, in
+memory) and `FEEDBACK_PER_DAY` (50) a day in all, so a flood can't fill the bucket. Failed sends keep the
+message in the form.
+
+**Daily digest:** a CRON trigger on the function (Scaleway: the function → Triggers; schedules are in UTC,
+`0 7 * * *` = 08:00 in the Netherlands in winter, 09:00 in summer) posts `{"op":"digest","key":"<DIGEST_KEY>"}`.
+The function sends ONE email with everything that came in since the last digest through Scaleway
+Transactional Email (`feedback/state.json` remembers the last message sent; if sending fails, the next day's
+digest has them all), sends nothing when nothing came in, and deletes messages older than 12 months. With
+one message from someone who left an address, Reply answers them; otherwise each address is a reply link.
+`{"op":"digest","key":"…","test":true}` sends a test email and changes nothing. Settings on the function:
+secrets `DIGEST_KEY` (long random text, also in the trigger's arguments) and `TEM_SECRET_KEY` (an API key of
+an IAM application with `TransactionalEmailEmailApiCreate`), `TEM_PROJECT_ID`, `MAIL_FROM` (on a domain
+verified in Transactional Email, so this needs visuallychess.org), `MAIL_TO`; optional `TEM_REGION` (`fr-par`),
+`MAIL_TZ` (`Europe/Amsterdam`), `FEEDBACK_PER_DAY`. GET shows `feedback: true` and `digest: 'ready'` or the
+missing settings. Before the digest is set up, messages can be read in the bucket (Object Storage →
+the bucket → `feedback/`). Tests: `test-feedback-server.mjs` (the function against fakes, a fake
+Transactional Email included) and `test-feedback.mjs` (the page in a browser; the function is answered by
+request interception). Upload the new function before pushing an app with the Feedback page: an older
+function answers 401.
+
 ## What leaves the device
 
-Nothing, since the Lichess tablebase defence was dropped (December 2026), unless you use **Log in with Lichess**
+Nothing, since the Lichess tablebase defence was dropped (December 2026), unless you send feedback (the
+message, an optional email address and the app's version number, to the sync function) or use **Log in with Lichess**
 (lichess.org: the login, the daily check and Log out; no permissions asked) and sync (the sync function on
 Scaleway in Paris: your results and saved opening lines, with your Lichess username). Only while `gameImport` is switched on:
 Lichess / Chess.com game imports (username); Settings → Privacy → Offline mode (shown with that feature) blocks

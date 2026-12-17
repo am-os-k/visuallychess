@@ -15,6 +15,7 @@ import { initDrills, drillSettings, DRILL_ROWS } from './drills.js';
 import { initRuns, RUN_NAMES, eligible as runEligible } from './runs.js';
 import { initInstall } from './install.js';
 import { initGuide, guideHtml } from './guide.js';
+import { initFeedback } from './feedback.js';
 import { createStore, fetchKept } from './puzzlestore.js';
 import { FEATURES, parkFeatures, isOn, testFeatures, setTestFeatures } from './features.js';
 import { LICHESS, startLogin, loadAuth, onAuthChange, checkAuth, logout, isInstalledApp } from './lichess.js';
@@ -30,7 +31,7 @@ import { normaliseProgress, mergeProgress, deriveRatings, newId, makeBackup, rea
 import { KEY_META, loadMeta, saveMeta, backupFileName, canShareFile, shareFirst, downloadFile, shareFile, keepStorage,
   backupStatus, ago, REMIND_EVERY } from './backup.js';
 import { $, esc, ratingsOff } from './util.js';
-import { initRelease } from './release.js';
+import { initRelease, VERSION, isBeta } from './release.js';
 
 // ?test=1 in the address switches test features on for this browser, ?test=0 off (src/features.js)
 try {
@@ -1649,13 +1650,13 @@ function bindData() {
 // as an app", src/install.js; both only from the home page), the training sections, stats and
 // settings. Home, about, install, stats and settings have no board.
 // The app reopens on the page used last.
-const PANES = ['home', 'about', 'install', 'train', 'endgames', 'games', 'drills', 'memo', 'runs', 'stats', 'settings'];
+const PANES = ['home', 'about', 'install', 'feedback', 'train', 'endgames', 'games', 'drills', 'memo', 'runs', 'stats', 'settings'];
 // Tactics → Blind storm and Blind streak (src/runs.js): two pages that share one pane, as Visualisation
 // tactics ("train"), Blind tactics ("blind") and Opening do
 const RUN_TABS = new Set(['storm', 'streak']);
 const TRAIN_TABS = { train: 'tactics', blind: 'blind', opening: 'opening' };   // page → trainMode
 const paneOf = (name) => (TRAIN_TABS[name] ? 'train' : RUN_TABS.has(name) ? 'runs' : name);
-const NO_BOARD = new Set(['home', 'about', 'install', 'stats', 'settings']);
+const NO_BOARD = new Set(['home', 'about', 'install', 'feedback', 'stats', 'settings']);
 const KEY_TAB = 'bt.v1.tab';
 // Stats and Settings open over the page you were on, and pressing their icon again takes you back
 // to it as you left it: an open game, open section settings, how far down you were. They stack
@@ -1794,6 +1795,7 @@ function showTab(name, back = null) {
   if (RUN_TABS.has(name)) ensurePuzzles('br');
   else if (TRAIN_TABS[name]) ensurePuzzles(kindOf(TRAIN_TABS[name]));
   if (name === 'install') installUI.render();
+  if (name === 'feedback') feedbackUI.show();
   if (TRAIN_TABS[name]) cg.redrawAll();   // (a redraw of a hidden board would draw NaN arrows)
   if (name === 'stats') { if (!back || stView.op == null) initStatsViews(); renderStats(); }   // back: the views you picked stay
   if (name === 'settings') { renderSettings(); renderBackup(); renderAccount(); refreshAccount(); }
@@ -2033,6 +2035,7 @@ function bind() {
     guideUI.reset();
     const m = $('guide-msg'); m.textContent = 'Done: every page shows its guide again the first time you open it.'; m.className = 'feedback good';
   };
+  feedbackUI = initFeedback({ build: `${VERSION}${isBeta() ? ' beta' : ''}` });   // the version number goes with feedback
   $('op-plies').oninput = (e) => showOpBin(opStops()[Number(e.target.value)]);
   $('op-plies').onchange = (e) => { settings.opBin = opStops()[Number(e.target.value)]; changed(true); };
   $('op-pairs').onchange = (e) => { settings.opPairs = e.target.checked; fixOpBin(); changed(true); };
@@ -2051,7 +2054,7 @@ function bind() {
     else { syncBoards(); renderRating(); }
   };
 }
-let openingsUI = null, endgameUI = null, memoUI = null, playUI = null, drillsUI = null, runsUI = null, installUI = null, guideUI = null;
+let openingsUI = null, endgameUI = null, memoUI = null, playUI = null, drillsUI = null, runsUI = null, installUI = null, guideUI = null, feedbackUI = null;
 
 // Narrow layout (board above the panel, as on phones): the move box, result and buttons of the
 // endgame trainer and of Maia games go right under the section's top line instead of below the move list.

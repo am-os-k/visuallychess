@@ -10,6 +10,9 @@ How this file works (read by tools/changelog.mjs; build.mjs puts it in the app, 
   release` turns "## Next" into today's version.
 -->
 
+## Next
+- Home → Send feedback: tell us about a bug, a wish or an idea. Your email address is optional, only for an answer.
+
 ## 2026.12.17.3
 - Page guides: every page explains itself in a popup the first time you open it, instead of the short tips at the top. The ? on each page shows it again.
 - Visualisation tactics, Opening visualisation, Blind tactics, Endgames and Games: the same explanation at the bottom of their settings.
