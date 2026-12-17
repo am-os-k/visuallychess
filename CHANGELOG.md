@@ -10,10 +10,11 @@ How this file works (read by tools/changelog.mjs; build.mjs puts it in the app, 
   release` turns "## Next" into today's version.
 -->
 
-## Next
+## 2026.12.17.2
 - Settings: the version number with what's new, and an Advanced section where you can try the beta version.
 
 ## 2026.12.17
+- Menus: Visualisation (Visualisation tactics and Openings) and Blind tactics (Blind tactics, Blind storm and Blind streak) are now drop-downs, and Home is grouped the same way.
 - Memorisation: Stockfish's evaluation of every position in the 23 games shows at once, with no waiting.
 - Puzzles: the line after your move (wrong move, best move, hints) now sits above the move box, so you see it on a phone without scrolling.
 
