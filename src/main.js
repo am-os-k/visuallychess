@@ -14,7 +14,7 @@ import { initPlay, PLAY_VIEWS, playSettings } from './play.js';
 import { initDrills, drillSettings, DRILL_ROWS } from './drills.js';
 import { initRuns, RUN_NAMES, eligible as runEligible } from './runs.js';
 import { initInstall } from './install.js';
-import { initGuide } from './guide.js';
+import { initGuide, guideHtml } from './guide.js';
 import { createStore, fetchKept } from './puzzlestore.js';
 import { FEATURES, parkFeatures, isOn, testFeatures, setTestFeatures } from './features.js';
 import { LICHESS, startLogin, loadAuth, onAuthChange, checkAuth, logout, isInstalledApp } from './lichess.js';
@@ -1931,6 +1931,10 @@ function setTune(sec, on) {
     if (sec === 'train') { renderTuneGroups(); renderSettings(); renderOpView(); }
     else if (sec === 'endgames') endgameUI.renderSettings();
     else if (sec === 'games') playUI.renderSettings();
+    // "Explanation" at the bottom: the page's guide (Visualisation tactics, Blind tactics and Opening share a panel)
+    // (folded each time the settings open)
+    const fold = $(`ss-${sec}`).querySelector('.guide-fold');
+    if (fold) { fold.open = false; fold.querySelector('.guide-body').innerHTML = guideHtml(currentTab); }
   } else if (sec === 'train' && cur && !cur.done && !settings.keypad && currentTab !== 'home') $('move-in').focus({ preventScroll: true });
   if (stacked.matches) window.scrollTo(0, 0);
 }

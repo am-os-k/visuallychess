@@ -399,6 +399,7 @@ cg-board square.vc-from{background-color:rgba(20,85,30,.5)}
 .guide-body p{margin:0 0 8px}.guide-body ul{margin:0 0 10px;padding-left:20px}.guide-body li{margin:0 0 6px}
 .guide-body .guide-set{padding-top:8px;border-top:1px solid var(--line);font-size:14px}
 .guide-q{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border:1.6px solid currentColor;border-radius:50%;font-size:12px;line-height:1;vertical-align:1px;color:var(--muted)}
+.guide-fold .guide-body{font-size:14px;overflow:visible}.guide-fold .guide-body .guide-set{font-size:13px}
 .guide-tip{margin:6px 0 0;font-size:13px;color:var(--muted);text-align:center}
 .guide-acts{display:flex;flex-direction:column;align-items:center;gap:4px;margin-top:6px}
 .guide-acts button.primary{width:100%;min-height:44px;border-radius:4px;border:1px solid var(--accent);background:var(--accent);color:#fff;font-weight:600;font-size:15px;cursor:pointer}

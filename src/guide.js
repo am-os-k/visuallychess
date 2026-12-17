@@ -88,6 +88,10 @@ export const GUIDES = {
     <p>Each section's own settings sit behind the sliders ${SLIDERS} on its page. <b>Page guides</b>, near the bottom, shows all these guides again.</p>` },
 };
 
+/** A page's guide as HTML ('' for a page without one): also the "Explanation" fold at the bottom of a
+ *  section's settings (main.js setTune). */
+export const guideHtml = (key) => GUIDES[key]?.body() || '';
+
 /** ctx: { settings, save() (plain save, for the seen marks), saveChoice() (a choice of the user) }.
  *  Browsers driven by test software (navigator.webdriver) get no guides by themselves, so the tests
  *  of other features aren't covered by a popup; the ? buttons still work there. */

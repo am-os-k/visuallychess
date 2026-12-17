@@ -1,6 +1,6 @@
 // Page guides (src/guide.js): a popup the first time a page opens in this browser (not Home, whose
 // cards explain it), the ? on every page, "Don't show page guides", Settings → "Show the page guides
-// again", and no old one-line tips.
+// again", the "Explanation" fold in each section's settings, and no old one-line tips.
 // Browsers driven by test software get no guides by themselves (navigator.webdriver), so this test
 // hides that flag to see what a visitor sees.
 // Needs dist/ served on :8765.   node test-guide.mjs
@@ -153,6 +153,24 @@ for (const [tab, title] of Object.entries(PAGES)) {
   });
   check(g.open && g.title === title && fit.top >= 0 && fit.bottom <= fit.h && fit.okBottom <= fit.h, `phone, ${tab}: the guide fits, Got it in view`, JSON.stringify(fit));
   await page.click('#guide-ok'); await wait(80);
+}
+// the section settings end with an "Explanation" fold: the same text as the page's guide
+for (const [tab, sec] of [['train', 'train'], ['opening', 'train'], ['blind', 'train'], ['endgames', 'endgames'], ['games', 'games']]) {
+  await go(page, tab);
+  await page.evaluate((x) => window.__bt.tune(x), sec); await wait(150);
+  const f = await page.evaluate((x) => {
+    const d = document.querySelector(`#ss-${x} details.guide-fold`);
+    if (!d) return null;
+    const last = [...d.parentElement.children].filter((e) => !e.hidden).slice(-2)[0] === d;   // right above Done
+    d.querySelector('summary').click();
+    return { sum: d.querySelector('summary').textContent, open: d.open, text: d.querySelector('.guide-body').textContent.trim(), last };
+  }, sec);
+  await page.evaluate((x) => window.__bt.tune(x, false), sec); await wait(100);
+  await askHelp(page);
+  const pop = await page.$eval('#guide-body', (e) => e.textContent.trim());
+  await page.click('#guide-ok'); await wait(80);
+  check(f && f.sum === 'Explanation' && f.open && f.last && f.text.length > 100 && f.text === pop,
+    `${tab} settings: an Explanation fold at the bottom with the guide's text`, f && `${f.sum} ${f.open} last ${f.last} ${f.text.slice(0, 50)}`);
 }
 // Home, About and the install page explain themselves
 for (const tab of ['home', 'about', 'install']) {
