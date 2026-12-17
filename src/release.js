@@ -28,12 +28,20 @@ function buildTime(stamp) {
   return m ? `${Number(m[3])} ${MONTHS[Number(m[2]) - 1]} ${m[1]}, ${m[4]}:${m[5]} UTC` : '';
 }
 
+// the other copy's address: in this tab (an installed app opens it in its browser view); inside a frame
+// (the claude.ai preview) in a new tab, as a link
+function openAddress(url) {
+  if (window.top === window.self) { location.assign(url); return; }
+  const a = Object.assign(document.createElement('a'), { href: url, target: '_blank', rel: 'noopener' });
+  document.body.append(a); a.click(); a.remove();
+}
+
 /**
  * Fill in Settings → Version and Advanced, and mark the beta.
  * @param {{ synced: () => boolean, saveBackup: () => Promise<unknown>|unknown, go?: (url: string) => void }} o
  *   synced: is progress synced with Lichess here (logged in, sync on)? saveBackup: Settings' "Save backup file".
  */
-export function initRelease({ synced, saveBackup, go = (url) => location.assign(url) }) {
+export function initRelease({ synced, saveBackup, go = openAddress }) {
   const beta = isBeta();
   document.documentElement.classList.toggle('is-beta', beta);
   const tag = $('beta-tag');
