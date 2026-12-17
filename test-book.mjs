@@ -29,7 +29,7 @@ const exp = await page.evaluate(async () => {
 });
 console.log('expected', JSON.stringify(exp));
 check(await page.evaluate(() => JSON.parse(localStorage.getItem('bt.v1.settings') || '{}').bookMin ?? 100) === 100, 'default 1%');
-await page.click('[data-tab=opening]'); await wait(500);
+await page.$eval('#vis-menu [data-go=opening]', (e) => e.click()); await wait(500);
 const opCount = async () => Number((await page.$eval('#op-count', (e) => e.textContent)).match(/^[\d,]+/)[0].replace(/,/g, ''));
 check(await opCount() === exp.p12[2], 'Opening tab, 12 plies, 1%', `${await opCount()} vs ${exp.p12[2]}`);
 const bm = () => page.evaluate(() => window.__bt.cur.p.bm);

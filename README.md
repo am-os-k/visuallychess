@@ -119,11 +119,20 @@ end are saved, as `progress.drills` entries `{ u, t, d, s, m }` (drill key such 
 high score: Stats → Drills (best, average of the last 10, runs; coordinates runs from before the per-side
 scores show as "either side"). Test: `test-drills.mjs`.
 
-## Tactics: Blind storm and Blind streak (December 2026)
+## Menu: Visualisation and Blind tactics drop-downs (December 2026)
 
-The **Tactics** tab opens a drop-down (like More): Visualisation tactics, Blind tactics (below), **Blind storm** and **Blind streak**
-(`src/runs.js`, `#pane-runs`, pages `storm` and `streak`). With a mouse both drop-downs open on hover; a
-click on Tactics opens Tactics, a click on More only its menu; a tap or Enter/Space opens a menu.
+The tab bar: Home, **Visualisation** ▾ (Visualisation tactics, Opening visualisation), **Blind tactics** ▾
+(Blind tactics, Blind storm, Blind streak), Endgame, Games, **More** ▾ (the drills, Memorisation), Stats,
+Settings. Until December 17 2026 Tactics was one drop-down and Opening a tab of its own. With a mouse the
+drop-downs open on hover; a click on Visualisation opens Visualisation tactics (`train`), a click on Blind
+tactics opens Blind tactics (`blind`), a click on More only its menu; a tap or Enter/Space opens a menu.
+The tab stays marked while one of its pages is open (`TAB_OF` in main.js). Up to 600 px wide the tabs say
+"Visualise" and "Blind" (`.lbl-short`), and the home icon replaces the name. Home has one card per group.
+
+## Blind tactics: Blind storm and Blind streak (December 2026)
+
+**Blind storm** and **Blind streak** (`src/runs.js`, `#pane-runs`, pages `storm` and `streak`), under the
+Blind tactics drop-down.
 
 Lichess's Puzzle Storm and Puzzle Streak, played blind: each puzzle starts on a normal board, the
 opponent's last move is played, you make your first move with the pieces in view, and from then on the
@@ -143,8 +152,8 @@ Stats → Blind storm & streak: best, best this week, average of the last 10, ru
 
 ## Tactics: Visualisation tactics and Blind tactics (December 2026)
 
-The Tactics drop-down: **Visualisation tactics** (page `train`, the hidden-plies tactics, called "Tactics"
-before), **Blind tactics** (page `blind`), Blind storm, Blind streak. Blind tactics is a third mode of the
+**Visualisation tactics** (page `train`, the hidden-plies tactics, called "Tactics" before) and **Blind
+tactics** (page `blind`), each the first page of its drop-down (see Menu above). Blind tactics is a third mode of the
 puzzle pane (`trainMode = 'blind'` in main.js, next to `tactics` and `opening`): the Lichess puzzle itself,
 no hidden plies. The board shows the position before the opponent's last move, plays that move after
 400 ms (a move typed sooner shows it at once), you make your first move with the pieces in view, and from

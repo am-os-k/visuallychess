@@ -1,8 +1,9 @@
-// Tactics → Blind storm and Blind streak (src/runs.js): Lichess's curves, puzzles with at least two
+// Blind tactics → Blind storm and Blind streak (src/runs.js): Lichess's curves, puzzles with at least two
 // moves of yours, the pieces hidden after your first move, one mistake ends a run, the storm's 3:00
 // clock and single colour, the streak's one skip and its survival of a reload, runs saved
-// (progress.pzruns) and merged, high scores in Stats; the Tactics drop-down (hover with a mouse, a
-// click on Tactics opens Tactics, a click on More only its menu; a tap opens a menu). Computer and
+// (progress.pzruns) and merged, high scores in Stats; the Visualisation, Blind tactics and More drop-downs
+// (hover with a mouse, a click on Visualisation / Blind tactics opens its first page, a click on More only
+// its menu; a tap opens a menu; short tab names on phones). Computer and
 // phone sizes. Screenshots go to /tmp/runs-*.png.
 // Needs dist/ served on :8765.   node test-runs.mjs
 import puppeteer from 'puppeteer-core';
@@ -85,37 +86,60 @@ async function solveOne(page) {
   await page.waitForFunction((i) => window.__bt.runs.state.i > i || window.__bt.runs.state.over, {}, i0);
 }
 
-// --- computer: the Tactics drop-down ---
+// --- computer: the Visualisation and Blind tactics drop-downs ---
 let page = await open({ width: 1280, height: 860 });
 const tabs = await page.$$eval('.tabs button', (bs) => bs.map((x) => x.dataset.tab));
-check(tabs.join() === 'home,train,opening,endgames,games,drills,stats,settings', 'tabs unchanged', tabs.join());
+check(tabs.join() === 'home,train,blind,endgames,games,drills,stats,settings', 'tabs: Home, Visualisation, Blind tactics, Endgame, Games, More, Stats, Settings', tabs.join());
+const labels = await page.$$eval('.tabs button:not(.icon)', (bs) => bs.map((x) => x.innerText.trim()));
+check(labels.join() === 'Visualisation,Blind tactics,Endgame,Games,More', 'computer: full tab names', labels.join());
 const box = async (sel) => page.$eval(sel, (e) => { const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
-let p0 = await box('#tac-btn');
+let p0 = await box('#vis-btn');
 await page.mouse.move(p0.x, p0.y);
 await wait(60);
-check(await vis(page, '#tac-menu'), 'mouse over Tactics: its menu opens');
-const items = await page.$$eval('#tac-menu [role=menuitem]', (bs) => bs.map((x) => x.textContent));
-check(items.join() === 'Visualisation tactics,Blind tactics,Blind storm,Blind streak', 'menu: Visualisation tactics, Blind tactics, Blind storm, Blind streak', items.join());
+check(await vis(page, '#vis-menu') && !(await vis(page, '#blind-menu')), 'mouse over Visualisation: its menu opens');
+let items = await page.$$eval('#vis-menu [role=menuitem]', (bs) => bs.map((x) => `${x.textContent}:${x.dataset.go}`));
+check(items.join() === 'Visualisation tactics:train,Opening visualisation:opening', 'menu: Visualisation tactics, Opening visualisation', items.join());
+await page.screenshot({ path: '/tmp/runs-menu-vis.png' });
+p0 = await box('#blind-btn');
+await page.mouse.move(p0.x, p0.y);
+await wait(60);
+check(await vis(page, '#blind-menu') && !(await vis(page, '#vis-menu')), 'mouse over Blind tactics: its menu opens (and only it)');
+items = await page.$$eval('#blind-menu [role=menuitem]', (bs) => bs.map((x) => `${x.textContent}:${x.dataset.go}`));
+check(items.join() === 'Blind tactics:blind,Blind storm:storm,Blind streak:streak', 'menu: Blind tactics, Blind storm, Blind streak', items.join());
 await page.screenshot({ path: '/tmp/runs-menu.png' });
 await page.mouse.move(640, 600);
 await wait(400);
-check(!(await vis(page, '#tac-menu')), 'mouse away: the menu closes');
-await page.click('#tac-btn');
+check(!(await vis(page, '#blind-menu')), 'mouse away: the menu closes');
+await page.click('#vis-btn');
 await wait(80);
-check(await page.evaluate(() => window.__bt.tab) === 'train', 'a click on Tactics opens Tactics');
+check(await page.evaluate(() => window.__bt.tab) === 'train', 'a click on Visualisation opens Visualisation tactics');
+const marked = () => page.$$eval('.tabs [aria-selected=true]', (bs) => bs.map((x) => x.dataset.tab).join());
+check(await marked() === 'train', 'Visualisation is marked', await marked());
+await page.click('#blind-btn');
+await wait(80);
+check(await page.evaluate(() => window.__bt.tab) === 'blind' && await marked() === 'blind', 'a click on Blind tactics opens Blind tactics, its tab marked');
+p0 = await box('#vis-btn');
+await page.mouse.move(p0.x, p0.y); await wait(60);
+await page.click('#vis-menu [data-go="opening"]'); await wait(150);
+check(await page.evaluate(() => window.__bt.tab) === 'opening' && await marked() === 'train', 'Opening visualisation from the menu: the Visualisation tab stays marked');
+await page.mouse.move(640, 600); await wait(400);
+p0 = await box('#vis-btn');
+await page.mouse.move(p0.x, p0.y); await wait(60);
+check(await page.$$eval('#vis-menu [aria-current=true]', (bs) => bs.map((x) => x.dataset.go).join()) === 'opening', 'the menu marks the open page');
+await page.mouse.move(640, 600); await wait(400);
 p0 = await box('#more-btn');
 await page.mouse.move(p0.x, p0.y);
 await wait(60);
-check(await vis(page, '#more-menu') && !(await vis(page, '#tac-menu')), 'mouse over More: its menu opens (and only it)');
+check(await vis(page, '#more-menu') && !(await vis(page, '#blind-menu')) && !(await vis(page, '#vis-menu')), 'mouse over More: its menu opens (and only it)');
 await page.click('#more-btn');
 await wait(80);
-check(await vis(page, '#more-menu') && await page.evaluate(() => window.__bt.tab) === 'train', 'a click on More changes nothing: the menu stays open');
+check(await vis(page, '#more-menu') && await page.evaluate(() => window.__bt.tab) === 'opening', 'a click on More changes nothing: the menu stays open');
 await page.mouse.move(640, 600); await wait(400);
-await page.focus('#tac-btn'); await page.keyboard.press('Enter'); await wait(60);
-check(await vis(page, '#tac-menu'), 'keyboard: Enter on Tactics opens its menu');
-await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowDown'); await page.keyboard.press('Enter');
+await page.focus('#blind-btn'); await page.keyboard.press('Enter'); await wait(60);
+check(await vis(page, '#blind-menu'), 'keyboard: Enter on Blind tactics opens its menu');
+await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowDown'); await page.keyboard.press('Enter');
 await wait(150);
-check(await page.evaluate(() => window.__bt.tab) === 'storm', 'arrow keys + Enter open Blind storm');
+check(await page.evaluate(() => window.__bt.tab) === 'storm' && await marked() === 'blind', 'arrow keys + Enter open Blind storm, Blind tactics marked');
 
 // --- Blind storm ---
 await page.waitForFunction(() => window.__bt.runs.state.puzzle?.ready);
@@ -221,14 +245,23 @@ await page.close();
 // --- phone ---
 const ctx = await b.createBrowserContext();
 page = await open({ width: 390, height: 844, isMobile: true, hasTouch: true, deviceScaleFactor: 2 }, ctx);
-await page.tap('#tac-btn');
+const plabels = await page.$$eval('.tabs button:not(.icon)', (bs) => bs.map((x) => x.innerText.trim()));
+check(plabels.join() === 'Visualise,Blind,Endgame,Games,More', 'phone: short tab names', plabels.join());
+check(await page.evaluate(() => { const t = document.querySelector('.tabs'), top = document.querySelector('.top');
+  return t.scrollWidth <= t.clientWidth && top.scrollWidth <= top.clientWidth
+    && [...t.querySelectorAll('button')].every((b) => b.getBoundingClientRect().height < 50); }), 'phone: the tabs fit on one line');
+await page.tap('#blind-btn');
 await wait(80);
-check(await vis(page, '#tac-menu') && await page.evaluate(() => window.__bt.tab) === 'home', 'phone: a tap on Tactics opens its menu');
-await page.tap('#tac-btn');
+check(await vis(page, '#blind-menu') && await page.evaluate(() => window.__bt.tab) === 'home', 'phone: a tap on Blind tactics opens its menu');
+await page.tap('#blind-btn');
 await wait(80);
-check(!(await vis(page, '#tac-menu')), 'phone: a second tap closes it');
-await page.tap('#tac-btn'); await wait(80);
-await page.tap('#tac-menu [data-go="streak"]');
+check(!(await vis(page, '#blind-menu')), 'phone: a second tap closes it');
+await page.tap('#vis-btn'); await wait(80);
+check(await vis(page, '#vis-menu') && !(await vis(page, '#blind-menu')), 'phone: a tap on Visualisation opens its menu');
+await page.tap('#blind-btn'); await wait(80);
+check(await vis(page, '#blind-menu') && !(await vis(page, '#vis-menu')), 'phone: a tap on Blind tactics swaps the menus');
+await page.screenshot({ path: '/tmp/runs-phone-menu.png' });
+await page.tap('#blind-menu [data-go="streak"]');
 await page.waitForFunction(() => window.__bt.runs.state.puzzle?.ready);
 check(await vis(page, '#rn-keypad') && await vis(page, '#rn-board'), 'phone: board and keypad');
 await page.screenshot({ path: '/tmp/runs-phone.png', fullPage: true });

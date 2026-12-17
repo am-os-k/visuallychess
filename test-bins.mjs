@@ -21,7 +21,7 @@ const tap = (sel) => page.$eval(sel, (e) => e.click());
 const giveUp = async () => { await page.click('#btn-solution'); await wait(120); await page.click('#btn-next'); await wait(200); };
 
 // --- Opening: default 12 plies; slider stops 5 … 20, each its own rating (no warm-up since 9 Dec 2026)
-await page.click('[data-tab=opening]'); await wait(500);
+await page.$eval('#vis-menu [data-go=opening]', (e) => e.click()); await wait(500);
 let s = await st();
 check(s.ply === 12 && s.track === 'o:board:12' && /^12 plies/.test(s.label) && /of this length/.test(s.count) && /left in round 1/.test(s.count), 'default: 12 plies, own rating, round count', JSON.stringify(s));
 check(await page.$eval('#op-plies', (e) => e.max) === '15', 'slider: 16 stops (5–20)');
@@ -47,7 +47,7 @@ const split = await page.evaluate(() => { const p = window.__bt.progress; return
   ok: p.attempts.filter((a) => /^s/.test(a.u)).every((a) => a.h === `o:board:${window.__bt.pool(undefined, null, false, [5, 6, 7, 8]).find((x) => x.id === a.id)?.ply}`) }; });
 check(split.w === 0 && !split.wRating && split.lens.length >= 2 && split.ok, 'old warm-up results moved to their own lengths', JSON.stringify(split));
 check(await page.evaluate(() => JSON.parse(localStorage.getItem('bt.v1.progress')).attempts.every((a) => a.h !== 'o:board:w')), '… and saved that way');
-await page.click('[data-tab=opening]'); await wait(400);
+await page.$eval('#vis-menu [data-go=opening]', (e) => e.click()); await wait(400);
 await setStop(7); await wait(300);   // 12 again
 
 // --- Combine White and Black: 5–6 … 19–20, each puzzle rated on its own length
@@ -86,7 +86,7 @@ check(tn.size >= 2, 'tactics range uses several numbers of hidden plies', [...tn
 await tap('#set-trange'); await wait(200);
 
 // --- Rounds: the 5-ply bin played through (all but two marked as played), then a second round
-await page.click('[data-tab=opening]'); await wait(300);
+await page.$eval('#vis-menu [data-go=opening]', (e) => e.click()); await wait(300);
 await setStop(0); await wait(400);
 async function markAllBut(k, since) {
   await page.evaluate((k, since) => {
@@ -99,7 +99,7 @@ async function markAllBut(k, since) {
     localStorage.setItem('bt.v1.progress', JSON.stringify(prog));
   }, k, since);
   await page.reload({ waitUntil: 'networkidle0' }); await ready();
-  await page.click('[data-tab=opening]'); await wait(400);
+  await page.$eval('#vis-menu [data-go=opening]', (e) => e.click()); await wait(400);
 }
 await markAllBut(2, 0);
 check(/2 left in round 1/.test((await st()).count), 'two left in round 1', (await st()).count);

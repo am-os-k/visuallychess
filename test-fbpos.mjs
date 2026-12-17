@@ -68,8 +68,8 @@ for (const vp of [{ width: 390, height: 844 }, { width: 360, height: 740 }]) {
 
   // ---- Blind streak (Blind storm uses the same box) ----
   const pg = await open({ ...vp, isMobile: true, hasTouch: true, deviceScaleFactor: 2 }, 'home');
-  await pg.tap('#tac-btn'); await wait(80);
-  await pg.tap('#tac-menu [data-go="streak"]');
+  await pg.tap('#blind-btn'); await wait(80);
+  await pg.tap('#blind-menu [data-go="streak"]');
   await pg.waitForFunction(() => window.__bt.runs.state.puzzle?.ready, { timeout: 20e3 });
   check(await order(pg, 'rn-moves', 'rn-fb') && await order(pg, 'rn-fb', 'rn-form'), `${tag} streak: message line between the moves and the move box`);
   await keypadAtBottom(pg, 'rn-keypad');

@@ -1704,11 +1704,15 @@ function restorePage(e) {
   to();
   requestAnimationFrame(() => { if (Math.abs(window.scrollY - e.y) > 2) to(); });   // a board drawn late
 }
-// Drop-downs under two tabs: Tactics (Tactics, Blind storm, Blind streak) and More (the drills, then
+// Drop-downs under three tabs (December 2026): Visualisation (Visualisation tactics, Opening
+// visualisation), Blind tactics (Blind tactics, Blind storm, Blind streak) and More (the drills, then
 // Memorisation). With a mouse a menu opens as the pointer comes over its tab and closes when it leaves
-// tab and menu; a click on Tactics opens Tactics itself, a click on More only opens its menu. A tap
-// (touch screens) or Enter / Space (keyboard) on either tab opens or closes its menu.
-const MENUS = { 'tac-btn': 'tac-menu', 'more-btn': 'more-menu' };
+// tab and menu; a click on Visualisation or Blind tactics opens the tab's own page (its data-tab), a
+// click on More only opens its menu. A tap (touch screens) or Enter / Space (keyboard) on any of them
+// opens or closes its menu.
+const MENUS = { 'vis-btn': 'vis-menu', 'blind-btn': 'blind-menu', 'more-btn': 'more-menu' };
+// pages reached through a drop-down whose tab is marked while they are open (the tab's own page: itself)
+const TAB_OF = { opening: 'train', storm: 'blind', streak: 'blind', memo: 'drills' };
 let menuOpen = null, menuTimer = 0, tabPointer = '';
 function openMenu(id) {
   if (menuOpen && menuOpen !== id) closeMenus();
@@ -1737,7 +1741,7 @@ function bindMenus() {
     drillsUI.select(b.dataset.drill);
     showTab('drills');
   };
-  // (the Tactics menu's items are [data-go] links: the page-wide handler in bind() opens them)
+  // (the Visualisation and Blind tactics menus' items are [data-go] links: the page-wide handler in bind() opens them)
   for (const [id, mid] of Object.entries(MENUS)) {
     const enter = (e) => { if (e.pointerType !== 'mouse') return; clearTimeout(menuTimer); if (menuOpen !== id) openMenu(id); };
     const leave = (e) => {
@@ -1773,8 +1777,7 @@ function showTab(name, back = null) {
   const moved = name !== currentTab;
   currentTab = name;
   for (const b of document.querySelectorAll('.tabs button')) {
-    b.setAttribute('aria-selected', String(b.dataset.tab === name || (name === 'memo' && b.id === 'more-btn')
-      || ((RUN_TABS.has(name) || name === 'blind') && b.id === 'tac-btn')));
+    b.setAttribute('aria-selected', String(b.dataset.tab === (TAB_OF[name] || name)));
   }
   for (const [t, label] of [['stats', 'Stats'], ['settings', 'Settings']]) {
     const b = document.querySelector(`.tabs [data-tab="${t}"]`), l = t === name ? `Close ${label.toLowerCase()}` : label;
@@ -1945,7 +1948,7 @@ function bind() {
   document.querySelector('.tabs').onclick = (e) => {
     const b = e.target.closest('button'); if (!b) return;
     if (MENUS[b.id]) {
-      // a mouse click (not the keyboard: detail 0): More keeps its menu open, Tactics opens Tactics
+      // a mouse click (not the keyboard: detail 0): More keeps its menu open, the others open their own page
       const mouse = e.detail > 0 && tabPointer === 'mouse';
       if (!mouse) { if (menuOpen === b.id) closeMenus(); else openMenu(b.id); return; }
       if (b.id === 'more-btn') { openMenu(b.id); return; }

@@ -31,7 +31,7 @@ check((await page.evaluate(() => window.__bt.pool().length)) > 1000, 'tactics po
 await page.screenshot({ path: 'shot-lean-1-tactics.png' });
 
 // Opening tab is still there
-await page.click('[data-tab=opening]'); await wait(500);
+await page.$eval('#vis-menu [data-go=opening]', (e) => e.click()); await wait(500);
 check(!(await shown('#op-view')), 'Opening tab: view and length hidden until the settings icon');
 await page.click('.tune[data-tune=train]'); await wait(300);
 check(await shown('#op-view') && await shown('#op-view-seg') && !(await shown('#move-form')), 'Opening settings: view and length shown instead of the move box');

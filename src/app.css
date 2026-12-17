@@ -220,7 +220,7 @@ input.num{width:64px;min-height:36px;border:1px solid var(--line);border-radius:
   .moves{font-size:15px;padding:6px}
   .tabs button{padding:8px 8px;font-size:14px}
 }
-@media (max-width:480px){.brand-text{display:none}.top{justify-content:space-between}}
+@media (max-width:600px){.brand-text{display:none}.top{justify-content:space-between}}
 
 /* navigation icons, opening view, games */
 .tabs button.icon{display:inline-flex;align-items:center;justify-content:center;padding:0 10px;min-width:44px}
@@ -462,8 +462,8 @@ button.link.go{font-size:15px;font-weight:600;padding:4px 0;align-self:flex-star
 .inst-list details.fold p:last-child{margin-bottom:0}
 .inst-now{margin:0 0 12px;min-height:0}
 .actions.inst-one{justify-content:flex-start;align-items:center;flex-wrap:wrap;gap:8px 12px;margin:0 0 14px}
-/* phones: the home icon replaces the name; the tabs share the width */
-@media (max-width:480px){
+/* phones and narrow windows (up to 600 px): the home icon replaces the name; the tabs share the width */
+@media (max-width:600px){
   .brand{display:none}
   .top{padding:4px 6px}
   .tabs{flex:1;justify-content:space-between}
@@ -510,7 +510,7 @@ details.fold .op-pick{border-bottom:0;margin-top:0}
 /* December 2026, round 4 */
 /* phones: the blindfolded knight takes the house icon's place and opens Home */
 .tabs svg.tab-knight{display:none;width:28px;height:24px;flex:none}
-@media (max-width:480px){.tabs svg.tab-knight{display:block}.tabs svg.tab-house{display:none}.tabs button[data-tab=home]{min-width:38px}}
+@media (max-width:600px){.tabs svg.tab-knight{display:block}.tabs svg.tab-house{display:none}.tabs button[data-tab=home]{min-width:38px}}
 /* a new version is ready: blue dot on the settings gear, a blue box on top of Settings */
 .tabs button.icon{position:relative}
 .tabs button[data-tab=settings].has-update::after{content:"";position:absolute;top:7px;right:5px;width:8px;height:8px;border-radius:50%;background:#3692e7;box-shadow:0 0 0 2px var(--box)}
@@ -593,7 +593,14 @@ details.fold .op-pick{border-bottom:0;margin-top:0}
 @media (max-width:600px){.dr-q{font-size:38px;margin:8px 0 6px}.dr-top b{font-size:26px}.dr-slot{font-size:18px}.dr-colours{max-width:280px}.dr-play{padding:10px 12px}.dr-pad button{min-height:44px}.dr-bar{margin:6px 0 2px}}
 /* phones and narrow windows: the drill's name gives way to the board and the buttons during a run */
 @media (max-width:899px){#pane-drills.dr-running > .pane-head{display:none}}
-@media (max-width:480px){.tabs svg.caret{display:none}}
+@media (max-width:600px){.tabs svg.caret{display:none}}
+/* the Visualisation and Blind tactics tabs: full names on computers, short ones where the tabs share a phone's width */
+.tabs .lbl-short{display:none}
+@media (max-width:600px){.tabs .lbl-long{display:none}.tabs .lbl-short{display:inline}}
+/* just above that, the name sits above the tabs: narrower tabs keep the full names on one line */
+@media (min-width:601px) and (max-width:719px){.tabs{gap:0}.tabs button{padding:10px 8px}.tabs button.icon{min-width:40px;padding:0 8px}}
+/* the smallest phones (320 px): a little smaller still, so the names don't touch */
+@media (max-width:360px){.tabs button{padding:8px 2px;font-size:12px}.tabs button.icon{min-width:28px;padding:0 2px}.tabs button[data-tab=home]{min-width:34px}}
 /* dark mode: a faint light edge so the black king stands out from the dark page */
 @media (prefers-color-scheme:dark){:root:not([data-theme=light]) .cg-wrap.dr-king piece.black{filter:drop-shadow(0 0 1.5px rgba(255,255,255,.6))}}
 :root[data-theme=dark] .cg-wrap.dr-king piece.black{filter:drop-shadow(0 0 1.5px rgba(255,255,255,.6))}

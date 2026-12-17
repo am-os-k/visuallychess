@@ -22,8 +22,8 @@
   <button type="button" class="brand" data-go="home" aria-label="visuallychess: home"><svg class="logo" viewBox="0 0 312 272" width="32" height="28" aria-hidden="true"><use href="#knight"/></svg><span class="brand-text">visuallychess</span></button>
   <nav class="tabs" role="tablist">
     <button role="tab" data-tab="home" class="icon" aria-label="Home" title="Home"><svg class="tab-knight" viewBox="0 0 312 272" width="28" height="24" aria-hidden="true"><use href="#knight"/></svg><svg class="tab-house" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 11.5 12 4.5l8.5 7"/><path d="M6.2 9.6V19.5h11.6V9.6"/></svg></button>
-    <button role="tab" data-tab="train" id="tac-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="tac-menu">Tactics<svg class="caret" viewBox="0 0 10 6" width="10" height="6" aria-hidden="true"><path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-    <button role="tab" data-tab="opening">Opening</button>
+    <button role="tab" data-tab="train" id="vis-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="vis-menu"><span class="lbl-long">Visualisation</span><span class="lbl-short">Visualise</span><svg class="caret" viewBox="0 0 10 6" width="10" height="6" aria-hidden="true"><path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    <button role="tab" data-tab="blind" id="blind-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="blind-menu"><span class="lbl-long">Blind tactics</span><span class="lbl-short">Blind</span><svg class="caret" viewBox="0 0 10 6" width="10" height="6" aria-hidden="true"><path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
     <button role="tab" data-tab="endgames">Endgame</button>
     <button role="tab" data-tab="games">Games</button>
     <button role="tab" data-tab="drills" id="more-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="more-menu">More<svg class="caret" viewBox="0 0 10 6" width="10" height="6" aria-hidden="true"><path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
@@ -31,10 +31,15 @@
     <button role="tab" data-tab="settings" class="icon" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></button>
   </nav>
 </header>
-<!-- Tactics: a drop-down under its tab (main.js): Visualisation tactics (page "train") and Blind tactics
-     (page "blind", the same pane), Blind storm and Blind streak (src/runs.js) -->
-<div class="more-menu" id="tac-menu" role="menu" aria-label="Tactics" hidden>
+<!-- Visualisation: a drop-down under its tab (main.js): Visualisation tactics (page "train") and Opening
+     visualisation (page "opening"), two modes of the same pane -->
+<div class="more-menu" id="vis-menu" role="menu" aria-label="Visualisation" hidden>
   <button type="button" role="menuitem" data-go="train">Visualisation tactics</button>
+  <button type="button" role="menuitem" data-go="opening">Opening visualisation</button>
+</div>
+<!-- Blind tactics: a drop-down under its tab: Blind tactics (page "blind", also the puzzle pane), Blind storm
+     and Blind streak (src/runs.js) -->
+<div class="more-menu" id="blind-menu" role="menu" aria-label="Blind tactics" hidden>
   <button type="button" role="menuitem" data-go="blind">Blind tactics</button>
   <button type="button" role="menuitem" data-go="storm">Blind storm</button>
   <button type="button" role="menuitem" data-go="streak">Blind streak</button>
@@ -124,19 +129,14 @@
       </div>
       <div class="home-grid">
         <div class="box home-card">
-          <h2>Visualisation tactics</h2>
-          <p>The board stops a few moves before a Lichess puzzle. Play those moves in your head, then find the winning move. You choose how far back: from 1 to 10 moves for each side.</p>
-          <button type="button" class="link go" data-go="train">Train visualisation →</button>
+          <h2>Visualisation</h2>
+          <p>Play moves in your head, then solve. Visualisation tactics: the board stops 1 to 10 moves (your choice) before a Lichess puzzle. Opening visualisation: picture a game from move 1 until one side walks into a trap, then punish it, with the starting position, an empty board or no board at all.</p>
+          <span class="home-links"><button type="button" class="link go" data-go="train">Visualisation tactics →</button><button type="button" class="link go" data-go="opening">Opening visualisation →</button></span>
         </div>
         <div class="box home-card">
-          <h2>Blind tactics, storm &amp; streak</h2>
+          <h2>Blind tactics</h2>
           <p>Lichess puzzles on a full board until your first move: then the pieces disappear and you finish blindfold. Blind tactics has its own rating; Blind storm (3 minutes) and Blind streak (ever harder puzzles) end at your first mistake.</p>
-          <span class="home-links"><button type="button" class="link go" data-go="blind">Blind tactics →</button><button type="button" class="link go" data-go="storm">Storm →</button><button type="button" class="link go" data-go="streak">Streak →</button></span>
-        </div>
-        <div class="box home-card">
-          <h2>Openings</h2>
-          <p>Picture a whole game from move 1 until one side walks into a trap, then punish it. With the starting position, an empty board or no board at all.</p>
-          <button type="button" class="link go" data-go="opening">Train openings →</button>
+          <span class="home-links"><button type="button" class="link go" data-go="blind">Blind tactics →</button><button type="button" class="link go" data-go="storm">Blind storm →</button><button type="button" class="link go" data-go="streak">Blind streak →</button></span>
         </div>
         <div class="box home-card">
           <h2>Endgames</h2>
@@ -757,7 +757,7 @@
       </div>
       <div class="box rt" id="st-runs">
         <h2>Blind storm &amp; streak</h2>
-        <p class="muted small">High scores (puzzles solved in one run, under Tactics); the average is of your last 10 runs.</p>
+        <p class="muted small">High scores (puzzles solved in one run, under Blind tactics); the average is of your last 10 runs.</p>
         <table class="rtable">
           <thead><tr><th>Mode</th><th>Best</th><th>This week</th><th>Average</th><th>Runs</th></tr></thead>
           <tbody id="rn-stats"></tbody>

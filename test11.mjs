@@ -6,7 +6,7 @@ await page.evaluateOnNewDocument(() => { try { localStorage.setItem('bt.v1.tab',
 await page.setViewport({ width: 390, height: 844, isMobile: true });
 await page.goto('http://localhost:8765/', { waitUntil: 'networkidle0' });
 await page.waitForFunction(() => window.__bt && (window.__bt.cur || void window.__bt.puzzles()));
-await page.click('[data-tab=opening]'); await wait(400);
+await page.$eval('#vis-menu [data-go=opening]', (e) => e.click()); await wait(400);
 await page.screenshot({ path: 'shot-20-phone-opening.png' });
 await page.click('[data-tab=games]'); await wait(600);
 await page.click('.gm-row:nth-child(3)'); await wait(300);

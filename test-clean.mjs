@@ -34,7 +34,7 @@ for (const t of ['stats', 'settings']) {
   check(!(await shown('#board')) && !(await shown('#eg-board')) && !(await shown('#pl-board')), `${t}: no board`);
 }
 check(!(await shown('#set-plies')) && !(await shown('#op-view-seg')) && !(await shown('#eb-level')) && await shown('#set-drag'), 'settings page: general settings only');
-await page.click('[data-tab=opening]'); await wait(400);
+await page.$eval('#vis-menu [data-go=opening]', (e) => e.click()); await wait(400);
 await page.reload({ waitUntil: 'networkidle0' }); await ready();
 check(await page.evaluate(() => window.__bt.tab) === 'opening' && await page.evaluate(() => window.__bt.cur.mode) === 'opening', 'reload: back on Opening with an opening puzzle');
 
@@ -55,7 +55,7 @@ await page.evaluate(() => { document.getElementById('set-info').click(); }); awa
 await page.click('#btn-next'); await wait(300);
 check(await page.$eval('#info', (e) => e.hidden), 'switched off again: no info on the next puzzle');
 // opening settings are separate
-await page.click('[data-tab=opening]'); await wait(400);
+await page.$eval('#vis-menu [data-go=opening]', (e) => e.click()); await wait(400);
 await page.click('.tune[data-tune=train]'); await wait(200);
 check(await shown('#ss-opening') && !(await shown('#ss-tactics')) && await page.$eval('.tune[data-tune=train]', (e) => e.getAttribute('aria-label')) === 'Opening settings', 'opening settings on the Opening tab');
 await page.select('#op-diff', '300'); await wait(200);

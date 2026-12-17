@@ -12,7 +12,7 @@ await page.waitForFunction(() => window.__bt && (window.__bt.cur || void window.
 const tacticsId = await page.evaluate(() => window.__bt.cur.p.id);
 console.log('tactics pool:', await page.evaluate(() => window.__bt.pool().length));
 // ---- opening mode
-await page.click('[data-tab=opening]'); await wait(400);
+await page.$eval('#vis-menu [data-go=opening]', (e) => e.click()); await wait(400);
 const op = await page.evaluate(() => { const c = window.__bt.cur; return { mode: c.mode, ply: c.p.ply, h: c.h, track: c.track, status: document.getElementById('status').textContent, viewHidden: document.getElementById('op-view').hidden, label: document.getElementById('r-plies').textContent, pool: window.__bt.pool().length }; });
 console.log('opening:', op);
 await page.screenshot({ path: 'shot-16-opening-board.png' });

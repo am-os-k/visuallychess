@@ -1,4 +1,4 @@
-// Tactics → Blind tactics (December 2026): the Lichess puzzle itself (no hidden plies), the opponent's
+// Blind tactics (December 2026; under the Blind tactics drop-down since December 17): the Lichess puzzle itself (no hidden plies), the opponent's
 // last move played after a moment, the pieces hidden from your first move on (last move marked, an
 // arrow for the reply), a wrong move costs rating and you try again, its own rating track "blind"
 // (rated once per puzzle in Blind tactics, even if played in Visualisation tactics), its own settings
@@ -62,15 +62,16 @@ const boardOf = (fen) => fen.split(' ')[0];
 // --- computer: the menu, the first puzzle ---
 let page = await open({ width: 1280, height: 860 });
 const box = async (sel) => page.$eval(sel, (e) => { const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
-const p0 = await box('#tac-btn');
+const p0 = await box('#blind-btn');
 await page.mouse.move(p0.x, p0.y);
 await wait(80);
-const items = await page.$$eval('#tac-menu [role=menuitem]', (bs) => bs.map((x) => `${x.textContent}:${x.dataset.go}`));
-check(items.join() === 'Visualisation tactics:train,Blind tactics:blind,Blind storm:storm,Blind streak:streak', 'Tactics menu', items.join());
-await page.click('#tac-menu [data-go="blind"]');
+const items = await page.$$eval('#blind-menu [role=menuitem]', (bs) => bs.map((x) => `${x.textContent}:${x.dataset.go}`));
+check(items.join() === 'Blind tactics:blind,Blind storm:storm,Blind streak:streak', 'Blind tactics menu', items.join());
+await page.click('#blind-menu [data-go="blind"]');
 await page.waitForFunction(() => window.__bt.cur?.mode === 'blind', { timeout: 10e3 });
 check(await page.evaluate(() => window.__bt.tab) === 'blind', 'Blind tactics opens (page "blind")');
-check(await page.$eval('#tac-btn', (e) => e.getAttribute('aria-selected')) === 'true', 'the Tactics tab is marked');
+check(await page.$eval('#blind-btn', (e) => e.getAttribute('aria-selected')) === 'true'
+  && await page.$eval('#vis-btn', (e) => e.getAttribute('aria-selected')) === 'false', 'the Blind tactics tab is marked');
 check(await page.$eval('#r-plies', (e) => e.textContent) === 'Blind tactics', 'the strip says Blind tactics');
 check(await vis(page, '[data-hint="blind"]') && !(await vis(page, '[data-hint="train"]')), 'its own tip');
 let c = await C(page);

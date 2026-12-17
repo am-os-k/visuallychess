@@ -64,7 +64,7 @@ check(!s.themes.length && !s.tOpenFilter, 'Clear empties the tactics filters');
 await page.click('.tune[data-tune=train]'); await wait(200); await page.click('#set-info'); await page.keyboard.press('Escape'); await wait(200);
 
 // opening: its own themes, openings, blunderer rating; no "Solve as"; strip without the view
-await page.click('[data-tab=opening]'); await wait(400);
+await page.$eval('#vis-menu [data-go=opening]', (e) => e.click()); await wait(400);
 check(!/starting position|Your rating/.test(await txt('#r-plies')), 'opening strip: length only', await txt('#r-plies'));
 await page.click('.tune[data-tune=train]'); await wait(200);
 check(!(await shown('#set-side')) && await shown('#set-bmin'), 'opening settings: blunderer rating, no "Solve as"');

@@ -19,7 +19,7 @@ const shown = (sel) => page.$eval(sel, (e) => !e.hidden && e.offsetParent !== nu
 await page.click('[data-tab=train]'); await wait(300);
 check(await shown('#pane-train .hint[data-hint=train]'), 'tip: Tactics shows its tip');
 check(!(await shown('#pane-train .hint[data-hint=opening]')), 'tip: not the Opening one');
-await page.click('[data-tab=opening]'); await wait(300);
+await page.$eval('#vis-menu [data-go=opening]', (e) => e.click()); await wait(300);
 check(await shown('#pane-train .hint[data-hint=opening]') && !(await shown('#pane-train .hint[data-hint=train]')), 'tip: Opening shows its own');
 await page.click('[data-tab=train]'); await wait(300);
 await tap('#pane-train .hint[data-hint=train] .hint-x'); await wait(100);
@@ -37,7 +37,7 @@ await page.evaluate(() => { document.getElementById('fold-themes').open = false;
 await tap('#filt-tag'); await wait(200);
 check(await page.$eval('#pane-train', (e) => e.classList.contains('tuning')) && await page.$eval('#fold-themes', (e) => e.open), 'filter tag: opens the settings at the themes');
 await page.evaluate(() => document.querySelector('[data-tune-done=train]').click()); await wait(200);
-await page.click('[data-tab=opening]'); await wait(300);
+await page.$eval('#vis-menu [data-go=opening]', (e) => e.click()); await wait(300);
 check(await page.$eval('#filt-tag', (e) => e.hidden), 'filter tag: Opening has its own filters (none here)');
 await page.click('[data-tab=train]'); await wait(300);
 
