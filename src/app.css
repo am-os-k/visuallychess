@@ -388,6 +388,7 @@ cg-board square.vc-from{background-color:rgba(20,85,30,.5)}
 .dual input:focus-visible::-moz-range-thumb{box-shadow:0 0 0 3px var(--accent)}
 .page-pop{position:fixed;z-index:60;border-radius:0}
 /* Page guides (src/guide.js): the ? on each page, and its popup (wider, text to the left) */
+/* Phones: the strip stays one line high when the rating change appears (the name gives way, with … if it must) */
 .guide-btn{flex:none;display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;padding:0;border:1px solid transparent;border-radius:6px;background:none;color:var(--muted);cursor:pointer}
 .guide-btn:hover{background:var(--box2);color:var(--strong)}
 .box-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:-8px -8px 0 0}
@@ -404,7 +405,7 @@ cg-board square.vc-from{background-color:rgba(20,85,30,.5)}
 .guide-acts{display:flex;flex-direction:column;align-items:center;gap:4px;margin-top:6px}
 .guide-acts button.primary{width:100%;min-height:44px;border-radius:4px;border:1px solid var(--accent);background:var(--accent);color:#fff;font-weight:600;font-size:15px;cursor:pointer}
 .guide-acts button.link{font-size:13px;min-height:32px;color:var(--muted)}
-@media (max-width:420px){.pane-head .ph-end{gap:4px}.guide-btn{width:34px}.guide-card{padding:12px 14px 10px}.guide-body{font-size:14px}.guide-card .pop-title{font-size:18px}}
+@media (max-width:420px){.pane-head .ph-end{gap:4px}.guide-btn{width:34px}.pane-head > .ph-play{flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.guide-card{padding:12px 14px 10px}.guide-body{font-size:14px}.guide-card .pop-title{font-size:18px}}
 /* Stats: view switch above each plot; the current line in the legend */
 .st-view{margin:2px 0 8px}.st-view button{padding:0 12px}
 .legend span.cur{font-weight:700}
