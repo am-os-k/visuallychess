@@ -135,7 +135,7 @@ const short = (d) => { const [, m, day] = d.split('-'); return `${Number(day)} $
 function render() {
   const days = period(), s1 = css('--s1'), s2 = css('--s2');
   const any = days.some((d) => dayData(d));
-  $('status').textContent = any ? '' : 'Nothing counted in this period yet.';
+  if (!DEMO) $('status').textContent = any ? '' : 'Nothing counted in this period yet.';
 
   // tiles
   const today = iso(Date.now()), week = isoWeek(today), month = today.slice(0, 7);
@@ -247,6 +247,40 @@ function csv() {
   document.body.append(a); a.click(); a.remove();
 }
 
+// ---------------------------------------------------------- sample data --
+// Made-up numbers to look at the page before there are real ones: stats.html#demo, or a copy of the page
+// whose <script> has data-demo (the claude.ai sample). Never mixed with real numbers.
+const DEMO = (() => { try { return location.hash === '#demo' || document.currentScript?.dataset.demo != null; } catch { return false; } })();
+function sampleMonths() {
+  let seed = 20261217;
+  const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+  const out = {}, sites = ['reddit.com', 'lichess.org', 'chess.com', 'duckduckgo.com', 'perpetualchesspod.com', 'google.com'];
+  for (let i = 120; i >= 0; i--) {
+    const d = iso(Date.now() - i * 864e5), grow = 1 + (120 - i) / 25, wk = new Date(`${d}T00:00:00Z`).getUTCDay();
+    const visits = Math.round(grow * (4 + 6 * rnd()) * (wk === 0 || wk === 6 ? 1.4 : 1)), nw = Math.round(visits * (0.15 + 0.25 * rnd()));
+    const from = {};
+    for (let k = 0; k < nw; k++) if (rnd() < 0.6) { const s = sites[Math.floor(rnd() ** 1.6 * sites.length)]; from[s] = (from[s] || 0) + 1; }
+    const modes = {};
+    for (const [m, w, mid] of [['tactics', 9, 1550], ['blind', 6, 1450], ['opening', 3, 1600], ['storm', 4, 1300], ['streak', 2, 1400], ['endgame', 1.5, 1700], ['maia', 0.8, 1500], ['memo', 0.5, 0], ['drills', 1.2, 0]]) {
+      const n = Math.round(visits * w * (0.4 + rnd()));
+      if (!n) continue;
+      const b = {};
+      let ok = 0;
+      for (let k = 0; mid && k < n; k++) {
+        const r = Math.round((mid + (rnd() + rnd() + rnd() - 1.5) * 500) / 100) * 100, s = rnd() < 0.85 - (r - mid) / 1500 ? 1 : 0;
+        const c = (b[r] ||= [0, 0]); c[0]++; c[1] += s; ok += s;
+      }
+      if (!mid) ok = Math.round(n * 0.7);
+      modes[m] = { dev: Math.max(1, Math.round(visits * w / 12)), n, ok, b };
+    }
+    const phone = Math.round(visits * (0.4 + 0.2 * rnd())), tablet = Math.round(visits * 0.08 * rnd());
+    (out[d.slice(0, 7)] ||= { v: 1, days: {} }).days[d] = { visits, new: nw, week: Math.round(visits * (wk === 1 ? 0.7 : 0.25)), month: Math.round(visits * (d.endsWith('-01') ? 0.8 : 0.08)),
+      dev: { phone, tablet, computer: Math.max(0, visits - phone - tablet) }, app: { installed: Math.round(visits * 0.2), browser: visits - Math.round(visits * 0.2) },
+      sync: Math.round(visits * 0.15), beta: Math.round(visits * 0.03 * rnd()), from, modes };
+  }
+  return out;
+}
+
 // ------------------------------------------------------------------ load --
 async function load(key) {
   const res = await fetch(SYNC_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ op: 'stats', key }) });
@@ -272,14 +306,22 @@ async function open(key) {
 }
 
 function init() {
-  if (!SYNC_URL) { $('login').hidden = false; $('login-msg').textContent = 'This build has no sync function address.'; return; }
-  $('login-form').onsubmit = (e) => { e.preventDefault(); const k = $('key').value.trim(); if (k) open(k); };
+  if (DEMO) {
+    MONTHS = sampleMonths();
+    $('app').hidden = false;
+    $('status').innerHTML = '<b>Sample numbers, made up</b> to show what the page looks like. The real page asks for your stats key.';
+    for (const id of ['reload', 'forget']) $(id).hidden = true;
+    $('nocount').closest('label').style.display = 'none';
+  }
   $('range').querySelectorAll('button').forEach((b) => { b.onclick = () => {
     range = Number(b.dataset.days);
     $('range').querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
     render();
   }; });
   $('csv').onclick = csv;
+  if (DEMO) { render(); return; }
+  if (!SYNC_URL) { $('login').hidden = false; $('login-msg').textContent = 'This build has no sync function address.'; return; }
+  $('login-form').onsubmit = (e) => { e.preventDefault(); const k = $('key').value.trim(); if (k) open(k); };
   $('reload').onclick = () => open(ls.get(KEY));
   $('forget').onclick = () => { ls.set(KEY, null); location.reload(); };
   $('nocount').checked = !!ls.get(KEY_OFF);
