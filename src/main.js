@@ -14,6 +14,7 @@ import { initPlay, PLAY_VIEWS, playSettings } from './play.js';
 import { initDrills, drillSettings, DRILL_ROWS } from './drills.js';
 import { initRuns, RUN_NAMES, eligible as runEligible } from './runs.js';
 import { initInstall } from './install.js';
+import { initGuide } from './guide.js';
 import { createStore, fetchKept } from './puzzlestore.js';
 import { FEATURES, parkFeatures, isOn, testFeatures, setTestFeatures } from './features.js';
 import { LICHESS, startLogin, loadAuth, onAuthChange, checkAuth, logout, isInstalledApp } from './lichess.js';
@@ -83,7 +84,8 @@ const DEFAULTS = { plies: 6, diff: '0', rmin: 1000, rmax: 2000, bmin: 1500, bmax
   bMix: { lo: 10, hi: 80 },
   // Rated or casual puzzles, per mode (December 2026): casual ones never change the rating
   tCasual: false, oCasual: false, bCasual: false,
-  hints: {},          // first-open tips per section that were closed with ✕ ({ train: true, … })
+  guides: { off: false, seen: {} },   // page guides (src/guide.js): "Don't show page guides", and the pages
+                      // whose guide this browser has had ({ home: 1, train: 1, … })
   drawArrows: false,  // Settings: draw arrows with the right mouse button (off: it helps you see)
   autoQueen: false,   // Settings: promote to a queen without asking
   hideRatings: false, // Settings: hide ratings and high scores everywhere (they're still kept)
@@ -598,21 +600,9 @@ function syncBoards() {
   $('pz-an').classList.toggle('off', other);   // the puzzle's analysis stays with the puzzle board
 }
 
-// A one-line tip at the top of each section until it is closed with ✕ (Tactics and Opening share
-// a pane, each with its own tip).
-function renderHints() {
-  if (!settings.hints || typeof settings.hints !== 'object') settings.hints = {};
-  for (const el of document.querySelectorAll('.hint[data-hint]')) {
-    const k = el.dataset.hint;
-    el.hidden = !!settings.hints[k] || (k === 'train' && trainMode !== 'tactics') || (k === 'opening' && trainMode !== 'opening')
-      || (k === 'blind' && trainMode !== 'blind');
-  }
-}
-
 function setTrainMode(m) {
   if (m === trainMode && cur) return;
   trainMode = m;
-  renderHints();
   pzAn.close();
   pzInput.cancel();
   boardEl.classList.remove('blind');   // (Blind tactics hides the pieces of this board)
@@ -1018,6 +1008,7 @@ const sideSeg = (v) => [['any', 'Either'], ['white', 'White'], ['black', 'Black'
 function renderSettings() { renderGeneral(); renderTacticsSettings(); renderOpeningSettings(); renderModeFilters(); renderCount(); }
 // Settings tab: board, input, Stockfish lines, privacy (backup has its own render)
 function renderGeneral() {
+  $('guide-msg').textContent = ''; $('guide-msg').className = 'feedback';
   $('set-coords').checked = settings.coords;
   $('set-moverows').value = settings.moveRows || 'pairs';
   $('set-lines').value = settings.engineLines || 1; $('set-lines-val').textContent = settings.engineLines || 1;
@@ -1794,7 +1785,6 @@ function showTab(name, back = null) {
   try { localStorage.setItem(KEY_TAB, name); } catch { /* storage off */ }
   if (moved && !back) window.scrollTo(0, 0);
   if (TRAIN_TABS[name]) setTrainMode(TRAIN_TABS[name]);
-  renderHints();
   syncBoards();
   if (name === 'endgames') endgameUI.show(); else endgameUI.hide();
   if (name === 'games') playUI.show(); else playUI.hide();
@@ -1809,6 +1799,7 @@ function showTab(name, back = null) {
   if (name === 'settings') { renderSettings(); renderBackup(); renderAccount(); refreshAccount(); }
   if (name === 'stats') renderBackupNotice();
   if (back) restorePage(back);
+  guideUI?.pageShown(name);   // the page's guide, the first time it opens here
 }
 
 // ---------------------------------------------------------- Lichess login --
@@ -1967,9 +1958,6 @@ function bind() {
   bindAccount();
   for (const b of document.querySelectorAll('.tune')) b.onclick = () => setTune(b.dataset.tune, tuning !== b.dataset.tune);
   for (const b of document.querySelectorAll('[data-tune-done]')) b.onclick = () => setTune(b.dataset.tuneDone, false);
-  for (const x of document.querySelectorAll('.hint-x')) {
-    x.onclick = () => { const k = x.closest('.hint').dataset.hint; settings.hints = { ...settings.hints, [k]: true }; saveSettings(); renderHints(); };
-  }
   $('filt-tag').onclick = () => {
     const k = fk();
     setTune('train', true);
@@ -2034,6 +2022,13 @@ function bind() {
     puzzles: () => RUNS, seen: () => ({ has: (id) => seen.has(id) || seenB.has(id) }),
     weight: (p) => store.weight(p), more: () => refillRuns(true) });
   installUI = initInstall();
+  guideUI = initGuide({ settings, save: () => save(KEY_S, settings), saveChoice: saveSettings });
+  // the ? on each page: its guide again
+  for (const b of document.querySelectorAll('.guide-btn')) b.onclick = () => guideUI.open(currentTab);
+  $('guide-reset').onclick = () => {
+    guideUI.reset();
+    const m = $('guide-msg'); m.textContent = 'Done: every page shows its guide again the first time you open it.'; m.className = 'feedback good';
+  };
   $('op-plies').oninput = (e) => showOpBin(opStops()[Number(e.target.value)]);
   $('op-plies').onchange = (e) => { settings.opBin = opStops()[Number(e.target.value)]; changed(true); };
   $('op-pairs').onchange = (e) => { settings.opPairs = e.target.checked; fixOpBin(); changed(true); };
@@ -2052,7 +2047,7 @@ function bind() {
     else { syncBoards(); renderRating(); }
   };
 }
-let openingsUI = null, endgameUI = null, memoUI = null, playUI = null, drillsUI = null, runsUI = null, installUI = null;
+let openingsUI = null, endgameUI = null, memoUI = null, playUI = null, drillsUI = null, runsUI = null, installUI = null, guideUI = null;
 
 // Narrow layout (board above the panel, as on phones): the move box, result and buttons of the
 // endgame trainer and of Maia games go right under the section's top line instead of below the move list.
@@ -2374,4 +2369,4 @@ init();
 // Read-only hook for automated tests.
 window.__bt = { showTab: (t) => showTab(t), puzzles: (kind = 'main') => ensurePuzzles(kind),
   get parts() { return { loaded: Object.fromEntries(['vs', 'vl', 'os', 'ol', 'bt', 'br'].map((x) => [x, store.loaded(x)])), all: store.allLoaded, busy: !!refilling || store.busy(), n: PUZZLES.length, blind: BLIND.length, runs: RUNS.length }; }, weight: (id) => store.weight(store.byId.get(id)),
-  refill: () => refill(), morePuzzles: (pool) => store.more(pool).then(puzzlesAdded), tune: (sec, on = true) => setTune(sec, on), get tab() { return currentTab; }, choose: () => choosePuzzle(), get cur() { return cur; }, get board() { return cg; }, get progress() { return progress; }, pool, get eg() { return endgameUI?.state; }, get egParts() { return endgameUI?.parts; }, puzzleById: (id) => { const p = store.byId.get(id); return p && { themes: p.themes, pools: p.pools }; }, egStart: (p) => endgameUI?.start(p), egNew: () => endgameUI?.next(), get memo() { return memoUI?.state; }, get pl() { return playUI?.state; }, maia, sfBest: (fen) => new Engine().search(fen, 'depth 6').then((r) => r.best), get drills() { return drillsUI; }, get runs() { return runsUI; } };
+  refill: () => refill(), morePuzzles: (pool) => store.more(pool).then(puzzlesAdded), tune: (sec, on = true) => setTune(sec, on), get tab() { return currentTab; }, choose: () => choosePuzzle(), get cur() { return cur; }, get board() { return cg; }, get progress() { return progress; }, pool, get eg() { return endgameUI?.state; }, get egParts() { return endgameUI?.parts; }, puzzleById: (id) => { const p = store.byId.get(id); return p && { themes: p.themes, pools: p.pools }; }, egStart: (p) => endgameUI?.start(p), egNew: () => endgameUI?.next(), get memo() { return memoUI?.state; }, get pl() { return playUI?.state; }, maia, sfBest: (fen) => new Engine().search(fen, 'depth 6').then((r) => r.best), get drills() { return drillsUI; }, get runs() { return runsUI; }, get guide() { return guideUI; } };

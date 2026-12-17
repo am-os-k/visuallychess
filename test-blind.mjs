@@ -73,7 +73,9 @@ check(await page.evaluate(() => window.__bt.tab) === 'blind', 'Blind tactics ope
 check(await page.$eval('#blind-btn', (e) => e.getAttribute('aria-selected')) === 'true'
   && await page.$eval('#vis-btn', (e) => e.getAttribute('aria-selected')) === 'false', 'the Blind tactics tab is marked');
 check(await page.$eval('#r-plies', (e) => e.textContent) === 'Blind tactics', 'the strip says Blind tactics');
-check(await vis(page, '[data-hint="blind"]') && !(await vis(page, '[data-hint="train"]')), 'its own tip');
+await page.click('#pane-train .guide-btn'); await wait(100);
+check(await page.$eval('#guide-title', (e) => e.textContent) === 'Blind tactics' && await vis(page, '#guide-pop'), 'its ? opens its own guide');
+await page.click('#guide-ok'); await wait(100);
 let c = await C(page);
 check(c.track === BLIND_TRACK && c.solution.length >= 3, 'a puzzle with at least two moves of yours, rated on "blind"', `${c.id} ${c.solution.length} plies`);
 // before the opponent's move (it comes after 400 ms): the position before it, pieces shown

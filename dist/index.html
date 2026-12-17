@@ -244,14 +244,12 @@
 
     <!-- VISUALISATION TACTICS, BLIND TACTICS and OPENING (one panel, three modes) -->
     <div class="pane" id="pane-train" hidden>
-      <div class="hint" data-hint="train" hidden><span>The board stops a few moves before the puzzle: play the listed moves in your head, then make the winning move.</span><button type="button" class="hint-x" aria-label="Close this tip" title="Close this tip">✕</button></div>
-      <div class="hint" data-hint="blind" hidden><span>A normal puzzle, but after your first move the pieces disappear: only the last move stays marked. Keep the position in your head and solve it to the end.</span><button type="button" class="hint-x" aria-label="Close this tip" title="Close this tip">✕</button></div>
-      <div class="hint" data-hint="opening" hidden><span>Follow the game from move 1 in your head until one side slips up, then make the move that punishes it.</span><button type="button" class="hint-x" aria-label="Close this tip" title="Close this tip">✕</button></div>
       <div class="rating-strip pane-head">
         <div class="ph-play"><span id="r-plies">6 plies</span> <button type="button" class="filt-tag" id="filt-tag" hidden><svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true" fill="currentColor"><path d="M3 5h18l-7 8v6l-4-2v-4z"/></svg><span id="filt-tag-text"></span></button></div>
         <div class="ph-set"><b>Settings</b> <span class="muted" id="ss-count-train"></span></div>
         <div class="ph-end">
           <div class="r-val ph-play rt"><span id="r-val">1500?</span><span id="r-delta" class="delta"></span></div>
+          <button type="button" class="guide-btn" aria-label="How this page works" title="How this page works"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.2a2.6 2.6 0 0 1 5 .9c0 1.8-2.5 2.2-2.5 3.9"/><path d="M12 17.3v.2"/></svg></button>
           <button type="button" class="tune" data-tune="train" aria-expanded="false" aria-controls="ss-train" aria-label="Visualisation tactics settings" title="Settings"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h9.5M18.5 7H20M4 17h1.5M10.5 17H20"/><circle cx="16" cy="7" r="2.5"/><circle cx="8" cy="17" r="2.5"/></svg></button>
         </div>
       </div>
@@ -413,11 +411,10 @@
 
     <!-- ENDGAMES -->
     <div class="pane" id="pane-endgames" hidden>
-      <div class="hint" data-hint="endgames" hidden><span>Study the winning position, then play: after your first move the pieces disappear and only the last move stays marked. Convert it to a win.</span><button type="button" class="hint-x" aria-label="Close this tip" title="Close this tip">✕</button></div>
       <div class="rating-strip pane-head">
         <div class="ph-text ph-play"><span class="muted">Endgame</span> · <span id="eg-head"></span></div>
         <div class="ph-set"><b>Settings</b> <span class="muted" id="ss-count-endgames"></span></div>
-        <button type="button" class="tune" data-tune="endgames" aria-expanded="false" aria-controls="ss-endgames" aria-label="Endgame settings" title="Settings"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h9.5M18.5 7H20M4 17h1.5M10.5 17H20"/><circle cx="16" cy="7" r="2.5"/><circle cx="8" cy="17" r="2.5"/></svg></button>
+        <div class="ph-end"><button type="button" class="guide-btn" aria-label="How this page works" title="How this page works"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.2a2.6 2.6 0 0 1 5 .9c0 1.8-2.5 2.2-2.5 3.9"/><path d="M12 17.3v.2"/></svg></button><button type="button" class="tune" data-tune="endgames" aria-expanded="false" aria-controls="ss-endgames" aria-label="Endgame settings" title="Settings"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h9.5M18.5 7H20M4 17h1.5M10.5 17H20"/><circle cx="16" cy="7" r="2.5"/><circle cx="8" cy="17" r="2.5"/></svg></button></div>
       </div>
 
       <div class="box sect-set" id="ss-endgames" hidden>
@@ -548,11 +545,10 @@
 
     <!-- GAMES -->
     <div class="pane" id="pane-games" hidden>
-      <div class="hint" data-hint="games" hidden><span>Pick a mode, from round pieces (easiest) to keyboard only (hardest), and start a game. Each mode has its own rating, and Maia plays at it.</span><button type="button" class="hint-x" aria-label="Close this tip" title="Close this tip">✕</button></div>
       <div class="rating-strip pane-head" id="pl-head">
         <div class="ph-text ph-play"><span class="muted">Blindfold vs Maia</span> · <span id="pl-track"></span></div>
         <div class="ph-set"><b>Settings</b></div>
-        <button type="button" class="tune" data-tune="games" aria-expanded="false" aria-controls="ss-games" aria-label="Game settings" title="Settings"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h9.5M18.5 7H20M4 17h1.5M10.5 17H20"/><circle cx="16" cy="7" r="2.5"/><circle cx="8" cy="17" r="2.5"/></svg></button>
+        <div class="ph-end"><button type="button" class="guide-btn" aria-label="How this page works" title="How this page works"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.2a2.6 2.6 0 0 1 5 .9c0 1.8-2.5 2.2-2.5 3.9"/><path d="M12 17.3v.2"/></svg></button><button type="button" class="tune" data-tune="games" aria-expanded="false" aria-controls="ss-games" aria-label="Game settings" title="Settings"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h9.5M18.5 7H20M4 17h1.5M10.5 17H20"/><circle cx="16" cy="7" r="2.5"/><circle cx="8" cy="17" r="2.5"/></svg></button></div>
       </div>
 
       <div class="box sect-set" id="ss-games" hidden>
@@ -611,7 +607,7 @@
 
     <!-- MORE → DRILLS (src/drills.js): options and Start, the run, the result -->
     <div class="pane" id="pane-drills" hidden>
-      <div class="rating-strip pane-head"><div class="ph-text"><b id="dr-name">Coordinates</b></div></div>
+      <div class="rating-strip pane-head"><div class="ph-text"><b id="dr-name">Coordinates</b></div><button type="button" class="guide-btn" aria-label="How this page works" title="How this page works"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.2a2.6 2.6 0 0 1 5 .9c0 1.8-2.5 2.2-2.5 3.9"/><path d="M12 17.3v.2"/></svg></button></div>
       <div class="box" id="dr-intro">
         <p class="dr-desc" id="dr-desc"></p>
         <div class="dr-opts" id="dr-opts"></div>
@@ -650,7 +646,7 @@
 
     <!-- TACTICS → BLIND STORM / BLIND STREAK (src/runs.js): one pane for both; the run, then its result -->
     <div class="pane" id="pane-runs" hidden>
-      <div class="rating-strip pane-head"><div class="ph-text"><b id="rn-name">Blind storm</b></div><div class="muted rt" id="rn-hs"></div></div>
+      <div class="rating-strip pane-head"><div class="ph-text"><b id="rn-name">Blind storm</b></div><div class="ph-end"><div class="muted rt" id="rn-hs"></div><button type="button" class="guide-btn" aria-label="How this page works" title="How this page works"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.2a2.6 2.6 0 0 1 5 .9c0 1.8-2.5 2.2-2.5 3.9"/><path d="M12 17.3v.2"/></svg></button></div></div>
       <div class="box rn-play" id="rn-play">
         <div class="dr-top">
           <div class="dr-sc"><span class="muted small">Score</span><b id="rn-score">0</b></div>
@@ -683,8 +679,7 @@
 
     <!-- MORE → MEMORISATION (src/memo.js): the games to learn and the memorised ones, adding a game, one game -->
     <div class="pane" id="pane-memo" hidden>
-      <div class="hint" data-hint="memo" hidden><span>Browse a game until you know it, then play every move from memory, for both sides. Your first run without a mistake moves it up to Memorised.</span><button type="button" class="hint-x" aria-label="Close this tip" title="Close this tip">✕</button></div>
-      <div class="rating-strip pane-head"><div class="ph-text"><b>Memorisation</b></div></div>
+      <div class="rating-strip pane-head"><div class="ph-text"><b>Memorisation</b></div><button type="button" class="guide-btn" aria-label="How this page works" title="How this page works"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.2a2.6 2.6 0 0 1 5 .9c0 1.8-2.5 2.2-2.5 3.9"/><path d="M12 17.3v.2"/></svg></button></div>
       <div class="box" id="mm-listbox">
         <p class="feedback good" id="mm-flash" role="status" hidden></p>
         <div id="mm-mine-box" hidden>
@@ -735,13 +730,12 @@
 
     <!-- STATS -->
     <div class="pane" id="pane-stats" hidden>
-      <div class="hint" data-hint="stats" hidden><span>Your results are kept in this browser only: save a backup now and then, or log in with Lichess to sync them between your devices.</span><button type="button" class="hint-x" aria-label="Close this tip" title="Close this tip">✕</button></div>
       <div class="remind" id="bk-remind" hidden>
         <span id="bk-remind-text"></span>
         <span class="remind-acts"><button type="button" id="bk-remind-save" class="primary">Save backup</button><button type="button" id="bk-remind-later">Not now</button></span>
       </div>
       <div class="box" id="st-sum">
-        <h2>Overview</h2>
+        <div class="box-head"><h2>Overview</h2><button type="button" class="guide-btn" aria-label="How this page works" title="How this page works"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.2a2.6 2.6 0 0 1 5 .9c0 1.8-2.5 2.2-2.5 3.9"/><path d="M12 17.3v.2"/></svg></button></div>
         <dl class="sum" id="st-sum-list"></dl>
         <p class="muted small rt-only">Ratings and high scores are hidden, but still kept. To see them again: <button type="button" class="link" data-go="settings">Settings</button></p>
       </div>
@@ -813,7 +807,7 @@
     <!-- SETTINGS: general; each training section has its own settings behind its ⚙ icon -->
     <div class="pane" id="pane-settings" hidden>
       <button type="button" class="update-box" id="update-box" hidden>New update ready: tap to load it</button>
-      <p class="muted small settings-lead">General settings. Each training section has its own settings behind the <svg class="inline-ico" viewBox="0 0 24 24" width="16" height="16" aria-label="settings icon" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h9.5M18.5 7H20M4 17h1.5M10.5 17H20"/><circle cx="16" cy="7" r="2.5"/><circle cx="8" cy="17" r="2.5"/></svg> icon next to it.</p>
+      <div class="settings-lead"><p class="muted small">General settings. Each training section has its own settings behind the <svg class="inline-ico" viewBox="0 0 24 24" width="16" height="16" aria-label="settings icon" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h9.5M18.5 7H20M4 17h1.5M10.5 17H20"/><circle cx="16" cy="7" r="2.5"/><circle cx="8" cy="17" r="2.5"/></svg> icon next to it.</p><button type="button" class="guide-btn" aria-label="How this page works" title="How this page works"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.2a2.6 2.6 0 0 1 5 .9c0 1.8-2.5 2.2-2.5 3.9"/><path d="M12 17.3v.2"/></svg></button></div>
       <div class="box">
         <h2>Board &amp; input</h2>
         <label class="row">Board colours
@@ -911,6 +905,12 @@
         <p class="small" data-feature="gameImport">Loading your games sends the username you enter to lichess.org or chess.com.</p>
         <label class="row check" data-feature="gameImport"><input id="set-offline" type="checkbox"> Offline mode: never contact other sites</label>
       </div>
+      <div class="box" id="guide-box">
+        <h2>Page guides</h2>
+        <p class="small">Every page explains itself in a popup the first time you open it, and its <b>?</b> button shows that again.</p>
+        <div class="actions wrap"><button type="button" id="guide-reset">Show the page guides again</button></div>
+        <div id="guide-msg" class="feedback" role="status"></div>
+      </div>
       <div class="box" id="version-box">
         <h2>Version</h2>
         <p class="small" id="ver-line"></p>
@@ -954,6 +954,16 @@
       <button type="button" id="beta-pop-go">Open the beta</button>
       <button type="button" id="beta-pop-cancel">Cancel</button>
     </div>
+  </div>
+</div>
+<!-- page guides: a popup the first time you open a page, and from its ? button (src/guide.js) -->
+<div id="guide-pop" class="board-pop page-pop guide-pop" role="dialog" aria-modal="true" aria-labelledby="guide-title" hidden>
+  <div class="pop-card guide-card">
+    <button type="button" class="pop-x" id="guide-x" aria-label="Close">×</button>
+    <div class="pop-title" id="guide-title"></div>
+    <div class="guide-body" id="guide-body"></div>
+    <p class="guide-tip">The <b>?</b> at the top of each page shows its guide again.</p>
+    <div class="guide-acts"><button type="button" class="primary" id="guide-ok">Got it</button><button type="button" class="link" id="guide-off">Don't show page guides</button></div>
   </div>
 </div>
 <script src="app.js"></script>

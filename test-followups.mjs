@@ -1,6 +1,6 @@
 // December 2026 follow-ups: arrowheads on every board (each board has its own marker ids), the Games
-// mode picker on the main view, the filter tag in Tactics/Opening, the Stats overview, first-open
-// tips. Needs dist/ served on :8765.   node test-followups.mjs
+// mode picker on the main view, the filter tag in Tactics/Opening, the Stats overview, the ? of the
+// page guides (which replaced the first-open tips). Needs dist/ served on :8765.   node test-followups.mjs
 import puppeteer from 'puppeteer-core';
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 let fails = 0;
@@ -15,15 +15,20 @@ await page.waitForFunction(() => window.__bt && (window.__bt.cur || void window.
 const tap = (sel) => page.$eval(sel, (e) => e.click());
 const shown = (sel) => page.$eval(sel, (e) => !e.hidden && e.offsetParent !== null);
 
-// --- first-open tips: Tactics has one; ✕ closes it for good
+// --- the page guides replaced the first-open tips: a ? per page opens its own guide (a test browser
+// gets none by itself: test-guide.mjs)
+const guideTitle = () => page.$eval('#guide-pop', (e) => (e.hidden ? '' : document.getElementById('guide-title').textContent));
 await page.click('[data-tab=train]'); await wait(300);
-check(await shown('#pane-train .hint[data-hint=train]'), 'tip: Tactics shows its tip');
-check(!(await shown('#pane-train .hint[data-hint=opening]')), 'tip: not the Opening one');
+check(await page.evaluate(() => !document.querySelector('.hint, [data-hint]')), 'tips: gone');
+check(await guideTitle() === '', 'guide: none by itself in a test browser');
+await page.click('#pane-train .guide-btn'); await wait(100);
+check(await guideTitle() === 'Visualisation tactics', 'guide: the ? on Tactics');
+await page.click('#guide-ok'); await wait(100);
 await page.$eval('#vis-menu [data-go=opening]', (e) => e.click()); await wait(300);
-check(await shown('#pane-train .hint[data-hint=opening]') && !(await shown('#pane-train .hint[data-hint=train]')), 'tip: Opening shows its own');
+await page.click('#pane-train .guide-btn'); await wait(100);
+check(await guideTitle() === 'Opening visualisation', 'guide: Opening has its own');
+await page.click('#guide-ok'); await wait(100);
 await page.click('[data-tab=train]'); await wait(300);
-await tap('#pane-train .hint[data-hint=train] .hint-x'); await wait(100);
-check(!(await shown('#pane-train .hint[data-hint=train]')), 'tip: ✕ closes it');
 
 // --- filter tag: hidden without filters, "themes" with a theme filter, opens the settings there
 check(await page.$eval('#filt-tag', (e) => e.hidden), 'filter tag: hidden without a filter');
@@ -84,12 +89,14 @@ const sum = await page.$eval('#st-sum-list', (e) => e.textContent);
 check(/Today/.test(sum) && /1 game vs Maia/.test(sum), 'stats overview: today', sum.slice(0, 80));
 check(/Maia, hidden pieces \d+/.test(sum), 'stats overview: the rating played this week with its change', sum);
 check(/No 1:00 drill runs yet/.test(sum), 'stats overview: drills (none yet)');
-check(await shown('#pane-stats .hint[data-hint=stats]'), 'tip: Stats has one');
+await page.click('#pane-stats .guide-btn'); await wait(100);
+check(await guideTitle() === 'Stats', 'guide: Stats has one');
+await page.click('#guide-ok'); await wait(100);
 
 // tips closed stay closed after a reload; the others are still there
 await page.reload({ waitUntil: 'networkidle0' }); await page.waitForFunction(() => window.__bt && (window.__bt.cur || void window.__bt.puzzles()));
 await page.evaluate(() => window.__bt.showTab('train')); await wait(300);
-check(!(await shown('#pane-train .hint[data-hint=train]')), 'tip: a closed tip stays closed after a reload');
+check(await guideTitle() === '', 'guide: still none by itself after a reload');
 check(await page.$eval('#filt-tag', (e) => !e.hidden), 'filter tag: still there after a reload');
 
 check(!errors.length, 'no page errors', errors.join(' | '));
