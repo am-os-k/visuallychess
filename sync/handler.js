@@ -24,20 +24,24 @@
 //   { token, op: 'delete' } → { deleted: true }
 //   { op: 'feedback', … } and { op: 'digest', key, … }: feedback from the app's Feedback page and the
 //       daily digest email (no Lichess login; see sync/feedback.js)
+//   { op: 'count', … } and { op: 'stats', key }: anonymous usage counts and the private stats page
+//       (no Lichess login; see sync/stats.js)
 // token = the Lichess login key; Lichess tells us whose it is (/api/account, no permissions needed).
-// GET answers { ok: true, protocol, missing, storage, feedback, digest } (to check the function is up
-// and set up right; digest: 'ready' or the names of the missing digest settings).
+// GET answers { ok: true, protocol, missing, storage, feedback, digest, counts, stats } (to check the
+// function is up and set up right; digest and stats: 'ready' or the names of their missing settings).
 //
 // Settings (Scaleway function → Environment variables / Secrets):
 //   S3_BUCKET, S3_REGION (fr-par), ALLOWED_ORIGINS (comma-separated app addresses),
 //   secrets S3_ACCESS_KEY, S3_SECRET_KEY. Optional: MAX_BODY (bytes, default 5 MB), COMPACT_PKGS
 //   (default 30), COMPACT_BYTES (default 400 kB). Tests also use S3_ENDPOINT and LICHESS_URL.
-//   The feedback digest has settings of its own: see sync/feedback.js.
+//   The feedback digest and the stats page have settings of their own: see sync/feedback.js and
+//   sync/stats.js.
 // Nothing here logs tokens or progress.
 import { createHash } from 'node:crypto';
 import { mergeProgress, normaliseProgress, unionSavedLines, newId, withoutRatings } from '../src/progress-model.js';
 import { bucket } from './s3.js';
 import { saveFeedback, digest, ipOf, MAIL_SETTINGS } from './feedback.js';
+import { count, stats, STATS_SETTINGS } from './stats.js';
 
 const PROTOCOL = 2;
 const num = (k, d) => (Number(process.env[k]) > 0 ? Number(process.env[k]) : d);
@@ -155,9 +159,9 @@ async function health() {
   if (!missing.includes('S3_BUCKET') && !missing.includes('S3_ACCESS_KEY') && !missing.includes('S3_SECRET_KEY')) {
     try { await storage().get('health-check'); check = 'ok'; } catch (e) { check = e.message; }
   }
-  const mail = MAIL_SETTINGS.filter((k) => !process.env[k]);
+  const mail = MAIL_SETTINGS.filter((k) => !process.env[k]), st = STATS_SETTINGS.filter((k) => !process.env[k]);
   return { ok: true, service: 'visuallychess-sync', protocol: PROTOCOL, missing, bucket: env('S3_BUCKET'), region: env('S3_REGION', 'fr-par'), storage: check,
-    feedback: true, digest: mail.length ? mail : 'ready' };
+    feedback: true, digest: mail.length ? mail : 'ready', counts: true, stats: st.length ? st : 'ready' };
 }
 
 export async function handle(event) {
@@ -174,6 +178,15 @@ export async function handle(event) {
   if (body.length > num('MAX_BODY', 5e6)) return reply(413, { error: 'too big' }, out);
   let req;
   try { req = JSON.parse(body); } catch { return reply(400, { error: 'json' }, out); }
+  if (req && (req.op === 'count' || req.op === 'stats')) {
+    try {
+      const [status, obj] = req.op === 'count' ? await count(storage(), req, ipOf(headers), headers['user-agent']) : await stats(storage(), req, ipOf(headers));
+      return reply(status, obj, out);
+    } catch (e) {
+      console.error(`${req.op} failed:`, e.message);
+      return reply(e.status || 500, { error: 'server', detail: e.message }, out);
+    }
+  }
   if (req && (req.op === 'feedback' || req.op === 'digest')) {
     try {
       const [status, obj] = req.op === 'feedback' ? await saveFeedback(storage(), req, ipOf(headers)) : await digest(storage(), req);
