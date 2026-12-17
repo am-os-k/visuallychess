@@ -18,6 +18,7 @@ import { newId, maiaKey, MAIA_START } from './progress-model.js';
 import { maia, clampElo, MAIA_MB, MAIA_MIN, MAIA_MAX, uciOf } from './maia.js';
 import { FEATURES, featureOn } from './features.js';
 import { $, esc, dests, ratingsOff } from './util.js';
+import { played } from './counter.js';
 
 const fmtClock = (ms) => {
   ms = Math.max(0, ms);
@@ -388,6 +389,7 @@ export function initEndgames(ctx) {
       ...(g.takebacks ? { takebacks: g.takebacks } : {}), ...(g.hints ? { hints: g.hints } : {}) };
     ctx.progress.endgames.push(g.record);
     ctx.saveProgress();
+    played('endgame', g.pos.rating, ok);
     renderPlayInfo();
     renderMoves();
     renderList();

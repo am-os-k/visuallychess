@@ -13,6 +13,7 @@ import { Chess } from 'chess.js';
 import { newId } from './progress-model.js';
 import { createAnalysis, addStoredEvals } from './analysis.js';
 import { $, esc, dests } from './util.js';
+import { played } from './counter.js';
 import { interpret } from './notation.js';
 import { splitGames, readGame, sortInput, fetchLichess, isFen, gameKey, START_FEN } from './pgn.js';
 
@@ -248,6 +249,7 @@ export function initMemo(ctx) {
     const now = Date.now();
     (ctx.progress.memo ||= []).push({ u: newId(now), t: now, g: game.id, m: pr.mistakes, s: pr.helped, n: game.moves.length });
     ctx.saveProgress();
+    played('memo', null, pr.mistakes === 0);
     const perfect = pr.mistakes === 0;
     renderMemory(perfect ? (before ? `Perfect again: ${plural(before + 1, 'perfect run')} of this game.` : 'Perfect: the whole game from memory! It is now in your memorised games.')
       : `Done: ${plural(pr.mistakes, 'mistake')}, ${plural(pr.helped, 'move')} shown. Only a run without mistakes counts as memorised.`, perfect ? 'good' : '');

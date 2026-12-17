@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<!-- The private usage stats (src/stats-page.js): not linked from the app; it asks for STATS_KEY once.
+     build.mjs adds the sync function's address to connect-src. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#262421">
+<title>visuallychess · Usage</title>
+<link rel="icon" href="knight-192.png">
+<style>
+  :root { color-scheme: light dark; --bg: #f4f2ee; --box: #ffffff; --fg: #191919; --mut: #666666; --grid: #e7e7e7; --axis: #c2c2c2;
+    --s1: #257de0; --s2: #f47230; --ring: rgba(11,11,11,.10); --accent: #3692e7; --bad: #c0392b; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #161512; --box: #262421; --fg: #efefef; --mut: #9c9c9c; --grid: #3a3733; --axis: #55514c;
+      --s1: #338ced; --s2: #e76624; --ring: rgba(255,255,255,.10); --bad: #eb6263; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 14px 18px 4px; max-width: 1100px; margin: 0 auto; }
+  header h1 { font-size: 1.2rem; margin: 0; flex: 1 1 auto; }
+  header img { width: 28px; height: 28px; vertical-align: -7px; margin-right: 6px; }
+  main { max-width: 1100px; margin: 0 auto; padding: 8px 18px 40px; }
+  .seg { display: inline-flex; border: 1px solid var(--axis); border-radius: 7px; overflow: hidden; }
+  .seg button { font: inherit; font-size: .9rem; padding: 5px 12px; border: 0; background: transparent; color: var(--fg); cursor: pointer; }
+  .seg button + button { border-left: 1px solid var(--axis); }
+  .seg button[aria-pressed="true"] { background: var(--fg); color: var(--box); font-weight: 600; }
+  button.plain, a.plain { font: inherit; font-size: .9rem; padding: 5px 12px; border-radius: 7px; border: 1px solid var(--axis); background: var(--box); color: var(--fg); cursor: pointer; text-decoration: none; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin: 12px 0; }
+  .tile, .card { background: var(--box); border-radius: 10px; box-shadow: 0 0 0 1px var(--ring); }
+  .tile { padding: 12px 14px; }
+  .tile .l { color: var(--mut); font-size: .85rem; }
+  .tile .v { font-size: 1.7rem; font-weight: 600; margin-top: 2px; }
+  .tile .s { color: var(--mut); font-size: .8rem; }
+  .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 480px), 1fr)); gap: 14px; }
+  .card { padding: 14px 16px 10px; margin: 14px 0; position: relative; min-width: 0; }
+  .grid2 .card { margin: 0; }
+  .card h2 { font-size: 1rem; margin: 0 0 2px; }
+  .card .sub { color: var(--mut); font-size: .85rem; margin: 0 0 8px; }
+  .card .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 6px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: .85rem; color: var(--mut); margin: 2px 0 4px; }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+  svg { display: block; width: 100%; height: auto; overflow: visible; }
+  svg text { fill: var(--mut); font-size: 11px; font-variant-numeric: tabular-nums; }
+  svg text.val { fill: var(--fg); }
+  svg .grid { stroke: var(--grid); stroke-width: 1; }
+  svg .base { stroke: var(--axis); stroke-width: 1; }
+  svg .hit { fill: transparent; cursor: default; }
+  svg .m { pointer-events: none; }
+  svg .hit:hover + g .m, svg g.on .m { opacity: .8; }
+  .tip { position: absolute; pointer-events: none; background: var(--fg); color: var(--box); font-size: .82rem; padding: 6px 9px; border-radius: 6px;
+    white-space: nowrap; z-index: 5; box-shadow: 0 2px 8px rgba(0,0,0,.2); }
+  details.tbl { margin: 6px 0 2px; font-size: .85rem; }
+  details.tbl summary { color: var(--mut); cursor: pointer; }
+  table { border-collapse: collapse; width: 100%; margin-top: 6px; font-variant-numeric: tabular-nums; }
+  th, td { text-align: right; padding: 3px 8px; border-bottom: 1px solid var(--grid); }
+  th:first-child, td:first-child { text-align: left; }
+  th { color: var(--mut); font-weight: 600; }
+  .tblwrap { max-height: 320px; overflow: auto; }
+  .empty { color: var(--mut); font-size: .9rem; padding: 18px 0; }
+  #login { max-width: 420px; margin: 60px auto; background: var(--box); border-radius: 10px; padding: 22px; box-shadow: 0 0 0 1px var(--ring); }
+  #login input { font: inherit; width: 100%; padding: 8px 10px; border-radius: 6px; border: 1px solid var(--axis); background: var(--bg); color: var(--fg); margin: 8px 0; }
+  #login button { font: inherit; padding: 8px 18px; border-radius: 6px; border: 0; background: var(--accent); color: #fff; cursor: pointer; }
+  .muted { color: var(--mut); font-size: .85rem; }
+  .err { color: var(--bad); }
+  label.check { font-size: .85rem; color: var(--mut); display: inline-flex; gap: 6px; align-items: center; }
+  footer { max-width: 1100px; margin: 0 auto; padding: 0 18px 30px; }
+</style>
+</head>
+<body>
+<div id="login" hidden>
+  <h1 style="font-size:1.15rem;margin:0 0 6px">visuallychess usage</h1>
+  <p class="muted">Enter the stats key (STATS_KEY in the sync function's secrets). This browser remembers it.</p>
+  <form id="login-form">
+    <input id="key" type="password" autocomplete="current-password" aria-label="Stats key" placeholder="Stats key">
+    <button type="submit">Show the numbers</button>
+  </form>
+  <p id="login-msg" class="muted" role="status"></p>
+</div>
+<div id="app" hidden>
+  <header>
+    <h1><img src="knight-192.png" alt="">visuallychess usage</h1>
+    <div class="seg" role="group" aria-label="Period" id="range">
+      <button type="button" data-days="30" aria-pressed="true">30 days</button>
+      <button type="button" data-days="90" aria-pressed="false">90 days</button>
+      <button type="button" data-days="0" aria-pressed="false">All</button>
+    </div>
+    <button type="button" class="plain" id="csv">Download CSV</button>
+    <button type="button" class="plain" id="reload">Refresh</button>
+  </header>
+  <main>
+    <p class="muted" id="status" role="status"></p>
+    <div class="tiles" id="tiles"></div>
+    <section class="card" id="c-visits"></section>
+    <section class="card" id="c-unique"></section>
+    <div class="grid2">
+      <section class="card" id="c-modes"></section>
+      <section class="card" id="c-ratings"></section>
+    </div>
+    <div class="grid2" style="margin-top:14px">
+      <section class="card" id="c-devices"></section>
+      <section class="card" id="c-from"></section>
+    </div>
+  </main>
+  <footer>
+    <p class="muted">Counts are per device and day: a browser and an installed app on the same phone are two devices. Days are UTC. Nothing per device is stored, only these totals.</p>
+    <label class="check"><input type="checkbox" id="nocount"> Don't count this browser (same as Settings → Advanced in the app)</label>
+    <p><button type="button" class="plain" id="forget">Forget the key on this browser</button></p>
+  </footer>
+</div>
+<script src="stats.js"></script>
+</body>
+</html>

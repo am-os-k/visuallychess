@@ -32,6 +32,7 @@ import { KEY_META, loadMeta, saveMeta, backupFileName, canShareFile, shareFirst,
   backupStatus, ago, REMIND_EVERY } from './backup.js';
 import { $, esc, ratingsOff } from './util.js';
 import { initRelease, VERSION, isBeta } from './release.js';
+import { initCounter, played, countingOff, setCountingOff } from './counter.js';
 
 // ?test=1 in the address switches test features on for this browser, ?test=0 off (src/features.js)
 try {
@@ -894,6 +895,7 @@ function rate(win) {
   progress.attempts.push({ u: newId(now), id: cur.p.id, h, ok: win, t: now, d: first ? delta : null, pr: cur.p.rating, prd, th: cur.p.themes,
     ...(cur.casual ? { c: 1 } : {}) });
   saveProgress();
+  played(cur.mode, cur.p.rating, win);   // the anonymous usage count (src/counter.js)
   cur.delta = first ? delta : null;
   renderRating();
 }
@@ -2341,6 +2343,10 @@ async function init() {
   renderBackupNotice();
   // Settings → Version and Advanced (the beta version)
   initRelease({ synced: () => isOn('lichessLogin') && !!loadAuth() && sync.state.on, saveBackup: () => saveBackup('auto') });
+  // the anonymous usage count, and Settings → Advanced → "Don't count this device"
+  initCounter({ firstVisit, installed: isInstalledApp, synced: () => isOn('lichessLogin') && !!loadAuth() && sync.state.on, beta: isBeta });
+  $('set-nocount').checked = countingOff();
+  $('set-nocount').onchange = (e) => setCountingOff(e.target.checked);
   keepStorage().then((ok) => { storageKept = ok; });
   await before;
   if (isOn('lichessLogin')) syncAndSay();   // what the other devices added while this one was closed

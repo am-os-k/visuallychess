@@ -13,6 +13,7 @@
 import { makeBoard } from './board.js';
 import { newId, drillStats } from './progress-model.js';
 import { $, esc } from './util.js';
+import { played } from './counter.js';
 
 
 // ---------------------------------------------------------------- squares ---
@@ -235,6 +236,7 @@ export function initDrills(ctx) {
     if (!R) return;
     const s = score(), counted = R.timed && why === 'time';
     const before = drillStats(ctx.progress, R.key);
+    played('drills', null, counted);
     if (counted) {
       const p = ctx.progress;
       (p.drills ||= []).push({ u: newId(), t: Date.now(), d: R.key, s, m: R.bad });

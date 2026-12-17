@@ -10,6 +10,9 @@ How this file works (read by tools/changelog.mjs; build.mjs puts it in the app, 
   release` turns "## Next" into today's version.
 -->
 
+## Next
+- Privacy: the app now counts anonymously how much it is used (once a day, no ID and no IP address kept). See Settings → Privacy.
+
 ## 2026.12.18
 - Home → Send feedback: tell us about a bug, a wish or an idea. Your email address is optional, only for an answer.
 

@@ -77,6 +77,10 @@ await esbuild.build({ entryPoints: ['src/stockfish-boot.js'], bundle: true, mini
 await esbuild.build({ entryPoints: ['src/login-page.js'], bundle: true, minify: true, format: 'iife',
   target: 'es2020', outfile: 'dist/lichess-login.js', legalComments: 'eof' });
 copyFileSync('lichess-login.html', 'dist/lichess-login.html');
+// stats.html, the private usage page (src/stats-page.js; not linked from the app, not in the offline copy)
+await esbuild.build({ entryPoints: ['src/stats-page.js'], bundle: true, minify: true, format: 'iife',
+  target: 'es2020', outfile: 'dist/stats.js', legalComments: 'eof', define: { __SYNC_URL__: JSON.stringify(syncUrl) } });
+writeFileSync('dist/stats.html', readFileSync('stats.html', 'utf8').replace(/connect-src 'self'/, `connect-src 'self'${syncUrl ? ` ${new URL(syncUrl).origin}` : ''}`));
 // CSS for the same browsers as the code (es2020: Safari 14, Chrome 80, Firefox 78 and newer), so the
 // minifier writes e.g. top/right/bottom/left rather than inset and adds the prefixes they need.
 await esbuild.build({ entryPoints: ['src/app.css'], bundle: true, minify: true, outfile: 'dist/app.css',

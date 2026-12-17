@@ -3,9 +3,9 @@
 Chess visualisation training: blind tactics, opening visualisation, blindfold endgames and blindfold games
 against Maia. Future address: visuallychess.org.
 
-Static web app (PWA). No accounts needed, no cookies, no analytics. The only server code is the small sync
-function (`sync/`) for people who log in with Lichess to sync their progress between devices; it also keeps
-the messages sent with Home → Send feedback and mails them to the owner once a day.
+Static web app (PWA). No accounts needed, no cookies, no tracking: only an anonymous daily usage count (see
+"Usage counts"). The only server code is the small sync function (`sync/`): sync for people who log in with
+Lichess, the usage counts, and the messages sent with Home → Send feedback (mailed to the owner once a day).
 
 ## Parked features
 
@@ -483,10 +483,44 @@ Transactional Email included) and `test-feedback.mjs` (the page in a browser; th
 request interception). Upload the new function before pushing an app with the Feedback page: an older
 function answers 401.
 
+## Usage counts (December 2026)
+
+So we know roughly how many people use the app and what they play, without tracking anyone. No ID, no cookie,
+no third party: the counts go to the sync function, which keeps only daily totals.
+
+- **App:** `src/counter.js`. Once a day, the first time the app opens (local date), it sends `{ op: 'count',
+  visit: { new, week, month, dev, app, sync, beta, from? } }`: new = the device's first day ever (no stored
+  progress before), week / month = its first day this ISO week / month (so a week's or month's sum counts each
+  device once without an ID), dev = phone / tablet / computer (coarse pointer and screen size), app = installed
+  or browser, sync and beta, and only for a new device the referring website's domain. Every finished puzzle or
+  game calls `played(mode, rating, ok)` (main.js `rate`, runs.js, endgame.js, play.js with Maia's rating,
+  memo.js, drills.js); what was played goes with `sendBeacon` when the page is hidden or left (and with the next
+  visit): `play: { <mode>: { n, ok, first, b: { <band>: [n, ok] } } }`, bands of 100 rating points, first = the
+  device's first report of that mode today. On the device only `bt.v1.count` (dates of the last report and what
+  is waiting). Not counted: the claude.ai preview (a frame), automated browsers and localhost (unless
+  localStorage `bt.test.count`), bots, and Settings → Advanced → "Don't count this device" (`bt.v1.nocount`,
+  per device; meant for the owner's own devices).
+- **Function:** `sync/stats.js`, ops `count` (no login; adds to `stats/<YYYY-MM>.json`, UTC days; per sender at
+  most `COUNTS_PER_HOUR` (60) reports an hour, by a hash of the IP address kept in memory only; bots by
+  user agent are answered but not counted; one read-and-write per month file at a time, exact while the function
+  runs as one instance) and `stats` (secret `STATS_KEY`; after 10 wrong keys an hour a sender is refused). GET
+  shows `counts: true` and `stats: 'ready'` or the missing setting.
+- **Stats page:** `stats.html` + `src/stats-page.js` → `dist/stats.html`, `dist/stats.js`; not linked anywhere,
+  not in the offline copy, `noindex`. It asks for `STATS_KEY` once (kept in that browser, "Forget the key"),
+  then shows devices per day (new / returning), different devices per week or month, puzzles and games per mode,
+  the ratings of the puzzles played per mode, devices (phone, installed app, sync, beta) and where new devices
+  came from, for 30 days, 90 days or everything, with a table under every chart and a CSV download. Open it at
+  `<the site>/stats.html`.
+- **Tests:** `test-stats-server.mjs` (the function against the fake bucket) and `test-counter.mjs` (the app and
+  the stats page in a browser; the function is answered by request interception).
+- Settings → Privacy and About say what is counted (Dutch rules: analytics with little privacy impact need no
+  consent, but people must be told).
+
 ## What leaves the device
 
-Nothing, since the Lichess tablebase defence was dropped (December 2026), unless you send feedback (the
-message, an optional email address and the app's version number, to the sync function) or use **Log in with Lichess**
+Nothing but the anonymous usage count (see "Usage counts"), since the Lichess tablebase defence was dropped
+(December 2026), unless you send feedback (the message, an optional email address and the app's version number,
+to the sync function) or use **Log in with Lichess**
 (lichess.org: the login, the daily check and Log out; no permissions asked) and sync (the sync function on
 Scaleway in Paris: your results and saved opening lines, with your Lichess username). Only while `gameImport` is switched on:
 Lichess / Chess.com game imports (username); Settings → Privacy → Offline mode (shown with that feature) blocks

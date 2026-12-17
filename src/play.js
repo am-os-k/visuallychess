@@ -18,6 +18,7 @@ import { newId, MAIA_START as START, MAIA_RD, maiaKey } from './progress-model.j
 import { TIME_CONTROLS, parseTc, tcName, maiaThinkMs } from './timecontrol.js';
 import { FEATURES } from './features.js';
 import { $, esc, dests, ratingsOff } from './util.js';
+import { played } from './counter.js';
 
 const RESIGN_BELOW = 0.04;     // Maia resigns when its winning chances stay below 4% …
 const RESIGN_STREAK = 3;       // … for three of its moves in a row …
@@ -351,6 +352,7 @@ export function initPlay(ctx) {
     // games older than the last 300 are dropped to save space
     for (let i = 0; i < st.games.length - 300; i++) delete st.games[i].pgn;
     ctx.saveProgress();
+    played('maia', g.elo, score === 1);
     const what = score === 1 ? 'You won' : score === 0 ? 'Maia won' : 'Draw';
     const d = Math.round(after.r) - Math.round(before.r);
     const plain = `${what}: ${reason.toLowerCase()}.`;

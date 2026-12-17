@@ -20,6 +20,7 @@ import { createAnalysis } from './analysis.js';
 import { interpret, sameMove, normalise, resolveMove, isPromotion } from './notation.js';
 import { newId, runStats } from './progress-model.js';
 import { $, esc, ratingsOff } from './util.js';
+import { played } from './counter.js';
 
 // ----------------------------------------------------------------- curves ---
 // Lichess (lila, December 2026): modules/storm/src/main/StormSelector.scala and
@@ -277,6 +278,7 @@ export function initRuns(ctx) {
     run.score++;
     run.hi = Math.max(run.hi, P.p.rating);
     run.results.push({ id: P.p.id, r: P.p.rating, ok: true });
+    played(run.mode, P.p.rating, true);
     remember(P.p.id);
     run.i++;
     fb('✓ Solved!', 'good');
@@ -293,6 +295,7 @@ export function initRuns(ctx) {
     const P = R.P;
     P.done = true;
     R.results.push({ id: P.p.id, r: P.p.rating, ok: false });
+    played(R.mode, P.p.rating, false);
     remember(P.p.id);
     end('mistake', { label, right });
   }
