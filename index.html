@@ -19,7 +19,7 @@
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="knight" viewBox="100 124 312 272"><g transform="translate(66 76) scale(8)"><g fill="none" fill-rule="evenodd" stroke="#000" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M22 10c10.5 1 16.5 8 16 29H15c0-9 10-6.5 8-21" fill="#fff"/><path d="M24 18c.38 2.91-5.55 7.37-8 9-3 2-2.82 4.34-5 4-2 0-5.003 0-5-5 0-2 6-12 6-12s1.89-1.9 2-3.5c-.73-.994-.5-2-.5-3 1-1 3 2.5 3 2.5h2s.78-1.992 2.5-3c1 0 1 3 1 3" fill="#fff"/></g></g><g transform="translate(0 30) rotate(-6 250 180)"><rect x="112" y="158" width="236" height="44" rx="10" fill="#3692e7"/><path d="M340 168 l58 -26 l-6 30 z" fill="#2a7bc9"/><path d="M340 190 l52 34 l-26 8 z" fill="#2a7bc9"/><circle cx="344" cy="180" r="15" fill="#2a7bc9"/></g></symbol><symbol id="thumb" viewBox="0 0 24 24"><path d="M3 10h4v11H3zM7 10l4-8c1.4 0 2.6 1.2 2.4 2.6L13 9h5.6c1.3 0 2.2 1.2 2 2.4l-1.4 8c-.2 1-1 1.6-2 1.6H7"/></symbol></svg>
 <header class="top">
-  <button type="button" class="brand" data-go="home" aria-label="visuallychess: home"><svg class="logo" viewBox="0 0 312 272" width="32" height="28" aria-hidden="true"><use href="#knight"/></svg><span class="brand-text">visuallychess</span></button>
+  <button type="button" class="brand" data-go="home" aria-label="visuallychess: home"><svg class="logo" viewBox="0 0 312 272" width="32" height="28" aria-hidden="true"><use href="#knight"/></svg><span class="brand-text">visuallychess</span><span class="beta-tag" id="beta-tag" hidden>beta</span></button>
   <nav class="tabs" role="tablist">
     <button role="tab" data-tab="home" class="icon" aria-label="Home" title="Home"><svg class="tab-knight" viewBox="0 0 312 272" width="28" height="24" aria-hidden="true"><use href="#knight"/></svg><svg class="tab-house" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 11.5 12 4.5l8.5 7"/><path d="M6.2 9.6V19.5h11.6V9.6"/></svg></button>
     <button role="tab" data-tab="train" id="vis-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="vis-menu"><span class="lbl-long">Visualisation</span><span class="lbl-short">Visualise</span><svg class="caret" viewBox="0 0 10 6" width="10" height="6" aria-hidden="true"><path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
@@ -911,6 +911,25 @@
         <p class="small" data-feature="gameImport">Loading your games sends the username you enter to lichess.org or chess.com.</p>
         <label class="row check" data-feature="gameImport"><input id="set-offline" type="checkbox"> Offline mode: never contact other sites</label>
       </div>
+      <div class="box" id="version-box">
+        <h2>Version</h2>
+        <p class="small" id="ver-line"></p>
+        <details class="small ver-news" id="ver-news">
+          <summary>What's new</summary>
+          <div id="ver-list"></div>
+        </details>
+      </div>
+      <details class="box adv-box" id="adv-box">
+        <summary><h2>Advanced</h2></summary>
+        <div id="adv-live">
+          <p class="small">The beta version gets new features first, before everyone else. Not recommended for most people: it updates more often, and now and then something may break or change back.</p>
+          <div class="actions wrap"><button type="button" id="beta-try">Try the beta version…</button></div>
+        </div>
+        <div id="adv-beta" hidden>
+          <p class="small">You are using the <b>beta version</b>: new features arrive here first, and now and then something may break or change back. Thanks for trying it!</p>
+          <div class="actions wrap"><button type="button" id="beta-leave">Back to the normal version…</button></div>
+        </div>
+      </details>
       <p class="muted small credits">Puzzles: Lichess puzzle database (CC0). Board: chessground (GPL-3.0). Moves: chess.js. Engine: Stockfish 19 lite (GPL-3.0, stockfish.js). Opening names: lichess-org/chess-openings (CC0). <span data-feature="miniatures">Miniature games: historical game scores. </span>Human-like opponent: Maia-3 (CSSLab, University of Toronto; AGPL-3.0) via maia3-js (MIT) and ONNX Runtime Web (MIT). Round pieces: the Fabirovsky draughts set from lidraughts (AGPL-3.0). This app is free software under the <a href="LICENSE.txt">GPL-3.0</a>.</p>
     </div>
   </section>
@@ -922,6 +941,19 @@
     <div class="pop-title" id="drag-pop-title">Dragging is on</div>
     <p class="pop-text" id="drag-pop-text">A swipe on a board no longer scrolls: it plays a move, and a wrong one counts as a mistake.</p>
     <div class="pop-actions"><button type="button" class="primary" id="drag-pop-ok">Got it</button></div>
+  </div>
+</div>
+<!-- Settings → Advanced: trying the beta version, or going back (src/release.js) -->
+<div id="beta-pop" class="board-pop page-pop" role="alertdialog" aria-labelledby="beta-pop-title" aria-describedby="beta-pop-text" hidden>
+  <div class="pop-card warn">
+    <button type="button" class="pop-x" id="beta-pop-x" aria-label="Close">×</button>
+    <div class="pop-title" id="beta-pop-title">Try the beta version?</div>
+    <div class="pop-text beta-pop-text" id="beta-pop-text"></div>
+    <div class="pop-actions">
+      <button type="button" class="primary" id="beta-pop-save">Save backup file</button>
+      <button type="button" id="beta-pop-go">Open the beta</button>
+      <button type="button" id="beta-pop-cancel">Cancel</button>
+    </div>
   </div>
 </div>
 <script src="app.js"></script>

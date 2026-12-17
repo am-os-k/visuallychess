@@ -645,3 +645,22 @@ html:not(.no-ratings) .rt-only{display:none!important}
 /* puzzle modes: the message line (wrong move, best move, solved) sits between the moves and the move box,
    so it shows on phones without scrolling; its line stays reserved, so the box and keypad never jump */
 #feedback,#rn-fb{margin:-4px 0 6px}
+/* Settings → Version and Advanced; the beta version's mark (src/release.js) */
+.ver-news{margin-top:4px}
+.ver-news summary,.adv-box > summary{cursor:pointer;min-height:32px;display:flex;align-items:center}
+.ver-news summary{color:var(--link)}
+.ver-item h3{font-size:13px;margin:10px 0 2px;color:var(--strong);font-weight:600}
+.ver-item ul{margin:0;padding-left:18px}
+.ver-item li{margin:2px 0}
+.ver-next h3{color:#c77700}
+.adv-box > summary{list-style:none;justify-content:space-between}
+.adv-box > summary::-webkit-details-marker{display:none}
+.adv-box > summary h2{margin:0}
+.adv-box > summary::after{content:"▸";color:var(--muted)}
+.adv-box[open] > summary::after{content:"▾"}
+.adv-box[open] > summary{margin-bottom:6px}
+.pop-card.warn{border-top-color:#e08e0b}
+.beta-pop-text{text-align:left}
+.beta-pop-text p{margin:0 0 8px}
+.beta-tag{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:#fff;background:#e08e0b;border-radius:4px;padding:1px 5px;margin-left:2px}
+.is-beta .top{box-shadow:inset 0 3px 0 #e08e0b}

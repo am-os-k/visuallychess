@@ -317,6 +317,49 @@ The code lives in a public GitHub repository (it must stay public: Maia is AGPL-
 Progress belongs to the exact web address. When the address changes (e.g. moving to your own domain), people
 carry their progress over with a backup file (below).
 
+## Versions, tests, the beta and rolling back (December 2026)
+
+**Version and what's new.** `CHANGELOG.md` holds one short line per change, in plain words, newest first.
+Each version is the date it went live (`## 2026.12.17`; a second release that day is `2026.12.17.2`); the top
+one is the app's version. `build.mjs` reads it (`tools/changelog.mjs`) and the app shows it in Settings →
+Version, with "What's new" (the latest 12 versions). Changes that aren't live yet go under `## Next` at the
+top: the beta shows them as "In the beta", the normal version never does. `node tools/changelog.mjs check`
+checks the format (the tests do too).
+
+**Tests before every push.** `npm test` (`run-tests.mjs`) runs the whole suite against the built `dist/`
+(about 12-15 minutes; a failed file runs once more and counts as flaky if it then passes; output in
+`test-logs/`). GitHub runs the same on every push (`.github/workflows/tests.yml`, free for public
+repositories) and shows ✓ or ✗ next to the commit. The repository rule "main needs tests" (Settings → Rules →
+Rulesets: branch `main`, "Require status checks to pass" with the check `tests`, plus "Block force pushes")
+makes main refuse a commit that hasn't passed. So going live is:
+1. on the feature branch, rebased on main: `node tools/changelog.mjs release` (turns `## Next` into today's
+   version), `node build.mjs`, commit, push the branch;
+2. wait for ✓ on GitHub (or run `npm test` first to know sooner);
+3. move main to that same commit (`git push origin <branch>:main`, a fast-forward). statichost publishes
+   it, and `.github/workflows/release.yml` tags it (`v2026.12.17`) with a GitHub release of its lines.
+
+**The beta version.** The `beta` branch is published on GitHub Pages at
+<https://am-os-k.github.io/visuallychess/> after its tests pass (`.github/workflows/beta.yml`, the
+committed `dist/` as it is). Settings → Advanced (closed until tapped) has "Try the beta version", which
+warns first and then opens that address; the beta has an orange stripe, a "beta" mark and "Back to the
+normal version" (`src/release.js`: which copy it is follows from the address, so the same build serves
+both). Progress belongs to the address, so it comes along through Lichess sync or a backup file. To put a
+feature on the beta: `git checkout beta && git merge <feature-branch>` (on conflicts in `dist/`, rebuild
+with `node build.mjs` rather than merging by hand), commit, push `beta`. Now and then reset `beta` to main
+plus the features still in testing. One-time setup: Settings → Pages → Source "GitHub Actions"; Settings →
+Environments → github-pages → Deployment branches: add `beta`; and the sync function's `ALLOWED_ORIGINS`
+(Scaleway) gets `https://am-os-k.github.io`. The beta must not raise `MODEL` (progress-model.js) on its
+own: the live devices it syncs with would have to download everything again.
+
+**Rolling back.** If a version that went live is broken:
+1. right away, without any code: statichost dashboard → the site → its builds → "Publish this build" next
+   to the last good one. Visitors get it on their next visit (the offline copy updates itself).
+2. then undo it on main (`git revert <commits>`, push through the tests like any change), so the next push
+   doesn't bring the broken version back. The tags `v<version>` (and `stable-backup-1`) mark the versions
+   that were live.
+A rollback brings back the code, not stored progress: it only matters when a version changed how
+progress is stored (`MODEL`), which the tests guard.
+
 ## Looking back after a puzzle or game
 
 `src/analysis.js` turns a board into an analysis board when a puzzle, endgame/drill, Maia game or miniature

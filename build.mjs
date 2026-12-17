@@ -17,6 +17,7 @@ import { SYNC_URL } from './src/sync-config.js';
 import { split, splitBlind, kindOf, listed, DIR } from './tools/split_puzzles.mjs';
 import { writeNotes } from './tools/endgame_notes.mjs';
 import { appEvals } from './tools/memo_evals.mjs';
+import { readChangelog } from './tools/changelog.mjs';
 const inputs = process.argv.slice(2).filter((a) => !a.startsWith('--'));
 for (const f of [...inputs.filter((x) => !kindOf(x)), ...inputs.filter((x) => kindOf(x))]) {
   if (kindOf(f)) splitBlind(f); else split(f, { fresh: process.argv.includes('--fresh') });
@@ -25,6 +26,8 @@ if (!existsSync(`${DIR}/manifest.json`)) throw new Error(`no ${DIR}/manifest.jso
 rmSync('dist', { recursive: true, force: true });
 mkdirSync('dist/puzzles', { recursive: true });
 const stamp = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14);
+// the version number and "What's new" (Settings → Version) from CHANGELOG.md (tools/changelog.mjs)
+const changelog = readChangelog();
 const manifest = JSON.parse(readFileSync(`${DIR}/manifest.json`, 'utf8'));
 for (const f of listed(manifest)) copyFileSync(`${DIR}/${f}`, `dist/puzzles/${f}`);
 // the endgame trainer's notes: Stockfish's reply and evaluation for the endgame puzzles of each file
@@ -59,6 +62,7 @@ await esbuild.build({ entryPoints: ['src/main.js'], bundle: true, minify: true, 
   target: 'es2020', outfile: 'dist/app.js', legalComments: 'eof',
   define: { __PUZZLE_INDEX__: JSON.stringify(indexFile), __EG_NOTES__: JSON.stringify(egNotes), __BUILD__: JSON.stringify(stamp), __SYNC_URL__: JSON.stringify(syncUrl),
     __MEMO_EVALS__: JSON.stringify(memoEvals.file),
+    __VERSION__: JSON.stringify(changelog.version), __CHANGES__: JSON.stringify({ next: changelog.next, versions: changelog.versions }),
     __STOCKFISH_CDN__: JSON.stringify(stockfish.cdn ? { cdn: stockfish.cdn, sha256: stockfish.sha256 } : null) } });
 // Maia-3 runs in its own worker with the WebAssembly-only ONNX Runtime (no WebGPU build).
 await esbuild.build({ entryPoints: ['src/maia-worker.js'], bundle: true, minify: true, format: 'iife',
@@ -104,5 +108,5 @@ for (const f of readdirSync('public')) if (!skip.has(f)) copyFileSync(`public/${
 writeFileSync('dist/_headers', '/puzzles/*\n    Cache-Control: public, max-age=31536000, immutable\n');   // (every file in puzzles/: parts, starters, index)
 const off = Object.keys(FEATURES).filter((k) => !FEATURES[k]);
 const test = Object.keys(FEATURES).filter((k) => FEATURES[k] === 'test');
-console.log(`built dist/ (${stamp}) with ${puzzleFiles.length - Object.keys(egNotes).length} puzzle files (${indexFile}), ${Object.keys(egNotes).length} endgame notes${off.length ? `; parked: ${off.join(', ')}` : ''}${test.length ? `; test only: ${test.join(', ')}` : ''}; sync: ${syncUrl || 'not set up'}; from jsDelivr: ${Object.values(cdnMap).map(([n]) => n).join(', ') || 'nothing'}`
+console.log(`built dist/ (version ${changelog.version}${changelog.next.length ? ` + ${changelog.next.length} change(s) under Next` : ''}, ${stamp}) with ${puzzleFiles.length - Object.keys(egNotes).length} puzzle files (${indexFile}), ${Object.keys(egNotes).length} endgame notes${off.length ? `; parked: ${off.join(', ')}` : ''}${test.length ? `; test only: ${test.join(', ')}` : ''}; sync: ${syncUrl || 'not set up'}; from jsDelivr: ${Object.values(cdnMap).map(([n]) => n).join(', ') || 'nothing'}`
   + (FEATURES.miniatures ? `; memorisation evals: ${memoEvals.have} of ${memoEvals.have + memoEvals.missing} positions` : ''));

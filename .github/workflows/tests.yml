@@ -1,0 +1,41 @@
+# Runs the whole test suite (run-tests.mjs) on every push, on every branch except beta (beta.yml runs
+# it there before publishing). The result shows as a ✓ or ✗ next to the commit on GitHub. With the
+# repository rule "main needs tests" (README, "Tests before every push"), main only takes a commit
+# that has passed here: push the branch first, wait for ✓, then move main to that same commit.
+name: tests
+on:
+  push:
+    branches-ignore: [beta]
+  workflow_call:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: tests-${{ github.ref }}-${{ github.workflow }}
+  cancel-in-progress: true
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Chrome and the folder for screenshots
+        run: |
+          test -x /usr/bin/google-chrome && /usr/bin/google-chrome --version
+          sudo mkdir -p /home/claude/shots && sudo chown -R "$USER" /home/claude
+      - name: CHANGELOG.md
+        run: node tools/changelog.mjs check
+      - name: Test suite
+        run: node run-tests.mjs
+      - name: Test output
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-logs
+          path: test-logs/
+          retention-days: 14

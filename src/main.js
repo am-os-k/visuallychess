@@ -29,6 +29,7 @@ import { normaliseProgress, mergeProgress, deriveRatings, newId, makeBackup, rea
 import { KEY_META, loadMeta, saveMeta, backupFileName, canShareFile, shareFirst, downloadFile, shareFile, keepStorage,
   backupStatus, ago, REMIND_EVERY } from './backup.js';
 import { $, esc, ratingsOff } from './util.js';
+import { initRelease } from './release.js';
 
 // ?test=1 in the address switches test features on for this browser, ?test=0 off (src/features.js)
 try {
@@ -2336,6 +2337,8 @@ async function init() {
   // results saved in an older format: save them in today's
   if (load(KEY_P, null)?.v !== progress.v && progress.attempts.length + progress.endgames.length > 0) save(KEY_P, progress);
   renderBackupNotice();
+  // Settings → Version and Advanced (the beta version)
+  initRelease({ synced: () => isOn('lichessLogin') && !!loadAuth() && sync.state.on, saveBackup: () => saveBackup('auto') });
   keepStorage().then((ok) => { storageKept = ok; });
   await before;
   if (isOn('lichessLogin')) syncAndSay();   // what the other devices added while this one was closed

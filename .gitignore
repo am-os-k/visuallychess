@@ -8,3 +8,4 @@ __pycache__/
 *.log
 *.zst
 sync/dist/
+test-logs/

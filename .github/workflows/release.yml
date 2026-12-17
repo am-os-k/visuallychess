@@ -1,0 +1,27 @@
+# Every version that goes live (a push to main) gets a tag and a GitHub release named after its
+# version in CHANGELOG.md, e.g. v2026.12.17, with that version's lines as the notes. These are the
+# points to roll back to (README, "Rolling back"). Nothing happens when the version already has a tag.
+name: release
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: write
+jobs:
+  tag:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Tag and release the version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v="$(node tools/changelog.mjs version)"
+          if git ls-remote --exit-code --tags origin "refs/tags/v$v" >/dev/null; then
+            echo "v$v already has a tag: nothing to do"; exit 0
+          fi
+          node tools/changelog.mjs notes "$v" > notes.md
+          gh release create "v$v" --target "$GITHUB_SHA" --title "visuallychess $v" --notes-file notes.md

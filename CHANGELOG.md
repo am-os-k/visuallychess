@@ -1,0 +1,63 @@
+# What's new in visuallychess
+
+<!--
+How this file works (read by tools/changelog.mjs; build.mjs puts it in the app, Settings → Version):
+- Newest first. Each version is the date it went live: "## 2026.12.17"; a second release on the same day
+  is "## 2026.12.17.2". The top version is the app's version number.
+- One short line per change, "- " first, in plain words for the people who use the app (no code names).
+- A change that isn't live yet goes under "## Next" at the top (a feature branch, the beta). The beta
+  shows those lines; the live site never does. Just before pushing to main, `node tools/changelog.mjs
+  release` turns "## Next" into today's version.
+-->
+
+## Next
+- Settings: the version number with what's new, and an Advanced section where you can try the beta version.
+
+## 2026.12.17
+- Memorisation: Stockfish's evaluation of every position in the 23 games shows at once, with no waiting.
+- Puzzles: the line after your move (wrong move, best move, hints) now sits above the move box, so you see it on a phone without scrolling.
+
+## 2026.12.14
+- Settings: a switch to hide ratings and high scores.
+- Endgames: the positions now come from the endgame puzzles you have downloaded, so there are many more, each with a short Stockfish note.
+
+## 2026.12.13
+- Smaller downloads: puzzles come in parts, and the next part loads as you play. Stockfish loads the first time you use it.
+- Blind tactics, Blind storm and Blind streak have puzzle sets of their own.
+- Maia and Stockfish load from jsDelivr, an open-source download service, with this site as the fallback.
+- First visit: moving by clicking two squares is on; dragging is on only without a touch screen.
+
+## 2026.12.12
+- Tactics: new Blind tactics, and Tactics is now called Visualisation tactics.
+- A Rated / Casual switch in Visualisation tactics, Blind tactics and Openings.
+- New Home and About pages, and a page on using visuallychess as an app.
+
+## 2026.12.11
+- Tactics: Blind storm and Blind streak.
+- More → Memorisation: learn 23 famous games by heart, or add your own.
+- The Stats and Settings icons take you back to where you were when you press them again.
+
+## 2026.12.10
+- Openings: more short opening puzzles.
+
+## 2026.12.09
+- Games against Maia: four ways to play (round pieces, hidden pieces, legal moves, keyboard), each with its own rating.
+- More: five drills (coordinates, square colours, diagonals, bishop moves and knight moves).
+- Openings: 5, 6, 7 and 8 plies each have their own rating.
+
+## 2026.12.07
+- The on-screen keypad is on by default on phones, and works in endgames and games against Maia too.
+
+## 2026.12.06
+- Log in with Lichess to sync your progress between your devices.
+- Thumbs up or down after puzzles and endgames.
+
+## 2026.12.05
+- Settings for each section, and new Home and About pages.
+
+## 2026.12.04
+- A bigger puzzle set from Lichess's own analysis: about 87,000 tactics and 17,000 opening puzzles.
+- Move pieces by dragging or by clicking two squares.
+
+## 2026.12.03
+- visuallychess: the first public version.

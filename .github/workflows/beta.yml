@@ -1,0 +1,33 @@
+# The beta version: every push to the beta branch is tested (tests.yml) and then published as it is
+# (the committed dist/) on GitHub Pages: https://am-os-k.github.io/visuallychess/
+# One-time setup on GitHub: Settings → Pages → Source: GitHub Actions; Settings → Environments →
+# github-pages → Deployment branches: add "beta". See README, "The beta version".
+name: beta
+on:
+  push:
+    branches: [beta]
+  workflow_dispatch:
+concurrency:
+  group: beta
+  cancel-in-progress: true
+jobs:
+  tests:
+    uses: ./.github/workflows/tests.yml
+  publish:
+    needs: tests
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+      - id: deploy
+        uses: actions/deploy-pages@v4

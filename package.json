@@ -3,7 +3,8 @@
   "version": "1.0.0",
   "description": "visuallychess: visualise-then-solve chess training (PWA)",
   "scripts": {
-    "build": "node build.mjs"
+    "build": "node build.mjs",
+    "test": "node run-tests.mjs"
   },
   "keywords": [],
   "author": "",
