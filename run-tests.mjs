@@ -13,6 +13,7 @@
 // screenshot scripts test.mjs … test20.mjs except test13 and test15 (they pass when they print
 // "errors: []"). Chrome is /usr/bin/google-chrome; the screenshots some tests save go to /home/claude/shots.
 import { spawn } from 'node:child_process';
+import { get } from 'node:http';
 import { mkdirSync, readdirSync, writeFileSync, existsSync } from 'node:fs';
 
 const LEAVE_OUT = new Set(['test-sync.mjs', 'test-sync-upgrade.mjs', 'test-mini.mjs']);
@@ -31,10 +32,11 @@ const server = spawn('python3', ['-m', 'http.server', '8765', '--bind', '127.0.0
 const stop = () => { try { server.kill(); } catch { /* gone */ } };
 process.on('exit', stop);
 process.on('SIGINT', () => { stop(); process.exit(130); });
-for (let i = 0; i < 50; i++) {
-  try { if ((await fetch('http://127.0.0.1:8765/index.html')).ok) break; } catch { /* not yet */ }
-  await new Promise((r) => setTimeout(r, 200));
-}
+const up = () => new Promise((resolve) => {
+  const req = get('http://127.0.0.1:8765/index.html', (res) => { res.resume(); resolve(res.statusCode === 200); });
+  req.on('error', () => resolve(false));
+});
+for (let i = 0; i < 50 && !(await up()); i++) await new Promise((r) => setTimeout(r, 200));
 
 function run(file) {
   return new Promise((resolve) => {

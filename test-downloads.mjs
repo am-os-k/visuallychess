@@ -43,7 +43,10 @@ function serve() {
 const stop = () => new Promise((r) => { server.closeAllConnections?.(); server.close(r); });
 await serve();
 
-const b = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome', headless: 'new', args: ['--no-sandbox'] });
+// jsDelivr is made unreachable here, so Stockfish comes from this server, where it is counted (where the
+// CDN can be reached, e.g. on GitHub, the app would take it from there: src/cdn.js, test-cdn.mjs)
+const b = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome', headless: 'new',
+  args: ['--no-sandbox', '--host-resolver-rules=MAP cdn.jsdelivr.net ~NOTFOUND', '--no-proxy-server'] });
 const errors = [];
 async function open(ctx, { tab = null, installed = false, progress = null } = {}) {
   const page = await ctx.newPage();
