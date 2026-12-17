@@ -14,19 +14,29 @@ export function fakeS3(port) {
     req.on('data', (c) => chunks.push(c));
     req.on('end', () => {
       const body = Buffer.concat(chunks).toString('utf8');
-      const path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+      const u = new URL(req.url, 'http://x');
+      const path = decodeURIComponent(u.pathname);
+      const query = Object.fromEntries(u.searchParams);
       const signed = {};
       for (const k of ['content-type']) if (req.headers[k]) signed[k] = req.headers[k];
       const amz = req.headers['x-amz-date'] || '';
       const date = new Date(`${amz.slice(0, 4)}-${amz.slice(4, 6)}-${amz.slice(6, 8)}T${amz.slice(9, 11)}:${amz.slice(11, 13)}:${amz.slice(13, 15)}Z`);
       let ok = false;
       try {
-        ok = signS3({ method: req.method, host: req.headers.host, path, headers: signed, body, region: KEYS.region,
+        ok = signS3({ method: req.method, host: req.headers.host, path, query, headers: signed, body, region: KEYS.region,
           accessKey: KEYS.accessKey, secretKey: KEYS.secretKey, date }).authorization === req.headers.authorization;
       } catch { ok = false; }
       log.push({ method: req.method, path, ok, size: body.length });
       if (!ok) { res.writeHead(403); return res.end('SignatureDoesNotMatch'); }
       const key = path.replace(`/${KEYS.bucket}/`, '');
+      if (req.method === 'GET' && query['list-type'] === '2') {   // ListObjectsV2, 2 keys a page to test paging
+        const after = query['continuation-token'] || query['start-after'] || '';
+        const all = [...objects.keys()].filter((k) => k.startsWith(query.prefix || '') && k > after).sort();
+        const page = all.slice(0, Math.min(2, Number(query['max-keys']) || 1000));
+        const more = all.length > page.length;
+        res.writeHead(200, { 'content-type': 'application/xml' });
+        return res.end(`<?xml version="1.0" encoding="UTF-8"?><ListBucketResult><Name>${KEYS.bucket}</Name><KeyCount>${page.length}</KeyCount>${page.map((k) => `<Contents><Key>${k}</Key></Contents>`).join('')}<IsTruncated>${more}</IsTruncated>${more ? `<NextContinuationToken>${page.at(-1)}</NextContinuationToken>` : ''}</ListBucketResult>`);
+      }
       if (req.method === 'GET') {
         if (!objects.has(key)) { res.writeHead(404); return res.end('NoSuchKey'); }
         res.writeHead(200, { 'content-type': 'application/json' }); return res.end(objects.get(key));
