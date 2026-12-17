@@ -29,8 +29,9 @@ let page = await open();
 check(await tab(page) === 'home', 'first visit: home');
 const cards = await page.$$eval('#pane-home .home-card', (cs) => cs.map((c) => ({ h: c.querySelector('h2').textContent,
   go: [...c.querySelectorAll('[data-go]')].map((x) => x.dataset.go), drill: [...c.querySelectorAll('[data-drill]')].map((x) => x.dataset.drill) })));
-check(cards.map((c) => c.h).join('|') === 'Visualisation tactics|Blind tactics, storm & streak|Openings|Endgames|Games against Maia|Memorisation|Drills',
-  'seven cards in menu order', cards.map((c) => c.h).join('|'));
+check(cards.map((c) => c.h).join('|') === 'Visualisation|Blind tactics|Endgames|Games against Maia|Memorisation|Drills',
+  'six cards in menu order', cards.map((c) => c.h).join('|'));
+check(cards[0].go.join() === 'train,opening', 'one card for Visualisation tactics and Opening visualisation (his wish, Dec 17)', cards[0].go.join());
 check(cards[1].go.join() === 'blind,storm,streak', 'one card for Blind tactics, Blind storm and Blind streak (his wish)', cards[1].go.join());
 check(await page.$$eval('#pane-home .home-card', (cs) => cs.every((c) => !c.hidden && c.offsetHeight > 0)), 'every card shown');
 for (const c of cards) {
