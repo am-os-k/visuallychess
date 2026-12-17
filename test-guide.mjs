@@ -77,6 +77,7 @@ await page.keyboard.press('Tab'); await page.keyboard.press('Tab'); await page.k
 check(await page.evaluate(() => document.getElementById('guide-pop').contains(document.activeElement)), 'Tab keeps the focus in the popup');
 await page.focus('#guide-ok'); await page.keyboard.press('Enter'); await wait(100);
 check(!(await guide(page)).open, 'Enter on Got it closes it');
+check(await page.evaluate(() => document.activeElement?.id) === 'move-in', 'then the focus goes to the move box the puzzle wanted it in');
 check(await askHelp(page) && (await guide(page)).title === 'Visualisation tactics', 'the ? opens it again');
 await page.keyboard.press('Escape'); await wait(100);
 check(!(await guide(page)).open, 'Escape closes it');

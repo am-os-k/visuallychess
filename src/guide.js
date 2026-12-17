@@ -99,7 +99,7 @@ export function initGuide(ctx) {
     return S.guides;
   };
   const pop = $('guide-pop');
-  let openKey = null, before = null;
+  let openKey = null, before = null;   // before: where the focus goes back to on closing
 
   function open(key) {
     const g = GUIDES[key];
@@ -134,6 +134,13 @@ export function initGuide(ctx) {
   // Settings → Page guides: each page shows its guide again the next time you open it
   function reset() { const st = state(); st.off = false; st.seen = {}; ctx.saveChoice(); }
 
+  // The page behind may still move the focus (a puzzle that starts puts it in its move box): keep it
+  // in the popup, and give it to that element once the popup closes.
+  document.addEventListener('focusin', (e) => {
+    if (pop.hidden || pop.contains(e.target)) return;
+    before = e.target;
+    $('guide-ok').focus({ preventScroll: true });
+  });
   $('guide-ok').onclick = close;
   $('guide-x').onclick = close;
   $('guide-off').onclick = turnOff;
