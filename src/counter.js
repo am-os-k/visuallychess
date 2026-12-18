@@ -3,9 +3,11 @@
 // function that it was used (new or returning, whether it's its first day this week / month, phone,
 // tablet or computer, installed app or browser, sync on, beta), and when you leave the app it reports
 // how many puzzles or games were done per mode since the last report, per 100-point rating band. A new
-// device also says which website it came from (the domain only). The function keeps only the day's
-// totals (sync/stats.js). On the device only the last report's dates are kept (KEY), with what is
-// waiting to be sent.
+// device also says which website it came from (the domain only), and a mode that runs out of puzzles
+// near the device's rating (with every part of its puzzles downloaded) is named with its rating band,
+// at most once a day, so new puzzles can be added there (the daily check mails about it). The function
+// keeps only the day's totals (sync/stats.js). On the device only the last report's dates are kept
+// (KEY), with what is waiting to be sent.
 //
 // Not counted: the claude.ai preview (a frame), automated browsers and local test servers (unless
 // localStorage 'bt.test.count' is set, test-counter.mjs), bots, and devices where Settings → Advanced →
@@ -77,7 +79,8 @@ function payload(s, now = new Date()) {
   const play = {};
   for (const [m, x] of Object.entries(s.pend || {})) if (x.n > 0) play[m] = { ...x, first: !used.includes(m) };
   if (Object.keys(play).length) out.play = play;
-  return out.visit || out.play ? out : null;
+  if (s.low && Object.keys(s.low).length) out.low = { ...s.low };
+  return out.visit || out.play || out.low ? out : null;
 }
 /** After a report went out: remember its dates, forget what it carried. */
 function sent(s, body, now = new Date()) {
@@ -94,6 +97,14 @@ function sent(s, body, now = new Date()) {
       for (const [k, [n, ok]] of Object.entries(b.b || {})) { if (p.b[k]) { p.b[k][0] -= n; p.b[k][1] -= ok; if (p.b[k][0] <= 0) delete p.b[k]; } }
       if (p.n <= 0) delete s.pend[m];
     }
+  }
+  if (body.low) {
+    if (s.lowDone?.d !== day) s.lowDone = { d: day, m: [] };
+    for (const [m, band] of Object.entries(body.low)) {
+      if (!s.lowDone.m.includes(m)) s.lowDone.m.push(m);
+      if (s.low?.[m] === band) delete s.low[m];
+    }
+    if (s.low && !Object.keys(s.low).length) delete s.low;
   }
   write(s);
 }
@@ -117,7 +128,7 @@ function leave() {
   if (!on || sending) return;
   const s = read() || {};
   const body = payload(s);
-  if (!body || !body.play) return;   // a visit alone waits for the next start
+  if (!body || !(body.play || body.low)) return;   // a visit alone waits for the next start
   try {
     if (navigator.sendBeacon?.(SYNC_URL, JSON.stringify(body))) sent(s, body);   // (a string goes as text/plain)
   } catch { /* it goes with the next report */ }
@@ -151,5 +162,24 @@ export function played(mode, rating, ok) {
   p.n++; if (ok) p.ok++;
   const band = bandOf(rating);
   if (band != null) { const c = (p.b[band] ||= [0, 0]); c[0]++; if (ok) c[1]++; }
+  write(s);
+}
+
+/** Is a running-low report for this mode still wanted today? (Saves the check when it isn't.) */
+export function lowWanted(mode) {
+  if (!on || !MODES.includes(mode)) return false;
+  const s = read() || {};
+  return !(s.lowDone?.d === dayKey() && s.lowDone.m.includes(mode)) && !(s.low && mode in s.low);
+}
+/**
+ * A mode runs out of puzzles near this device's rating with every part downloaded: the next report
+ * says so (the mode and the rating band), at most once a day per mode.
+ * @param {string} mode one of MODES; @param {number} rating the rating the puzzles are picked near
+ */
+export function runningLow(mode, rating) {
+  const band = bandOf(rating);
+  if (band == null || !lowWanted(mode)) return;
+  const s = read() || {};
+  (s.low ||= {})[mode] = band;
   write(s);
 }

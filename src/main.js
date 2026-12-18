@@ -32,7 +32,7 @@ import { KEY_META, loadMeta, saveMeta, backupFileName, canShareFile, shareFirst,
   backupStatus, ago, REMIND_EVERY } from './backup.js';
 import { $, esc, ratingsOff } from './util.js';
 import { initRelease, VERSION, isBeta } from './release.js';
-import { initCounter, played, countingOff, setCountingOff } from './counter.js';
+import { initCounter, played, countingOff, setCountingOff, lowWanted, runningLow } from './counter.js';
 import { addressKind, homeUrl } from './address.js';
 
 // ?test=1 in the address switches test features on for this browser, ?test=0 off (src/features.js)
@@ -2030,7 +2030,8 @@ function bind() {
   drillsUI = initDrills({ settings, save: saveSettings, get progress() { return progress; }, saveProgress, boardLook: lookFor });
   runsUI = initRuns({ settings, save: saveSettings, get progress() { return progress; }, saveProgress, boardLook: lookFor,
     puzzles: () => RUNS, seen: () => ({ has: (id) => seen.has(id) || seenB.has(id) }),
-    weight: (p) => store.weight(p), more: () => refillRuns(true) });
+    weight: (p) => store.weight(p), more: () => refillRuns(true),
+    short: (mode, rating) => { if (!sourcesOf(mode).some((p) => store.left(p))) runningLow(mode, rating); } });
   installUI = initInstall();
   guideUI = initGuide({ settings, save: () => save(KEY_S, settings), saveChoice: saveSettings,
     loggedIn: () => isOn('lichessLogin') && !!loadAuth() });
@@ -2263,7 +2264,7 @@ let refilling = null;
 function refill(mode = trainMode) {
   if (refilling || !puzzlesOf(mode).length || !['tactics', 'blind', 'opening'].includes(mode) || mode !== trainMode) return refilling;
   const pools = sourcesOf(mode).filter((p) => store.left(p));
-  if (!pools.length) return null;
+  if (!pools.length) { checkLow(mode); return null; }
   const c = candidates();
   if (!c) return null;
   const { P, isFresh, target } = c;
@@ -2276,6 +2277,21 @@ function refill(mode = trainMode) {
   if (!pool) return null;
   refilling = store.more(pool).then(() => { refilling = null; puzzlesAdded(); refill(mode); }, () => { refilling = null; });
   return refilling;
+}
+// Running low for good: every part of the mode's pools is here and still fewer than REFILL fresh
+// puzzles near your rating, with settings that don't narrow the puzzles down (no themes or opening,
+// either side, at least the usual player range): the usage count tells the daily check, at most once
+// a day per mode (src/counter.js), so puzzles can be added there. Storm and streak: a step of the curve
+// without enough fresh puzzles for a run (runs.js short).
+function checkLow(mode) {
+  const k = fk(mode);
+  if (!lowWanted(mode) || settings[k.themes]?.length || settings[k.open] || (k.side && settings[k.side] !== 'any')
+    || settings[k.bmin] > DEFAULTS.bmin || settings[k.bmax] < DEFAULTS.bmax) return;
+  const c = candidates();
+  if (!c || !c.target) return;   // (a custom rating range: your own choice)
+  const { P, isFresh, target } = c;
+  const near = P.filter((p) => Math.abs(p.rating - target(p)) <= NEAR);
+  if (near.filter(isFresh).length < REFILL) runningLow(mode, target(near[0] || P[0]));
 }
 /** Storm and streak: a step of the curve with fewer than twice its puzzles fresh fetches a part. */
 function refillRuns(low) {

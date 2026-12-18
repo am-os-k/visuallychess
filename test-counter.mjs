@@ -3,8 +3,9 @@
 // kind, installed app, sync, beta, where a new device came from; per mode what was played, with
 // rating bands, when the page is left), what it never sends (no ID), when it doesn't count (automated
 // browsers without the test flag, the claude.ai preview frame, "Don't count this device"), the privacy
-// wording, and the stats page (key, numbers, charts, tables, CSV). The sync function is answered from
-// here (request interception), so nothing leaves the test machine.
+// wording, a mode running out of puzzles near your rating (low, once a day), and the stats page (key,
+// numbers, charts, tables, CSV, problems, feedback). The sync function is answered from here (request
+// interception), so nothing leaves the test machine.
 //   Needs dist/ on :8765.   node test-counter.mjs
 import puppeteer from 'puppeteer-core';
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -158,6 +159,53 @@ v = visits().at(-1)?.body;
 check(v && v.visit.dev === 'phone' && v.visit.app === 'installed' && !('from' in v.visit), 'a phone, installed as an app (no referring site: none)', JSON.stringify(v?.visit));
 await ctx.close();
 
+// ---------------------------------------------------------- running low ---
+// (tests load every part at once: Blind tactics has all of its puzzles here)
+sent = [];
+ctx = await b.createBrowserContext();
+page = await newPage(ctx);
+await page.goto(`${ORIGIN}/`, { waitUntil: 'networkidle0' }); await ready(page); await wait(300);
+const cstate = () => page.evaluate(() => JSON.parse(localStorage.getItem('bt.v1.count')) || {});
+const nextBlind = async () => {
+  await page.click('#btn-solution'); await wait(200);
+  await page.click('#btn-next'); await page.waitForFunction(() => window.__bt.cur?.mode === 'blind' && !window.__bt.cur.done, { timeout: 30e3 }); await wait(200);
+};
+await page.evaluate(() => window.__bt.showTab('blind'));
+await page.waitForFunction(() => window.__bt.cur?.mode === 'blind' && !window.__bt.parts.busy, { timeout: 60e3 });
+await page.click('#guide-ok').catch(() => {}); await wait(100);
+await nextBlind();
+check(!(await cstate()).low, 'Blind tactics, plenty of new puzzles near your rating: nothing to report');
+// a very strong player: hardly any puzzles near their rating
+const strong = await page.evaluate(() => {
+  const P = window.__bt.pool(undefined, null, false, undefined, 'blind');
+  const r = Math.min(3550, Math.max(...P.map((p) => p.rating)) + 250);
+  window.__bt.progress.ratings.blind = { r, rd: 60, vol: 0.06, n: 300, w: 150, best: r, hist: [] };
+  return r;
+});
+const strongBand = Math.min(3500, Math.floor(strong / 100) * 100);
+await nextBlind();
+check((await cstate()).low?.blind === strongBand, 'every part here and fewer than 30 new puzzles near your rating: the mode and band wait for the next report', `${strong} ${JSON.stringify((await cstate()).low)}`);
+let nb = counts().length;
+await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide'))); await wait(400);
+const lowRep = counts().slice(nb).find((x) => x.body.low);
+check(lowRep && JSON.stringify(lowRep.body.low) === JSON.stringify({ blind: strongBand }) && lowRep.body.play?.blind?.n >= 1 && Object.keys(lowRep.body).sort().join() === 'low,op,play',
+  'leaving the page sends it with what was played (nothing else)', JSON.stringify(lowRep?.body));
+let cs = await cstate();
+check(!cs.low && cs.lowDone?.m?.includes('blind'), 'sent: remembered for today', JSON.stringify(cs));
+await nextBlind();
+nb = counts().length;
+await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide'))); await wait(400);
+check(!(await cstate()).low && counts().slice(nb).every((x) => !x.body.low), 'the same mode at most once a day');
+await page.evaluate(() => { const s = JSON.parse(localStorage.getItem('bt.v1.count')); s.lowDone.d = '2000-01-01'; localStorage.setItem('bt.v1.count', JSON.stringify(s)); });
+await page.evaluate(() => window.__bt.showTab('settings')); await wait(100);
+await page.$eval('#adv-box', (e) => { e.open = true; });
+await page.click('#set-nocount'); await wait(100);
+await page.evaluate(() => window.__bt.showTab('blind')); await wait(300);
+await nextBlind();
+check(!(await cstate()).low, 'with "Don\'t count this device": nothing noted');
+check(/when a mode runs out of puzzles near your rating/.test(await page.$eval('#privacy-box', (e) => e.textContent)), 'Settings → Privacy says so');
+await ctx.close();
+
 // ------------------------------------------------------------ stats page ---
 const day = (n) => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10);
 const months = {};
@@ -165,9 +213,13 @@ const put = (dd, x) => { (months[dd.slice(0, 7)] ||= { v: 1, days: {} }).days[dd
 put(day(0), { visits: 5, new: 2, week: 2, month: 1, dev: { phone: 3, computer: 2 }, app: { installed: 1, browser: 4 }, sync: 1, beta: 0, from: { 'reddit.com': 1 },
   modes: { tactics: { dev: 3, n: 40, ok: 30, b: { 1400: [10, 9], 1500: [20, 15], 1700: [10, 6] } }, maia: { dev: 1, n: 2, ok: 1, b: { 1300: [2, 1] } }, drills: { dev: 1, n: 3, ok: 3, b: {} } } });
 put(day(1), { visits: 3, new: 1, week: 1, month: 1, dev: { computer: 3 }, app: { browser: 3 }, sync: 0, beta: 1, from: {},
-  modes: { blind: { dev: 1, n: 12, ok: 8, b: { 1500: [12, 8] } } } });
+  modes: { blind: { dev: 1, n: 12, ok: 8, b: { 1500: [12, 8] } } }, lows: { storm: { 2400: 2 }, blind: { 1900: 1 } } });
+months[day(0).slice(0, 7)].days[day(0)].lows = { storm: { 2400: 1 } };
 put(day(45), { visits: 7, new: 7, week: 7, month: 7, dev: { phone: 7 }, app: { browser: 7 }, sync: 0, beta: 0, from: { 'lichess.org': 5 }, modes: {} });
-statsAnswer = { status: 200, body: { months } };
+const fbList = Array.from({ length: 12 }, (_, i) => ({ at: new Date(Date.now() - i * 3600e3).toISOString(), message: i ? `Message ${i}` : 'Newest <b>bold</b> & "quoted"\nsecond line',
+  email: i % 2 ? '' : `p${i}@example.org`, build: '2026.12.18.2' }));
+const errList = [{ day: day(2), n: 3, kinds: { 'sync: storage PUT 503 SlowDown': 2, 'feedback: lichess 502': 1 } }];
+statsAnswer = { status: 200, body: { months, feedback: fbList, errors: errList } };
 sent = [];
 ctx = await b.createBrowserContext();
 page = await newPage(ctx);
@@ -183,6 +235,16 @@ await page.$eval('#key', (e) => { e.value = ''; });
 await page.type('#key', 'right-key'); await page.click('#login-form button'); await wait(500);
 check(await vis('#app') && !(await vis('#login')), 'the right key: the numbers');
 check(await page.evaluate(() => localStorage.getItem('bt.stats.key')) === 'right-key', 'the key is remembered in this browser');
+const probs = await txt('#c-problems');
+check(/Function errors/.test(probs) && new RegExp(`${day(2)} 3 sync: storage PUT 503 SlowDown \\(2×\\) feedback: lichess 502 \\(1×\\)`).test(probs), 'Problems: function errors per day, with what failed', probs);
+check(/Running low on puzzles/.test(probs) && new RegExp(`Blind storm 2400–2499 3 ${day(0)}`).test(probs) && new RegExp(`Blind tactics 1900–1999 1 ${day(1)}`).test(probs), 'Problems: modes running low per band, summed over the period, latest first', probs);
+check(await page.$$eval('#c-feedback .fb', (x) => x.length) === 10 && /Feedback \(12\)/.test(await txt('#c-feedback h2')), 'Feedback: the newest 10 of 12');
+const fb0 = await page.$eval('#c-feedback .fb', (e) => ({ msg: e.querySelector('.msg').textContent, bold: !!e.querySelector('.msg b'), href: e.querySelector('a')?.getAttribute('href'), meta: e.querySelector('.meta').textContent }));
+check(fb0.msg === 'Newest <b>bold</b> & "quoted"\nsecond line' && !fb0.bold, 'the message as typed (no HTML), line breaks kept', JSON.stringify(fb0));
+check(fb0.href === 'mailto:p0@example.org?subject=Re%3A%20your%20visuallychess%20feedback' && /app 2026\.12\.18\.2/.test(fb0.meta), 'a reply link and the app version', JSON.stringify(fb0));
+check(/no email address given/.test(await page.$$eval('#c-feedback .fb .meta', (x) => x[1].textContent)), 'without an address: says so');
+await page.click('#fb-all'); await wait(100);
+check(await page.$$eval('#c-feedback .fb', (x) => x.length) === 12 && !(await page.$('#fb-all')), 'Show all: every message');
 const tiles = await txt('#tiles');
 check(/Devices today 5 2 new/.test(tiles) && /Devices this week/.test(tiles) && /New devices 3 last 30 days/.test(tiles) && /Puzzles and games 57/.test(tiles), 'tiles: today, week, month, new, played', tiles);
 check(await page.$$eval('#c-visits svg path.m', (x) => x.length) >= 3, 'devices per day: columns (new and returning)');
@@ -196,6 +258,7 @@ check(/reddit\.com/.test(await txt('#c-from svg')) && /Direct or unknown/.test(a
 await page.click('#range button[data-days="90"]'); await wait(150);
 check(/lichess\.org/.test(await txt('#c-from svg')) && /New devices 10/.test(await txt('#tiles')), '90 days: the older day is in');
 const box = await page.$('#c-visits svg .hit:last-of-type');
+await page.$eval('#c-visits', (e) => e.scrollIntoView({ block: 'center' })); await wait(100);   // (below Problems and Feedback)
 const bb = await page.$eval('#c-visits svg', (s) => { const r = [...s.querySelectorAll('.hit')].at(-1).getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
 await page.mouse.move(bb.x - 3, bb.y - 3); await page.mouse.move(bb.x, bb.y); await wait(150);
 check(/5 devices: 3 returning, 2 new/.test(await txt('#c-visits .tip')), 'hover: a tooltip with the day\'s numbers', await txt('#c-visits .tip'));
@@ -221,6 +284,12 @@ await page.screenshot({ path: '/tmp/stats-page-dark.png', fullPage: true });
 await page.setViewport({ width: 390, height: 844 }); await wait(200);
 check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'on a phone: nothing wider than the screen');
 await page.screenshot({ path: '/tmp/stats-page-phone.png', fullPage: true });
+statsAnswer = { status: 200, body: { months } };
+await page.click('#reload'); await wait(400);
+check(/upload the newest zip/.test(await txt('#c-feedback')) && /upload the newest zip/.test(await txt('#c-problems')), 'an older sync function (no feedback or errors): says to upload the new one');
+statsAnswer = { status: 200, body: { months: {}, feedback: [], errors: [] } };
+await page.click('#reload'); await wait(400);
+check(/No errors and no mode running low/.test(await txt('#c-problems')) && /No feedback in the last 90 days/.test(await txt('#c-feedback')), 'nothing to show: says so');
 await page.click('#forget'); await page.waitForNavigation({ waitUntil: 'networkidle0' }).catch(() => {}); await wait(200);
 check(await vis('#login') && !(await page.evaluate(() => localStorage.getItem('bt.stats.key'))), 'Forget the key: asks again');
 check(errors.length === errs0, 'stats page: no errors', errors.slice(errs0).join(' | '));

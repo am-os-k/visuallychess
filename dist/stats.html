@@ -68,6 +68,16 @@
   .err { color: var(--bad); }
   label.check { font-size: .85rem; color: var(--mut); display: inline-flex; gap: 6px; align-items: center; }
   footer { max-width: 1100px; margin: 0 auto; padding: 0 18px 30px; }
+  .ok { color: var(--mut); font-size: .9rem; padding: 6px 0 8px; }
+  .ok::before { content: "✓ "; color: #2e9d58; font-weight: 700; }
+  h3 { font-size: .9rem; margin: 10px 0 2px; }
+  .probs table { margin-bottom: 6px; }
+  .probs td { vertical-align: top; }
+  .probs td.what { text-align: left; color: var(--mut); white-space: normal; }
+  .fb { border-top: 1px solid var(--grid); padding: 10px 0; }
+  .fb .meta { color: var(--mut); font-size: .82rem; }
+  .fb .meta a { color: var(--accent); }
+  .fb .msg { white-space: pre-wrap; overflow-wrap: anywhere; margin-top: 4px; }
 </style>
 </head>
 <body>
@@ -94,6 +104,8 @@
   <main>
     <p class="muted" id="status" role="status"></p>
     <div class="tiles" id="tiles"></div>
+    <section class="card" id="c-problems"></section>
+    <section class="card" id="c-feedback"></section>
     <section class="card" id="c-visits"></section>
     <section class="card" id="c-unique"></section>
     <div class="grid2">

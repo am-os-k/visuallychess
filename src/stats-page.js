@@ -1,7 +1,9 @@
 // stats.html: the private usage page. It asks the sync function for every month's totals (op 'stats',
 // with the secret STATS_KEY, remembered in this browser) and draws them: visitors per day, unique
 // devices per week and month, puzzles and games per mode, the ratings of the puzzles played, devices,
-// and where new visitors came from. What is counted: src/counter.js and sync/stats.js.
+// and where new visitors came from. What is counted: src/counter.js and sync/stats.js. At the top,
+// what the daily check mails about (sync/feedback.js, sync/alerts.js): problems (function errors of
+// the last 30 days, modes running out of puzzles in the period) and the feedback of the last 90 days.
 const SYNC_URL = typeof __SYNC_URL__ !== 'undefined' ? __SYNC_URL__ : '';
 const KEY = 'bt.stats.key', KEY_OFF = 'bt.v1.nocount';
 const MODE_NAMES = { tactics: 'Visualisation tactics', opening: 'Opening visualisation', blind: 'Blind tactics', storm: 'Blind storm',
@@ -13,7 +15,7 @@ const pct = (a, b) => (b ? `${Math.round((100 * a) / b)}%` : '–');
 const ls = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } },
   set: (k, v) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch { /* */ } } };
 
-let MONTHS = {}, range = 30;
+let MONTHS = {}, FEEDBACK = null, ERRORS = null, range = 30;   // (null: an older sync function without them)
 
 // ------------------------------------------------------------------ data --
 const iso = (t) => new Date(t).toISOString().slice(0, 10);
@@ -136,6 +138,8 @@ function render() {
   const days = period(), s1 = css('--s1'), s2 = css('--s2');
   const any = days.some((d) => dayData(d));
   if (!DEMO) $('status').textContent = any ? '' : 'Nothing counted in this period yet.';
+  renderProblems(days);
+  renderFeedback();
 
   // tiles
   const today = iso(Date.now()), week = isoWeek(today), month = today.slice(0, 7);
@@ -231,6 +235,49 @@ function render() {
   if (frows.length) hover(cf, cf.querySelector('svg'), frows.map((r) => r.tip));
 }
 
+// ------------------------------------------------- problems and feedback --
+const MAILTO_SUBJECT = 'Re: your visuallychess feedback';
+const mailto = (a) => `mailto:${encodeURIComponent(a).replace(/%40/g, '@')}?subject=${encodeURIComponent(MAILTO_SUBJECT)}`;
+const when = (at) => { const d = new Date(at); return Number.isNaN(+d) ? '' : d.toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }); };
+const OLD_FN = '<p class="muted">The sync function doesn\'t send these yet: upload the newest zip (scaleway-setup.md).</p>';
+function renderProblems(days) {
+  const c = $('c-problems');
+  // modes running low in the period: { "mode band": { mode, band, n, last } }
+  const lows = {};
+  for (const d of days) for (const [m, bands] of Object.entries(dayData(d)?.lows || {})) for (const [b, n] of Object.entries(bands || {})) {
+    const x = (lows[`${m} ${b}`] ||= { mode: m, band: Number(b), n: 0, last: d });
+    x.n += num(n); x.last = d;
+  }
+  const lowRows = Object.values(lows).filter((x) => x.n > 0).sort((a, b) => (a.last < b.last ? 1 : a.last > b.last ? -1 : b.n - a.n));
+  const errs = (ERRORS || []).slice().sort((a, b) => (a.day < b.day ? 1 : -1));
+  let h = '<h2>Problems</h2><p class="sub">What the daily email warns about: errors in the sync function (last 30 days) and modes where devices ran out of new puzzles near their rating with every part downloaded (in the period).</p>';
+  if (!errs.length && !lowRows.length) h += `<p class="ok">No errors${ERRORS ? '' : ' counted'} and no mode running low.</p>`;
+  if (errs.length) {
+    h += `<h3>Function errors</h3><table><thead><tr><th>Day</th><th>Failed requests</th><th class="what" style="text-align:left">What</th></tr></thead><tbody>${errs.map((e) => {
+      const kinds = Object.entries(e.kinds || {}).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([k, n]) => `${esc(k)} (${fmt(n)}×)`).join('<br>');
+      return `<tr><td>${esc(e.day)}</td><td>${fmt(num(e.n))}</td><td class="what">${kinds}</td></tr>`; }).join('')}</tbody></table>`;
+  }
+  if (lowRows.length) {
+    h += `<h3>Running low on puzzles</h3><table><thead><tr><th>Mode</th><th>Rating</th><th>Device reports</th><th>Last</th></tr></thead><tbody>${lowRows.map((x) =>
+      `<tr><td>${esc(MODE_NAMES[x.mode] || x.mode)}</td><td>${x.band}–${x.band + 99}</td><td>${fmt(x.n)}</td><td>${esc(x.last)}</td></tr>`).join('')}</tbody></table>`;
+  }
+  if (!ERRORS && !DEMO) h += OLD_FN;
+  c.className = 'card probs';
+  c.innerHTML = h;
+}
+function renderFeedback() {
+  const c = $('c-feedback'), all = FEEDBACK || [], shown = c.dataset.all ? all : all.slice(0, 10);
+  let h = `<h2>Feedback${all.length ? ` (${fmt(all.length)})` : ''}</h2><p class="sub">From Home → Send feedback, the last 90 days, newest first. Messages are deleted after 12 months. Times are this computer's.</p>`;
+  if (!FEEDBACK && !DEMO) h += OLD_FN;
+  else if (!all.length) h += '<p class="empty">No feedback in the last 90 days.</p>';
+  h += shown.map((x) => `<div class="fb"><div class="meta">${esc(when(x.at))} · ${x.email ? `<a href="${esc(mailto(x.email))}">${esc(x.email)}</a>` : 'no email address given'}${x.build ? ` · app ${esc(x.build)}` : ''}</div>`
+    + `<div class="msg">${esc(x.message)}</div></div>`).join('');
+  if (all.length > shown.length) h += `<p><button type="button" class="plain" id="fb-all">Show all ${fmt(all.length)}</button></p>`;
+  c.innerHTML = h;
+  const more = $('fb-all');
+  if (more) more.onclick = () => { c.dataset.all = '1'; renderFeedback(); };
+}
+
 // ------------------------------------------------------------------- CSV --
 function csv() {
   const modes = Object.keys(MODE_NAMES);
@@ -277,9 +324,18 @@ function sampleMonths() {
     (out[d.slice(0, 7)] ||= { v: 1, days: {} }).days[d] = { visits, new: nw, week: Math.round(visits * (wk === 1 ? 0.7 : 0.25)), month: Math.round(visits * (d.endsWith('-01') ? 0.8 : 0.08)),
       dev: { phone, tablet, computer: Math.max(0, visits - phone - tablet) }, app: { installed: Math.round(visits * 0.2), browser: visits - Math.round(visits * 0.2) },
       sync: Math.round(visits * 0.15), beta: Math.round(visits * 0.03 * rnd()), from, modes };
+    if (i === 3 || i === 11) out[d.slice(0, 7)].days[d].lows = { storm: { 2400: i === 3 ? 2 : 1 } };
+    if (i === 6) out[d.slice(0, 7)].days[d].lows = { blind: { 1900: 1 } };
   }
   return out;
 }
+const sampleFeedback = () => [
+  [0.2, 'The storm timer feels too fast on my phone. Could there be a slower version for beginners?', 'anna@example.org', '2026.12.18.2'],
+  [1.4, 'Love the blind tactics! Would be great to see the board for one second after a wrong move.', '', '2026.12.18.2'],
+  [3.1, 'Small bug: on my iPad the move box is hidden behind the keyboard in landscape.', 'tom@example.net', '2026.12.18 beta'],
+  [9.6, 'Thank you for making this. Memorisation of the Opera game helped me a lot.', '', '2026.12.17.3'],
+].map(([daysAgo, message, email, build]) => ({ at: new Date(Date.now() - daysAgo * 864e5).toISOString(), message, email, build }));
+const sampleErrors = () => [{ day: iso(Date.now() - 2 * 864e5), n: 3, kinds: { 'sync: storage PUT 503 SlowDown': 2, 'feedback: storage GET 500 InternalError': 1 } }];
 
 // ------------------------------------------------------------------ load --
 async function load(key) {
@@ -289,12 +345,15 @@ async function load(key) {
   if (res.status === 503) throw new Error('The sync function has no STATS_KEY yet (Scaleway → the function → Secrets).');
   if (res.status === 429) throw new Error('Too many wrong keys: try again in an hour.');
   if (!res.ok) throw new Error(`The sync function answered ${res.status}${j.detail ? `: ${j.detail}` : ''}.`);
-  return j.months || {};
+  return j;
 }
 async function open(key) {
   $('login-msg').textContent = 'Loading…';
   try {
-    MONTHS = await load(key);
+    const j = await load(key);
+    MONTHS = j.months || {};
+    FEEDBACK = Array.isArray(j.feedback) ? j.feedback : null;
+    ERRORS = Array.isArray(j.errors) ? j.errors : null;
     ls.set(KEY, key);
     $('login').hidden = true; $('app').hidden = false;
     render();
@@ -307,7 +366,7 @@ async function open(key) {
 
 function init() {
   if (DEMO) {
-    MONTHS = sampleMonths();
+    MONTHS = sampleMonths(); FEEDBACK = sampleFeedback(); ERRORS = sampleErrors();
     $('app').hidden = false;
     $('status').innerHTML = '<b>Sample numbers, made up</b> to show what the page looks like. The real page asks for your stats key.';
     for (const id of ['reload', 'forget']) $(id).hidden = true;
@@ -333,4 +392,4 @@ function init() {
   if (k) open(k); else $('login').hidden = false;
 }
 init();
-window.__stats = { get months() { return MONTHS; }, render, period };
+window.__stats = { get months() { return MONTHS; }, get feedback() { return FEEDBACK; }, get errors() { return ERRORS; }, render, period };

@@ -483,18 +483,30 @@ function answers "ok" and keeps nothing. Then 5 messages an hour per sender (by 
 memory) and `FEEDBACK_PER_DAY` (50) a day in all, so a flood can't fill the bucket. Failed sends keep the
 message in the form.
 
-**Daily digest:** a CRON trigger on the function (Scaleway: the function → Triggers; schedules are in UTC,
-`0 7 * * *` = 08:00 in the Netherlands in winter, 09:00 in summer) posts `{"op":"digest","key":"<DIGEST_KEY>"}`.
-The function sends ONE email with everything that came in since the last digest through Scaleway
-Transactional Email (`feedback/state.json` remembers the last message sent; if sending fails, the next day's
-digest has them all), sends nothing when nothing came in, and deletes messages older than 12 months. With
-one message from someone who left an address, Reply answers them; otherwise each address is a reply link.
-`{"op":"digest","key":"…","test":true}` sends a test email and changes nothing. Settings on the function:
+**Daily check (email only when action is needed):** a CRON trigger on the function (Scaleway: the function →
+Triggers; schedules are in UTC, `0 7 * * *` = 08:00 in the Netherlands in winter, 09:00 in summer) posts
+`{"op":"digest","key":"<DIGEST_KEY>"}`. The function sends ONE email through Scaleway Transactional Email, and
+only when something needs the owner (`sync/feedback.js` digest, `sync/alerts.js`):
+- **feedback** that came in since the last check (with one message from someone who left an address, Reply
+  answers them; otherwise each address is a reply link);
+- **errors in the function:** every request that fails with a server error adds one to
+  `alerts/errors/<YYYY-MM-DD>.json` = `{ n, kinds: { "<op>: <short error>": n } }` (never what was sent; kept 90
+  days); the email has the new ones since the last check;
+- **the site down:** `SITE_URL` (default `https://visuallychess.org/`, `off` skips it) doesn't answer with the
+  app within 15 seconds;
+- **puzzles running low:** devices that have every part of a mode's puzzles and fewer than 30 unplayed ones
+  within 200 points of their rating say so in their usage count (`low`, below); the email names the mode and
+  rating band, the same mode and band at most once a week.
+
+Nothing to report: no email. `feedback/state.json` remembers what was reported (`last` message, `err` = the
+day and counts already reported, `lowDay`, `lowSent`); if sending fails, everything comes again the next day.
+The same run deletes messages older than 12 months. `{"op":"digest","key":"…","test":true}` sends a test email
+and changes nothing. Feedback and problems are also on the stats page (below). Settings on the function:
 secrets `DIGEST_KEY` (long random text, also in the trigger's arguments) and `TEM_SECRET_KEY` (an API key of
 an IAM application with `TransactionalEmailEmailApiCreate`), `TEM_PROJECT_ID`, `MAIL_FROM` (on a domain
 verified in Transactional Email, so this needs visuallychess.org), `MAIL_TO`; optional `TEM_REGION` (`fr-par`),
-`MAIL_TZ` (`Europe/Amsterdam`), `FEEDBACK_PER_DAY`. GET shows `feedback: true` and `digest: 'ready'` or the
-missing settings. Before the digest is set up, messages can be read in the bucket (Object Storage →
+`MAIL_TZ` (`Europe/Amsterdam`), `FEEDBACK_PER_DAY`, `SITE_URL`. GET shows `feedback: true`, `alerts: true` and
+`digest: 'ready'` or the missing settings. Before the digest is set up, messages can be read in the bucket (Object Storage →
 the bucket → `feedback/`). Tests: `test-feedback-server.mjs` (the function against fakes, a fake
 Transactional Email included) and `test-feedback.mjs` (the page in a browser; the function is answered by
 request interception). Upload the new function before pushing an app with the Feedback page: an older
@@ -513,21 +525,29 @@ no third party: the counts go to the sync function, which keeps only daily total
   game calls `played(mode, rating, ok)` (main.js `rate`, runs.js, endgame.js, play.js with Maia's rating,
   memo.js, drills.js); what was played goes with `sendBeacon` when the page is hidden or left (and with the next
   visit): `play: { <mode>: { n, ok, first, b: { <band>: [n, ok] } } }`, bands of 100 rating points, first = the
-  device's first report of that mode today. On the device only `bt.v1.count` (dates of the last report and what
-  is waiting). Not counted: the claude.ai preview (a frame), automated browsers and localhost (unless
+  device's first report of that mode today. A mode running out of puzzles goes with the next report as
+  `low: { <mode>: <band> }`, at most once a day per mode: Visualisation tactics, Opening and Blind tactics when
+  every part of the mode's pools is downloaded and fewer than 30 (`REFILL`) unplayed puzzles are within 200
+  (`NEAR`) of the target rating, with settings that don't narrow the puzzles (no themes or opening filter, either
+  side, at least the usual player range, no custom rating range; main.js `checkLow`); Blind storm and streak
+  when every part is downloaded and a step of the curve has fewer unplayed puzzles than it takes (runs.js
+  `short`). On the device only `bt.v1.count` (dates of the last report and what is waiting). Not counted: the claude.ai preview (a frame), automated browsers and localhost (unless
   localStorage `bt.test.count`), bots, and Settings → Advanced → "Don't count this device" (`bt.v1.nocount`,
   per device; meant for the owner's own devices).
-- **Function:** `sync/stats.js`, ops `count` (no login; adds to `stats/<YYYY-MM>.json`, UTC days; per sender at
+- **Function:** `sync/stats.js`, ops `count` (no login; adds to `stats/<YYYY-MM>.json`, UTC days, `low` as
+  `lows: { <mode>: { <band>: devices } }`; per sender at
   most `COUNTS_PER_HOUR` (60) reports an hour, by a hash of the IP address kept in memory only; bots by
   user agent are answered but not counted; one read-and-write per month file at a time, exact while the function
-  runs as one instance) and `stats` (secret `STATS_KEY`; after 10 wrong keys an hour a sender is refused). GET
+  runs as one instance) and `stats` (secret `STATS_KEY`; after 10 wrong keys an hour a sender is refused; it
+  answers the month files, the feedback of the last 90 days and the error counts of the last 30). GET
   shows `counts: true` and `stats: 'ready'` or the missing setting.
 - **Stats page:** `stats.html` + `src/stats-page.js` → `dist/stats.html`, `dist/stats.js`; not linked anywhere,
   not in the offline copy, `noindex`. It asks for `STATS_KEY` once (kept in that browser, "Forget the key"),
   then shows devices per day (new / returning), different devices per week or month, puzzles and games per mode,
   the ratings of the puzzles played per mode, devices (phone, installed app, sync, beta) and where new devices
-  came from, for 30 days, 90 days or everything, with a table under every chart and a CSV download. Open it at
-  `<the site>/stats.html`.
+  came from, for 30 days, 90 days or everything, with a table under every chart and a CSV download. At the top:
+  **Feedback** (newest first, with a reply link where people left an address) and **Problems** (function
+  errors per day, modes running low per rating band). Open it at `<the site>/stats.html`.
 - **Tests:** `test-stats-server.mjs` (the function against the fake bucket) and `test-counter.mjs` (the app and
   the stats page in a browser; the function is answered by request interception).
 - Settings → Privacy and About say what is counted (Dutch rules: analytics with little privacy impact need no
