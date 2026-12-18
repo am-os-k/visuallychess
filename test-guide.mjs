@@ -21,6 +21,10 @@ async function open(vp, visitor = true, before = null) {
   const page = await ctx.newPage();
   page.on('pageerror', (e) => errors.push(String(e)));
   await page.setViewport(vp);
+  // stay off the network, like the sandbox: on GitHub a seeded (fake) Lichess login otherwise talks to
+  // lichess.org and the sync server and the page never goes quiet
+  await page.setRequestInterception(true);
+  page.on('request', (req) => (new URL(req.url()).hostname === 'localhost' ? req.continue() : req.abort()));
   if (before) await page.evaluateOnNewDocument((st) => { if (!sessionStorage.getItem('seeded')) { for (const [k, v] of Object.entries(st)) localStorage.setItem(k, v); sessionStorage.setItem('seeded', '1'); } }, before);
   if (visitor) await page.evaluateOnNewDocument(() => { Object.defineProperty(Navigator.prototype, 'webdriver', { get: () => false, configurable: true }); });
   await page.goto('http://localhost:8765/', { waitUntil: 'networkidle0' });
