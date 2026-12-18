@@ -27,7 +27,8 @@
 //   { op: 'count', … } and { op: 'stats', key }: anonymous usage counts and the private stats page
 //       (no Lichess login; see sync/stats.js)
 // token = the Lichess login key; Lichess tells us whose it is (/api/account, no permissions needed).
-// GET answers { ok: true, protocol, missing, storage, feedback, digest, counts, stats } (to check the
+// Every request that fails with a server error is counted for the daily check (sync/alerts.js).
+// GET answers { ok: true, protocol, missing, storage, feedback, digest, counts, stats, alerts } (to check the
 // function is up and set up right; digest and stats: 'ready' or the names of their missing settings).
 //
 // Settings (Scaleway function → Environment variables / Secrets):
@@ -42,6 +43,7 @@ import { mergeProgress, normaliseProgress, unionSavedLines, newId, withoutRating
 import { bucket } from './s3.js';
 import { saveFeedback, digest, ipOf, MAIL_SETTINGS } from './feedback.js';
 import { count, stats, STATS_SETTINGS } from './stats.js';
+import { noteError } from './alerts.js';
 
 const PROTOCOL = 2;
 const num = (k, d) => (Number(process.env[k]) > 0 ? Number(process.env[k]) : d);
@@ -161,7 +163,7 @@ async function health() {
   }
   const mail = MAIL_SETTINGS.filter((k) => !process.env[k]), st = STATS_SETTINGS.filter((k) => !process.env[k]);
   return { ok: true, service: 'visuallychess-sync', protocol: PROTOCOL, missing, bucket: env('S3_BUCKET'), region: env('S3_REGION', 'fr-par'), storage: check,
-    feedback: true, digest: mail.length ? mail : 'ready', counts: true, stats: st.length ? st : 'ready' };
+    feedback: true, digest: mail.length ? mail : 'ready', counts: true, stats: st.length ? st : 'ready', alerts: true };
 }
 
 export async function handle(event) {
@@ -184,6 +186,7 @@ export async function handle(event) {
       return reply(status, obj, out);
     } catch (e) {
       console.error(`${req.op} failed:`, e.message);
+      await noteError(storage(), req.op, e.message);
       return reply(e.status || 500, { error: 'server', detail: e.message }, out);
     }
   }
@@ -193,6 +196,7 @@ export async function handle(event) {
       return reply(status, obj, out);
     } catch (e) {
       console.error(`${req.op} failed:`, e.message);   // no messages or addresses in the log
+      await noteError(storage(), req.op, e.message);
       return reply(e.status || 500, { error: 'server', detail: e.message }, out);
     }
   }
@@ -210,6 +214,7 @@ export async function handle(event) {
     return reply(status, obj, out);
   } catch (e) {
     console.error('sync failed:', e.message);   // no user data in the log
+    await noteError(storage(), 'sync', e.message);
     return reply(e.status || 500, { error: 'server', detail: e.message }, out);
   }
 }

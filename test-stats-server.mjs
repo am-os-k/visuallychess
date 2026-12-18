@@ -91,6 +91,15 @@ for (let i = 0; i < 205; i++) {
 d = day();
 check(Object.keys(d.from).length === 201 && d.from.other === 6, 'referring sites: at most 200 a day (reddit.com + 199), the rest as "other"', `${Object.keys(d.from).length} ${d.from.other}`);
 
+// puzzles running low: { <mode>: <band> }, known modes and whole hundreds only
+ip = '10.4.0.1';
+r = await call({ op: 'count', low: { storm: 1500, blind: 1234, chess960: 1500, tactics: 'x' } });
+check(r.status === 200 && JSON.stringify(day().lows) === '{"storm":{"1500":1}}', 'running low: counted per mode and band; odd bands and unknown modes left out', JSON.stringify(day().lows));
+r = await call({ op: 'count', play: { storm: { n: 2, ok: 1, first: false } }, low: { storm: 1500, blind: 900 } });
+check(r.status === 200 && day().lows.storm['1500'] === 2 && day().lows.blind['900'] === 1, 'running low can come with a play report', JSON.stringify(day().lows));
+r = await call({ op: 'count', low: { chess960: 1500 } });
+check(r.status === 400 && day().lows.storm['1500'] === 2, 'nothing known in it: refused, nothing counted');
+
 // --------------------------------------------------------------- stats ---
 r = await call({ op: 'stats', key: 'x' });
 check(r.status === 503, 'stats page: not set up without STATS_KEY');
@@ -103,6 +112,7 @@ s3.objects.set('stats/2026-11.json', JSON.stringify({ v: 1, days: { '2026-11-30'
 s3.objects.set('stats/notes.txt', 'x');
 r = await call({ op: 'stats', key: process.env.STATS_KEY });
 check(r.json.months['2026-11']?.days['2026-11-30'].visits === 4 && !r.json.months.notes, 'stats page: older months too, nothing else');
+check(Array.isArray(r.json.feedback) && Array.isArray(r.json.errors), 'stats page: it also gets the feedback and the errors (none here)', JSON.stringify([r.json.feedback, r.json.errors]));
 ip = '10.3.0.1';
 for (let i = 0; i < 10; i++) await call({ op: 'stats', key: `guess${i}` });
 r = await call({ op: 'stats', key: process.env.STATS_KEY });

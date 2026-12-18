@@ -1,7 +1,7 @@
 // Anonymous usage counts (Settings → Privacy in the app) and the private stats page (stats.html), in
 // the sync function.
 //
-// { op: 'count', visit?, play? } → { ok: true }
+// { op: 'count', visit?, play?, low? } → { ok: true }
 //   No login and no ID. A device sends `visit` once a day, the first time the app opens that day:
 //     { new, week, month, dev: 'phone'|'tablet'|'computer', app: 'installed'|'browser', sync, beta, from? }
 //     new: its first day ever; week / month: its first day this week / month (so the totals of a week
@@ -11,21 +11,27 @@
 //     { <mode>: { n, ok, first, b: { <band>: [n, ok] } } }
 //     n puzzles or games, ok of them solved (won), first: the device's first report of this mode today,
 //     b: per rating band (1500 = 1500-1599; the puzzle's rating, or Maia's in games).
+//   and `low` (with the next report, at most once a day per mode): { <mode>: <band> }, modes where the
+//     device has every part of the puzzles and fewer than 30 unplayed ones are left near its rating
+//     (the daily check mails about it, sync/alerts.js).
 //   The function adds these to the day's totals in stats/<YYYY-MM>.json (UTC days) and keeps nothing
 //   else: no IP address, no ID, nothing per device. The IP address is only used, hashed and in memory,
 //   to stop one sender from inflating the numbers (COUNTS_PER_HOUR). Requests from bots are answered
 //   but not counted.
 //   stats/<YYYY-MM>.json = { v: 1, days: { <YYYY-MM-DD>: { visits, new, week, month, dev: {…}, app: {…},
-//     sync, beta, from: { <domain>: n }, modes: { <mode>: { dev, n, ok, b: { <band>: [n, ok] } } } } } }
+//     sync, beta, from: { <domain>: n }, modes: { <mode>: { dev, n, ok, b: { <band>: [n, ok] } } },
+//     lows?: { <mode>: { <band>: devices } } } } }
 //
-// { op: 'stats', key } → { months: { <YYYY-MM>: { v, days } } }
-//   For the stats page: every month's totals, with the secret STATS_KEY (wrong keys: at most 10 an hour
-//   per sender).
+// { op: 'stats', key } → { months: { <YYYY-MM>: { v, days } }, feedback: [...], errors: [...] }
+//   For the stats page: every month's totals, the feedback of the last 90 days (newest first) and the
+//   errors of the last 30 days, with the secret STATS_KEY (wrong keys: at most 10 an hour per sender).
 //
 // Settings: STATS_KEY (secret, any long random text; the stats page asks for it once). Optional:
 //   COUNTS_PER_HOUR (60). Months are read and written one request at a time, which is exact while the
 //   function runs as one instance (its "max scale" is 1).
 import { createHash, timingSafeEqual } from 'node:crypto';
+import { listFeedback } from './feedback.js';
+import { errorsSince } from './alerts.js';
 
 export const STATS_SETTINGS = ['STATS_KEY'];
 export const MODES = ['tactics', 'opening', 'blind', 'storm', 'streak', 'endgame', 'maia', 'memo', 'drills'];
@@ -64,11 +70,25 @@ export function cleanDomain(v) {
   return d.length <= LIMITS.domain && /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(d) ? d : null;
 }
 
+/** A rating band: a whole hundred from 0 to 3500, else null. */
+const bandOk = (b) => (Number.isInteger(b) && b >= 0 && b <= 3500 && b % 100 === 0 ? b : null);
+
 /** The visit part, checked: null if it isn't one. */
 export function cleanVisit(v) {
   if (!isObj(v)) return null;
   return { new: v.new === true, week: v.week === true, month: v.month === true, dev: DEV.includes(v.dev) ? v.dev : null,
     app: APP.includes(v.app) ? v.app : null, sync: v.sync === true, beta: v.beta === true, from: v.new === true ? cleanDomain(v.from) : null };
+}
+
+/** The running-low part, checked: { <mode>: <band> } for known modes and bands only, else null. */
+export function cleanLow(l) {
+  if (!isObj(l)) return null;
+  let low = null;
+  for (const m of MODES) {
+    const b = bandOk(l[m]);
+    if (b != null) (low ||= {})[m] = b;
+  }
+  return low;
 }
 
 /** The play part, checked: only known modes, whole numbers in range, ok ≤ n. Null if nothing is left. */
@@ -83,8 +103,8 @@ export function cleanPlay(p) {
     const b = {};
     if (isObj(x.b)) {
       for (const [k, v] of Object.entries(x.b).slice(0, LIMITS.bands)) {
-        const band = Number(k);
-        if (!(Number.isInteger(band) && band >= 0 && band <= 3500 && band % 100 === 0) || !Array.isArray(v)) continue;
+        const band = bandOk(Number(k));
+        if (band == null || !Array.isArray(v)) continue;
         const bn = int(v[0], LIMITS.n), bok = int(v[1], LIMITS.n);
         if (bn == null || bok == null || bok > bn || !bn) continue;
         b[band] = [bn, bok];
@@ -99,7 +119,7 @@ const blankDay = () => ({ visits: 0, new: 0, week: 0, month: 0, dev: {}, app: {}
 const inc = (o, k, by = 1) => { o[k] = (o[k] || 0) + by; };
 
 /** Add one report to a month's totals (changes and returns month). */
-export function addTo(month, day, visit, play) {
+export function addTo(month, day, visit, play, low = null) {
   const d = (month.days[day] ||= blankDay());
   if (visit) {
     d.visits++;
@@ -112,6 +132,7 @@ export function addTo(month, day, visit, play) {
     if (visit.beta) d.beta++;
     if (visit.from) inc(d.from, visit.from in d.from || Object.keys(d.from).length < LIMITS.from ? visit.from : 'other');
   }
+  for (const [m, band] of Object.entries(low || {})) inc(((d.lows ||= {})[m] ||= {}), band);
   for (const [m, x] of Object.entries(play || {})) {
     const s = (d.modes[m] ||= { dev: 0, n: 0, ok: 0, b: {} });
     if (x.first) s.dev++;
@@ -144,12 +165,12 @@ async function readMonth(storage, key) {
 
 export async function count(storage, req, ip = '', ua = '', now = Date.now()) {
   if (BOT.test(str(ua))) return [200, { ok: true }];
-  const visit = cleanVisit(req.visit), play = cleanPlay(req.play);
-  if (!visit && !play) return [400, { error: 'empty' }];
+  const visit = cleanVisit(req.visit), play = cleanPlay(req.play), low = cleanLow(req.low);
+  if (!visit && !play && !low) return [400, { error: 'empty' }];
   if (tooOften(seen, ip, perHour(), now)) return [429, { error: 'slow down' }];
   const key = fileFor(now);
   await oneAtATime(key, async () => {
-    const month = addTo(await readMonth(storage, key), dayOf(now), visit, play);
+    const month = addTo(await readMonth(storage, key), dayOf(now), visit, play, low);
     await storage.put(key, JSON.stringify(month));
   });
   return [200, { ok: true }];
@@ -178,5 +199,7 @@ export async function stats(storage, req, ip = '', now = Date.now()) {
     const m = /^stats\/(\d{4}-\d\d)\.json$/.exec(key);
     if (m) months[m[1]] = await readMonth(storage, key);
   }
-  return [200, { months }];
+  const feedback = await listFeedback(storage, now);
+  const errors = await errorsSince(storage, new Date(now - 30 * 864e5).toISOString().slice(0, 10));
+  return [200, { months, feedback, errors }];
 }
