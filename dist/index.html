@@ -6,6 +6,8 @@
 <!-- The browser enforces this list: the app can only talk to itself and the hosts under connect-src, and only when you use those features. build.mjs removes the hosts of parked features (src/features.js). -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://lichess.org https://cdn.jsdelivr.net https://visuallychessran8pg5t-sync.functions.fnc.fr-par.scw.cloud; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
+<!-- other names of the app and the old address go to visuallychess.org before anything shows (src/address.js) -->
+<script src="redirect.js"></script>
 <title>visuallychess</title>
 <link rel="icon" href="knight-192.png">
 <link rel="apple-touch-icon" href="knight-180.png">
@@ -998,6 +1000,23 @@
     <div class="guide-body" id="guide-body"></div>
     <p class="guide-tip">The <b>?</b> at the top of each page shows its guide again.</p>
     <div class="guide-acts"><button type="button" class="primary" id="guide-ok">Got it</button><button type="button" class="link" id="guide-off">Don't show page guides</button></div>
+  </div>
+</div>
+<!-- Shown on the old address (visuallychess.statichost.page) when results are stored there: they belong
+     to that address, so say how to take them to visuallychess.org (main.js showMoved, src/address.js) -->
+<div class="moved" id="moved" role="dialog" aria-modal="true" aria-labelledby="moved-title" hidden>
+  <div class="box">
+    <h2 id="moved-title">visuallychess has moved</h2>
+    <p>The app now lives at <b>visuallychess.org</b>. Your progress is kept per web address, so the results on this one don't come along by themselves.</p>
+    <p id="moved-synced" hidden></p>
+    <p id="moved-file">To take them along, save a backup file here. Then, on visuallychess.org, open Settings → Backup &amp; other devices → Open backup file, and choose <b>Merge</b>.</p>
+    <p id="moved-app" hidden>This installed app keeps opening the old address. Install visuallychess again from visuallychess.org (Home → Use visuallychess as an app), then remove this one.</p>
+    <div class="actions wrap">
+      <button type="button" id="moved-save">Save backup file</button>
+      <button type="button" id="moved-go" class="primary">Go to visuallychess.org</button>
+    </div>
+    <div id="moved-msg" class="feedback" role="status"></div>
+    <p class="small moved-later"><button type="button" id="moved-later" class="link">Stay here for now</button></p>
   </div>
 </div>
 <script src="app.js"></script>

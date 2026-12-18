@@ -10,6 +10,9 @@ How this file works (read by tools/changelog.mjs; build.mjs puts it in the app, 
   release` turns "## Next" into today's version.
 -->
 
+## Next
+- New address: visuallychess.org. The old address sends you there, and if you have progress stored on it, it first shows how to take it along (a backup file, or logging in with Lichess).
+
 ## 2026.12.18.3
 - Page guides: no popup on the Settings page, and none while you're logged in with Lichess (the ? still shows them, and Settings → Page guides brings them back).
 

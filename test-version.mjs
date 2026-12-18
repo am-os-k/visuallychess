@@ -11,7 +11,7 @@ import { join, extname } from 'node:path';
 import { readChangelog, parseChangelog, release, compareVersions } from './tools/changelog.mjs';
 
 const URL = 'http://localhost:8765/';
-const BETA = 'https://am-os-k.github.io/visuallychess/', LIVE = 'https://visuallychess.statichost.page/';
+const BETA = 'https://am-os-k.github.io/visuallychess/', LIVE = 'https://visuallychess.org/';
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 let failures = 0;
 const check = (ok, msg, extra = '') => { console.log(`${ok ? 'PASS' : 'FAIL'} ${msg}${extra ? ' — ' + extra : ''}`); if (!ok) failures++; };
@@ -121,7 +121,7 @@ check(next.length === log.next.length && (log.next.length === 0 || next[0] === l
 await page.click('#adv-box > summary'); await wait(150);
 check(await visible('#beta-leave') && !(await visible('#beta-try')), 'the beta\'s Advanced: "Back to the normal version"');
 await page.click('#beta-leave'); await wait(150);
-check(/normal version/.test(await text('#beta-pop-title')) && /statichost\.page/.test(await text('#beta-pop-text')), 'going back asks first and names the normal address');
+check(/normal version/.test(await text('#beta-pop-title')) && /visuallychess\.org/.test(await text('#beta-pop-text')), 'going back asks first and names the normal address');
 await page.click('#beta-pop-go');
 await page.waitForFunction((u) => location.href.startsWith(u), { timeout: 10000 }, LIVE).catch(() => {});
 check(page.url().startsWith(LIVE), '"Go to the normal version" goes to the normal address', page.url());

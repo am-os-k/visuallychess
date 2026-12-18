@@ -73,6 +73,10 @@ copyFileSync('node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.wasm', `d
 await esbuild.build({ entryPoints: ['src/stockfish-boot.js'], bundle: true, minify: true, format: 'iife',
   target: 'es2020', outfile: 'dist/stockfish-boot.js', legalComments: 'eof',
   define: { __STOCKFISH_CDN__: JSON.stringify(stockfish.cdn ? { cdn: stockfish.cdn, sha256: stockfish.sha256 } : null) } });
+// redirect.js: first thing in <head>, sends other names of the app (www, .com, typos) and an empty old
+// address to visuallychess.org (src/address.js)
+await esbuild.build({ entryPoints: ['src/redirect.js'], bundle: true, minify: true, format: 'iife',
+  target: 'es2020', outfile: 'dist/redirect.js', legalComments: 'eof' });
 // lichess-login.html, where Lichess sends you back after "Log in with Lichess" (src/lichess.js)
 await esbuild.build({ entryPoints: ['src/login-page.js'], bundle: true, minify: true, format: 'iife',
   target: 'es2020', outfile: 'dist/lichess-login.js', legalComments: 'eof' });

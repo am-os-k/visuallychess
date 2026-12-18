@@ -33,6 +33,7 @@ import { KEY_META, loadMeta, saveMeta, backupFileName, canShareFile, shareFirst,
 import { $, esc, ratingsOff } from './util.js';
 import { initRelease, VERSION, isBeta } from './release.js';
 import { initCounter, played, countingOff, setCountingOff } from './counter.js';
+import { addressKind, homeUrl } from './address.js';
 
 // ?test=1 in the address switches test features on for this browser, ?test=0 off (src/features.js)
 try {
@@ -214,7 +215,7 @@ const sync = createSync({
     if (l.length !== (settings.savedLines || []).length) { settings.savedLines = l; saveSettings(); }
     return got;
   },
-  onChange: () => { if (currentTab === 'settings') { renderAccount(); renderBackup(); } },
+  onChange: () => { if (currentTab === 'settings') { renderAccount(); renderBackup(); } movedRender?.(); },
 });
 // Another tab of the app saved progress: merge it in, so neither tab overwrites the other's results.
 window.addEventListener('storage', (e) => {
@@ -1528,7 +1529,7 @@ async function saveBackup(how) {   // 'auto': share sheet on phones, a download 
   let where = 'download';
   try {
     if (how === 'share' || shareFirst()) {
-      if (!(await shareFile(text, name))) { bkMsg('Not saved: the share sheet was closed.'); return; }
+      if (!(await shareFile(text, name))) { bkMsg('Not saved: the share sheet was closed.'); return false; }
       where = 'share';
     } else downloadFile(text, name);
   } catch {
@@ -1539,6 +1540,7 @@ async function saveBackup(how) {   // 'auto': share sheet on phones, a download 
   saveMeta(meta);
   bkMsg(where === 'share' ? `Backup sent (${name}, ${size}).` : `Saved ${name} (${size}) to your downloads.`, 'good');
   renderBackup(); renderBackupNotice();
+  return true;
 }
 
 let pending = null;   // an opened backup waiting for Merge / Replace
@@ -2322,6 +2324,8 @@ async function keepForOffline(url) {
 }
 
 async function init() {
+  if (window.__vcLeaving) return;   // redirect.js is taking this page to visuallychess.org
+  if (addressKind(location.hostname) === 'old' && !movedNotice()) return;
   registerOffline();
   renderFilterNote();
   bind();
@@ -2351,6 +2355,52 @@ async function init() {
   keepStorage().then((ok) => { storageKept = ok; });
   await before;
   if (isOn('lichessLogin')) syncAndSay();   // what the other devices added while this one was closed
+}
+// The old address (src/address.js). Results stored here belong to it and don't move to
+// visuallychess.org by themselves, so the page says how to take them along before anything else;
+// with nothing to take, it just goes. "Stay here for now" lasts until this tab is closed.
+const KEY_MOVED_LATER = 'bt.movedLater';   // sessionStorage
+let movedRender = null;   // while the screen is up: redraw it when the sync state changes
+function movedNotice() {
+  if (resultsTotal() + (settings.savedLines || []).length === 0) { location.replace(homeUrl()); return false; }
+  try { if (sessionStorage.getItem(KEY_MOVED_LATER)) return true; } catch { /* storage off */ }
+  const synced = () => isOn('lichessLogin') && !!loadAuth() && sync.state.configured && sync.state.on;
+  // logged in and the last sync went through: a Lichess login on the new address brings the results
+  // back; otherwise (also when the sync failed) the backup file is the way
+  const render = () => {
+    if ($('moved').hidden && movedRender) return;
+    const on = synced(), { at, err } = sync.state, ok = on && !err;
+    const who = on ? `You're logged in with Lichess as ${loadAuth().username}` : '';
+    $('moved-synced').hidden = !on;
+    $('moved-synced').textContent = !on ? '' : ok
+      ? `${who}, and your results are synced${at ? ` (last sync: ${ago(at)})` : ''}. Log in with Lichess on visuallychess.org and they come back there.`
+      : `${who}, but the last sync didn't go through, so save a backup file to be safe.`;
+    $('moved-file').hidden = ok;
+    $('moved-app').hidden = !isInstalledApp();
+    $('moved-save').classList.toggle('primary', !ok);
+    $('moved-go').classList.toggle('primary', ok);
+  };
+  const msg = (t, kind = '') => { const m = $('moved-msg'); m.textContent = t; m.className = `feedback ${kind}`.trim(); };
+  $('moved-save').onclick = async () => {
+    if (!(await saveBackup('auto'))) { msg('Not saved: the share sheet was closed.', 'bad'); return; }
+    msg('Saved. On visuallychess.org: Settings → Backup & other devices → Open backup file → Merge.', 'good');
+    $('moved-save').classList.remove('primary');
+    $('moved-go').classList.add('primary');
+  };
+  $('moved-go').onclick = async () => {
+    // logged in: send the newest results first (at most a few seconds), so they are there to come back
+    if (synced()) { msg('Syncing your latest results…'); await Promise.race([sync.now().catch(() => {}), new Promise((r) => setTimeout(r, 5000))]); }
+    location.href = homeUrl({ pathname: '/', search: '', hash: '' });
+  };
+  $('moved-later').onclick = () => {
+    try { sessionStorage.setItem(KEY_MOVED_LATER, '1'); } catch { /* storage off */ }
+    $('moved').hidden = true;
+  };
+  render();
+  movedRender = render;
+  $('moved').hidden = false;
+  $('moved-go').focus();
+  return true;
 }
 // Results saved before 9 December 2026 (or read from an old backup) take their RD, themes and game
 // length from the puzzle file, once: everything since stores them in the result itself, so Stats,

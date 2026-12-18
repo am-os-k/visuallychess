@@ -6,8 +6,9 @@
 // beta has its own progress: Lichess sync or a backup file brings it along. Which copy this is follows
 // from the address (isBeta), so the same build serves both.
 import { $, esc } from './util.js';
+import { HOME } from './address.js';
 
-export const LIVE_URL = 'https://visuallychess.statichost.page/';
+export const LIVE_URL = `https://${HOME}/`;   // the normal version (src/address.js)
 export const BETA_URL = 'https://am-os-k.github.io/visuallychess/';
 export const VERSION = typeof __VERSION__ !== 'undefined' ? __VERSION__ : 'dev';
 const CHANGES = typeof __CHANGES__ !== 'undefined' ? __CHANGES__ : { next: [], versions: [] };

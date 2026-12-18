@@ -361,6 +361,23 @@ own: the live devices it syncs with would have to download everything again.
 A rollback brings back the code, not stored progress: it only matters when a version changed how
 progress is stored (`MODEL`), which the tests guard.
 
+**The address (December 2026): visuallychess.org.** The registrar's DNS points every name at the statichost site
+(root: ALIAS `visuallychess.statichost.page.`, `www`: CNAME to the same), and each name is added under the site's
+Settings → Domains (HTTPS comes by itself): visuallychess.org is "Primary", www.visuallychess.org gets statichost's
+"Redirect 301". Leave "Redirect to primary" next to `visuallychess.statichost.page` off: a redirect by the server
+would come before the page could offer to take results along. The page sorts the names out itself (`src/address.js`):
+- `src/redirect.js`, the first script in `<head>`, sends other names (www, .com, typos; listed one by one, since
+  previews run on other `.com` hosts) to the same page on visuallychess.org before anything shows, in case a
+  name reaches the site without statichost's redirect;
+- the old address `visuallychess.statichost.page` goes there too when nothing is stored on it; with results or
+  saved opening lines it shows "visuallychess has moved" (main.js `movedNotice`): save a backup file, or log in
+  with Lichess on the new address (results come back through sync), then Go. "Stay here for now" lasts per tab.
+- `lichess-login.html` never moves: a login finishes on the address it started on.
+- The sync function's `ALLOWED_ORIGINS` lists the old and the new address (and the beta's). Lichess needs nothing:
+  the login sends Lichess back to whatever address the app runs on. The beta's "Back to the normal version" opens
+  visuallychess.org (`LIVE_URL` in `src/release.js`).
+- Tested by `test-domain.mjs` (answers the browser's requests for these hosts from `dist/`, no server needed).
+
 ## Looking back after a puzzle or game
 
 `src/analysis.js` turns a board into an analysis board when a puzzle, endgame/drill, Maia game or miniature

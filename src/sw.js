@@ -6,7 +6,7 @@
 // data cache itself when it first needs it (src/puzzlestore.js), and the engines go in when first used.
 // The small puzzle index is part of the shell, so the app starts offline.
 const SHELL_CACHE = 'bt-shell-__BUILD__', DATA_CACHE = 'bt-data';
-const SHELL = ['./', 'index.html', 'app.js', 'app.css', 'manifest.webmanifest', 'knight-192.png', 'knight-512.png',
+const SHELL = ['./', 'index.html', 'redirect.js', 'app.js', 'app.css', 'manifest.webmanifest', 'knight-192.png', 'knight-512.png',
   'knight-180.png', 'openings.json', 'stockfish-19-lite-single.js', 'stockfish-boot.js', 'maia-worker.js', '__PUZZLE_INDEX__'].concat(/*EXTRA_SHELL*/[]);   // + files of features that are switched on (build.mjs)
 // every puzzle file of this version (build.mjs; the endgame trainer's position parts too): files of
 // older versions are deleted from the data cache
