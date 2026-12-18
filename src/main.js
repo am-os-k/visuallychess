@@ -2030,7 +2030,8 @@ function bind() {
     puzzles: () => RUNS, seen: () => ({ has: (id) => seen.has(id) || seenB.has(id) }),
     weight: (p) => store.weight(p), more: () => refillRuns(true) });
   installUI = initInstall();
-  guideUI = initGuide({ settings, save: () => save(KEY_S, settings), saveChoice: saveSettings });
+  guideUI = initGuide({ settings, save: () => save(KEY_S, settings), saveChoice: saveSettings,
+    loggedIn: () => isOn('lichessLogin') && !!loadAuth() });
   // the ? on each page: its guide again
   for (const b of document.querySelectorAll('.guide-btn')) b.onclick = () => guideUI.open(currentTab);
   $('guide-reset').onclick = () => {

@@ -10,6 +10,9 @@ How this file works (read by tools/changelog.mjs; build.mjs puts it in the app, 
   release` turns "## Next" into today's version.
 -->
 
+## Next
+- Page guides: no popup on the Settings page, and none while you're logged in with Lichess (the ? still shows them, and Settings → Page guides brings them back).
+
 ## 2026.12.18.2
 - Privacy: the app now counts anonymously how much it is used (once a day, no ID and no IP address kept). See Settings → Privacy.
 

@@ -2,7 +2,10 @@
 // on that page's own settings. They replaced the one-line tips at the top of the pages. The ? button
 // on each page (class guide-btn) opens its guide again, and Settings has a button that shows them all
 // again. Home has none: its cards explain the sections.
-// settings.guides = { off: true once "Don't show page guides" is pressed, seen: { train: 1, … } }.
+// No guide opens by itself on Settings, nor anywhere for someone logged in with Lichess (they have
+// used the app before, on another device or address), unless they asked for the guides again there.
+// settings.guides = { off: true once "Don't show page guides" is pressed, seen: { train: 1, … },
+// again: true after Settings → "Show the page guides again" (then logged in too) }.
 import { $ } from './util.js';
 
 const SLIDERS = '<svg class="inline-ico" viewBox="0 0 24 24" width="16" height="16" aria-label="settings icon" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h9.5M18.5 7H20M4 17h1.5M10.5 17H20"/><circle cx="16" cy="7" r="2.5"/><circle cx="8" cy="17" r="2.5"/></svg>';
@@ -92,7 +95,10 @@ export const GUIDES = {
  *  section's settings (main.js setTune). */
 export const guideHtml = (key) => GUIDES[key]?.body() || '';
 
-/** ctx: { settings, save() (plain save, for the seen marks), saveChoice() (a choice of the user) }.
+const NO_AUTO = new Set(['settings']);   // pages whose guide opens only from their ?
+
+/** ctx: { settings, save() (plain save, for the seen marks), saveChoice() (a choice of the user),
+ *  loggedIn() (logged in with Lichess) }.
  *  Browsers driven by test software (navigator.webdriver) get no guides by themselves, so the tests
  *  of other features aren't covered by a popup; the ? buttons still work there. */
 export function initGuide(ctx) {
@@ -128,7 +134,8 @@ export function initGuide(ctx) {
   // A page was opened: its guide, if this browser hasn't had it yet
   function pageShown(key) {
     const st = state();
-    if (st.off || st.seen[key] || !GUIDES[key] || navigator.webdriver) return;
+    if (st.off || st.seen[key] || !GUIDES[key] || NO_AUTO.has(key) || navigator.webdriver) return;
+    if (!st.again && ctx.loggedIn?.()) return;
     if (!pop.hidden) return;   // one at a time
     st.seen[key] = 1;
     ctx.save();
@@ -136,7 +143,7 @@ export function initGuide(ctx) {
   }
   function turnOff() { state().off = true; ctx.saveChoice(); close(); }
   // Settings → Page guides: each page shows its guide again the next time you open it
-  function reset() { const st = state(); st.off = false; st.seen = {}; ctx.saveChoice(); }
+  function reset() { const st = state(); st.off = false; st.seen = {}; st.again = true; ctx.saveChoice(); }
 
   // The page behind may still move the focus (a puzzle that starts puts it in its move box): keep it
   // in the popup, and give it to that element once the popup closes.

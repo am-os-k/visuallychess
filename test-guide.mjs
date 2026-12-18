@@ -1,5 +1,5 @@
 // Page guides (src/guide.js): a popup the first time a page opens in this browser (not Home, whose
-// cards explain it), the ? on every page, "Don't show page guides", Settings → "Show the page guides
+// cards explain it, nor Settings, nor for someone logged in with Lichess), the ? on every page, "Don't show page guides", Settings → "Show the page guides
 // again", the "Explanation" fold in each section's settings, and no old one-line tips.
 // Browsers driven by test software get no guides by themselves (navigator.webdriver), so this test
 // hides that flag to see what a visitor sees.
@@ -14,11 +14,14 @@ const errors = [];
 const PHONE = { width: 390, height: 700, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
 const DESK = { width: 1280, height: 860 };
 
-async function open(vp, visitor = true) {
+let page2;
+// before: localStorage entries put in place before the first load
+async function open(vp, visitor = true, before = null) {
   const ctx = await b.createBrowserContext();
   const page = await ctx.newPage();
   page.on('pageerror', (e) => errors.push(String(e)));
   await page.setViewport(vp);
+  if (before) await page.evaluateOnNewDocument((st) => { if (!sessionStorage.getItem('seeded')) { for (const [k, v] of Object.entries(st)) localStorage.setItem(k, v); sessionStorage.setItem('seeded', '1'); } }, before);
   if (visitor) await page.evaluateOnNewDocument(() => { Object.defineProperty(Navigator.prototype, 'webdriver', { get: () => false, configurable: true }); });
   await page.goto('http://localhost:8765/', { waitUntil: 'networkidle0' });
   await page.waitForFunction(() => window.__bt && window.__bt.guide);
@@ -143,7 +146,7 @@ const PAGES = { train: 'Visualisation tactics', opening: 'Opening visualisation'
 for (const [tab, title] of Object.entries(PAGES)) {
   await go(page, tab);
   g = await guide(page);
-  check(g.open && g.title === title, `phone, ${tab}: its guide by itself`, g.title);
+  if (tab !== 'settings') check(g.open && g.title === title, `phone, ${tab}: its guide by itself`, g.title);
   if (g.open) { await page.click('#guide-ok'); await wait(80); }
   check(await askHelp(page), `phone, ${tab}: a ? on the page`);
   g = await guide(page);
@@ -172,6 +175,24 @@ for (const [tab, sec] of [['train', 'train'], ['opening', 'train'], ['blind', 't
   check(f && f.sum === 'Explanation' && f.open && f.last && f.text.length > 100 && f.text === pop,
     `${tab} settings: an Explanation fold at the bottom with the guide's text`, f && `${f.sum} ${f.open} last ${f.last} ${f.text.slice(0, 50)}`);
 }
+// Settings: its guide only from its ?
+page2 = await open(DESK);
+await go(page2, 'settings');
+check(!(await guide(page2)).open, 'Settings: no guide by itself');
+check(await askHelp(page2) && (await guide(page2)).title === 'Settings', 'Settings: its ? still opens it');
+await page2.close();
+
+// logged in with Lichess: no guide by itself, unless asked for again in Settings
+page2 = await open(DESK, true, { 'bt.v1.lichess': JSON.stringify({ token: 'test-token', username: 'tester', id: 'tester', at: Date.now(), checked: Date.now() }) });
+await go(page2, 'train');
+check(!(await guide(page2)).open, 'logged in: no guide by itself');
+check(await askHelp(page2) && (await guide(page2)).title === 'Visualisation tactics', 'logged in: the ? still works');
+await page2.click('#guide-ok'); await wait(80);
+await go(page2, 'settings'); await page2.click('#guide-reset'); await wait(80);
+await go(page2, 'endgames');
+check((await guide(page2)).title === 'Endgames' && (await guide(page2)).open, 'logged in, after "Show the page guides again": they show');
+await page2.close();
+
 // Home, About and the install page explain themselves
 for (const tab of ['home', 'about', 'install']) {
   await go(page, tab);
