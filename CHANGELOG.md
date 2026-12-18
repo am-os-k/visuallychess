@@ -10,7 +10,7 @@ How this file works (read by tools/changelog.mjs; build.mjs puts it in the app, 
   release` turns "## Next" into today's version.
 -->
 
-## Next
+## 2026.12.18.4
 - New address: visuallychess.org. The old address sends you there, and if you have progress stored on it, it first shows how to take it along (a backup file, or logging in with Lichess).
 
 ## 2026.12.18.3
