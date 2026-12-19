@@ -101,6 +101,11 @@ for (const [ua, os, name, width] of [[IPHONE, 'ios', 'iPhone', 390], [ANDROID, '
   await page.evaluate(() => window.__bt.showTab('install'));
   const first = await page.$eval('#inst-list > details', (d) => ({ os: d.dataset.os, open: d.open }));
   check(first.os === os && first.open, `${name}: its section first and open`, first.os);
+  if (os === 'mac') {
+    const mac = await page.$eval('#inst-list > details[data-os="mac"]', (d) => d.textContent);
+    check(['Safari', 'Chrome', 'Edge', 'Brave', 'Firefox'].every((w) => mac.includes(w)) && /Firefox can't install/.test(mac),
+      'Mac: steps for Safari, Chrome, Edge and Brave, and a note that Firefox can\'t install it');
+  }
   await page.browserContext().close();
 }
 const { deviceOs } = await import('./src/install.js');

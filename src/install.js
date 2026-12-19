@@ -1,7 +1,7 @@
 // Home → "Use visuallychess as an app" (#pane-install): how to install the web app on each system.
-// This device's section moves to the top and opens. Chrome and Edge (computers and Android) also
-// get a one-step Install button: they hand the page a beforeinstallprompt event to show their own
-// install dialog with. Safari and Firefox have no such event, so there only the steps show.
+// This device's section moves to the top and opens. Chrome, Edge and Brave (computers and Android)
+// also get a one-step Install button: they hand the page a beforeinstallprompt event to show their
+// own install dialog with. Safari and Firefox have no such event, so there only the steps show.
 import { $ } from './util.js';
 import { isInstalledApp } from './lichess.js';
 

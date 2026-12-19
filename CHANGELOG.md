@@ -10,6 +10,9 @@ How this file works (read by tools/changelog.mjs; build.mjs puts it in the app, 
   release` turns "## Next" into today's version.
 -->
 
+## Next
+- Use visuallychess as an app: steps for Brave on a Mac and on Windows, and a note that Firefox on a Mac can't install it (use Safari, Chrome, Edge or Brave instead).
+
 ## 2026.12.18.5
 - When every puzzle of a mode is downloaded and you're running out of new ones near your rating, the app now tells us (just the mode and rating), so we can add puzzles there.
 
