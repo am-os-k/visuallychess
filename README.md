@@ -329,28 +329,43 @@ checks the format (the tests do too).
 
 **Tests before every push.** `npm test` (`run-tests.mjs`) runs the whole suite against the built `dist/`
 (about 12-15 minutes; a failed file runs once more and counts as flaky if it then passes; output in
-`test-logs/`). GitHub runs the same on every push (`.github/workflows/tests.yml`, free for public
-repositories) and shows ✓ or ✗ next to the commit. The repository rule "main needs tests" (Settings → Rules →
-Rulesets: branch `main`, "Require status checks to pass" with the check `tests`, plus "Block force pushes")
-makes main refuse a commit that hasn't passed. So going live is:
-1. on the feature branch, rebased on main: `node tools/changelog.mjs release` (turns `## Next` into today's
-   version), `node build.mjs`, commit, push the branch;
-2. wait for ✓ on GitHub (or run `npm test` first to know sooner);
-3. move main to that same commit (`git push origin <branch>:main`, a fast-forward). statichost publishes
-   it, and `.github/workflows/release.yml` tags it (`v2026.12.17`) with a GitHub release of its lines.
+`test-logs/`). GitHub runs the same check, named `tests`, on every push (`.github/actions/suite`, used by
+`tests.yml` on every branch and by `beta.yml` on beta; free for public repositories) and shows ✓ or ✗ next to
+the commit. The repository rule "main needs tests" (Settings → Rules → Rulesets: default branch, "Require
+status checks to pass" with the check `tests`, plus "Block force pushes") makes main refuse a commit that
+hasn't passed.
 
-**The beta version.** The `beta` branch is published on GitHub Pages at
-<https://am-os-k.github.io/visuallychess/> after its tests pass (`.github/workflows/beta.yml`, the
-committed `dist/` as it is). Settings → Advanced (closed until tapped) has "Try the beta version", which
-warns first and then opens that address; the beta has an orange stripe, a "beta" mark and "Back to the
-normal version" (`src/release.js`: which copy it is follows from the address, so the same build serves
-both). Progress belongs to the address, so it comes along through Lichess sync or a backup file. To put a
-feature on the beta: `git checkout beta && git merge <feature-branch>` (on conflicts in `dist/`, rebuild
-with `node build.mjs` rather than merging by hand), commit, push `beta`. Now and then reset `beta` to main
-plus the features still in testing. One-time setup: Settings → Pages → Source "GitHub Actions"; Settings →
-Environments → github-pages → Deployment branches: add `beta`; and the sync function's `ALLOWED_ORIGINS`
-(Scaleway) gets `https://am-os-k.github.io`. The beta must not raise `MODEL` (progress-model.js) on its
-own: the live devices it syncs with would have to download everything again.
+**Beta first, live in batches (since 19 December 2026, Amos's wish).** The `beta` branch is published on
+GitHub Pages at <https://am-os-k.github.io/visuallychess/> after its tests pass (`.github/workflows/beta.yml`,
+the committed `dist/` as it is). Live (main, statichost) only ever moves to a commit the beta already has, so
+the beta is never behind live, and `beta` is always main plus the features waiting for a release (a straight
+line on top of main).
+1. **A feature that passed its preview** (Amos said OK) goes to the beta, not to live: rebase the feature
+   branch on `beta`, add its plain-words line under `## Next` in `CHANGELOG.md` (keep the other lines there),
+   `node build.mjs` (rebuild, never merge `dist/` by hand), commit, push the branch, wait for ✓ `tests`, then
+   fast-forward beta: `git push origin <sha>:beta`. Don't run `changelog.mjs release` for this.
+2. **A release** (Amos taps Release on the card that lists `node tools/changelog.mjs next`): on `beta`,
+   `node tools/changelog.mjs release` (`## Next` becomes today's version), `node build.mjs`, commit
+   "Version …", push beta, wait for ✓ `tests` on that commit (beta.yml), then `git push origin <sha>:main`
+   (a fast-forward). statichost publishes it, and `release.yml` tags it (`v2026.12.19`) with a GitHub
+   release of its lines. Then republish the claude.ai live preview from main.
+3. **An urgent fix** for live, only when Amos asks for it: a branch from main with its own version
+   (`## Next` + `release`), ✓ `tests`, fast-forward main, then rebase `beta` onto the new main (push it
+   with `--force-with-lease`) so the beta has the fix too.
+4. **A feature dropped from the beta** before a release: `git revert` it on beta (and remove its `## Next`
+   line), so the next release doesn't carry it.
+
+Changes that visitors don't see (tests, tools, workflows, the README) take the same road, without a
+`## Next` line: on to the beta, then live with the next release.
+
+Settings → Advanced (closed until tapped) has "Try the beta version", which warns first and then opens the
+beta's address; the beta has an orange stripe, a "beta" mark, "In the beta" in What's new and "Back to the
+normal version" (`src/release.js`: which copy it is follows from the address, so the same build serves both).
+Progress belongs to the address, so it comes along through Lichess sync or a backup file. One-time setup
+(done 2026-12-17): Settings → Pages → Source "GitHub Actions"; Settings → Environments → github-pages →
+Deployment branches: `beta`; the sync function's `ALLOWED_ORIGINS` (Scaleway) has `https://am-os-k.github.io`.
+The beta must not raise `MODEL` (progress-model.js) on its own: the live devices it syncs with would have to
+download everything again.
 
 **Rolling back.** If a version that went live is broken:
 1. right away, without any code: statichost dashboard → the site → its builds → "Publish this build" next

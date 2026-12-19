@@ -51,7 +51,7 @@ export function initRelease({ synced, saveBackup, go = openAddress }) {
   // Version
   const v = VERSION;   // the date it went live: 2026.12.17
   $('ver-line').innerHTML = beta
-    ? `<b>Beta version</b>, built ${esc(buildTime(BUILD))}: version ${esc(v)} plus the changes under “In the beta”.`
+    ? `<b>Beta version</b>, built ${esc(buildTime(BUILD))}: ${CHANGES.next.length ? `version ${esc(v)} plus the changes under “In the beta”` : `the same as version ${esc(v)}, with nothing new yet`}.`
     : `Version <b>${esc(v)}</b>`;
   const block = (title, items, cls = '') => `<div class="ver-item ${cls}"><h3>${esc(title)}</h3><ul>${items.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>`;
   $('ver-list').innerHTML = [

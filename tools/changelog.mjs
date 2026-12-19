@@ -1,7 +1,8 @@
 // CHANGELOG.md → the app's version number and its "What's new" list (Settings → Version).
 //   node tools/changelog.mjs            show the version and the lines that build.mjs puts in the app
 //   node tools/changelog.mjs check      check the file's format (exit 1 on a mistake)
-//   node tools/changelog.mjs release    turn "## Next" into today's version (UTC), just before a push to main
+//   node tools/changelog.mjs next       the lines under "## Next": what the beta has that live doesn't yet
+//   node tools/changelog.mjs release    turn "## Next" into today's version (UTC): the release commit on beta
 // build.mjs imports readChangelog(); the GitHub workflow uses `version` to tag each live version.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -88,6 +89,10 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     const r = release(text);
     writeFileSync(FILE, r.text);
     console.log(`CHANGELOG.md: "## Next" is now version ${r.version}`);
+  } else if (cmd === 'next') {
+    // what is on the beta and not live yet (the release card)
+    const c = parseChangelog(text);
+    console.log(c.next.length ? c.next.map((x) => `- ${x}`).join('\n') : 'nothing under "## Next"');
   } else if (cmd === 'notes') {
     // the changes of one version as Markdown (the GitHub release text)
     const v = process.argv[3] || readChangelog().version;

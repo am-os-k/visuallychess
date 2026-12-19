@@ -1,0 +1,32 @@
+# The whole test suite, as one step for the workflows (tests.yml on every branch, beta.yml on beta):
+# Node, packages, Chrome's screenshot folder, the CHANGELOG.md check, run-tests.mjs, and the test
+# output as a download when something fails. Run it after actions/checkout.
+name: test suite
+description: npm ci, the CHANGELOG.md check and run-tests.mjs
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 22
+        cache: npm
+    - shell: bash
+      run: npm ci --no-audit --no-fund
+    - name: Chrome and the folder for screenshots
+      shell: bash
+      run: |
+        test -x /usr/bin/google-chrome && /usr/bin/google-chrome --version
+        sudo mkdir -p /home/claude/shots && sudo chown -R "$USER" /home/claude
+    - name: CHANGELOG.md
+      shell: bash
+      run: node tools/changelog.mjs check
+    - name: Test suite
+      shell: bash
+      run: node run-tests.mjs
+    - name: Test output
+      if: failure()
+      uses: actions/upload-artifact@v4
+      with:
+        name: test-logs
+        path: test-logs/
+        retention-days: 14
