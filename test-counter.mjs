@@ -108,7 +108,7 @@ check(/counts anonymously/.test(await page.$eval('#privacy-box', (e) => e.textCo
   'Settings → Privacy says what is counted');
 check(!/no cookies, analytics/.test(await page.$eval('#privacy-box', (e) => e.textContent)), 'Privacy no longer says "no analytics"');
 check(/counts anonymously how much it is used/.test(await page.$eval('#pane-about', (e) => e.textContent)), 'About mentions the count');
-await page.$eval('#adv-box', (e) => { e.open = true; });
+await page.$eval('#advanced-box', (e) => { e.open = true; });
 check(await page.$eval('#set-nocount', (e) => !!(e.offsetWidth || e.offsetHeight) && !e.checked), 'Settings → Advanced: "Don\'t count this device", off');
 await page.click('#set-nocount'); await wait(100);
 check(await page.evaluate(() => localStorage.getItem('bt.v1.nocount')) === '1', 'switched on: kept on this device');
@@ -121,7 +121,7 @@ await page.click('#btn-solution'); await wait(200);
 await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide'))); await wait(300);
 check(counts().length === n1, 'with "Don\'t count this device": nothing sent at all');
 await page.evaluate(() => window.__bt.showTab('settings'));
-await page.$eval('#adv-box', (e) => { e.open = true; });
+await page.$eval('#advanced-box', (e) => { e.open = true; });
 check(await page.$eval('#set-nocount', (e) => e.checked), 'the switch shows it is on');
 await page.click('#set-nocount');
 await page.reload({ waitUntil: 'networkidle0' }); await ready(page); await wait(400);
@@ -198,7 +198,7 @@ await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide
 check(!(await cstate()).low && counts().slice(nb).every((x) => !x.body.low), 'the same mode at most once a day');
 await page.evaluate(() => { const s = JSON.parse(localStorage.getItem('bt.v1.count')); s.lowDone.d = '2000-01-01'; localStorage.setItem('bt.v1.count', JSON.stringify(s)); });
 await page.evaluate(() => window.__bt.showTab('settings')); await wait(100);
-await page.$eval('#adv-box', (e) => { e.open = true; });
+await page.$eval('#advanced-box', (e) => { e.open = true; });
 await page.click('#set-nocount'); await wait(100);
 await page.evaluate(() => window.__bt.showTab('blind')); await wait(300);
 await nextBlind();

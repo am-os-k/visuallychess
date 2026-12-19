@@ -30,6 +30,20 @@ check(parseChangelog('## 2026.12.17\n- a\n## 2026.12.18\n- b\n').problems.length
 check(parseChangelog('## 2026.12.17\n- a\n## Next\n- b\n').problems.length === 1, 'check: Next below a version is a mistake');
 check(parseChangelog('## 17 Dec\n- a\n').problems.length >= 1, 'check: a heading that is not a version is a mistake');
 
+// --- names that ad blockers hide ----------------------------------------------------------------
+// uBlock Origin, AdBlock and Brave use EasyList, which hides any element with id or class "adv-box",
+// "ad-banner", "sponsor-box" and thousands like them on every site: Settings → Advanced was invisible
+// in Firefox with uBlock Origin while it was called adv-box (December 2026). So no id or class in the
+// page or the stylesheet may start with these words.
+const AD_WORDS = /^(ad|ads|adv|advert|advertisement|sponsor|sponsored|banner|promo|promoted)([-_]|$)/i;
+const names = new Set();
+const page0 = readFileSync('index.html', 'utf8'), css0 = readFileSync('src/app.css', 'utf8');
+for (const m of page0.matchAll(/\bid="([^"]+)"/g)) names.add(m[1]);
+for (const m of page0.matchAll(/\bclass="([^"]+)"/g)) m[1].split(/\s+/).forEach((c) => names.add(c));
+for (const m of css0.replace(/url\([^)]*\)|"[^"]*"/g, '').matchAll(/(?<![\w-])[.#]([A-Za-z_][\w-]*)/g)) names.add(m[1]);
+const adLike = [...names].filter((n) => AD_WORDS.test(n));
+check(adLike.length === 0, 'no id or class that ad blockers hide (adv-…, ad-…, banner…)', adLike.join(', '));
+
 // --- the app ----------------------------------------------------------------------------------
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.wasm': 'application/wasm',
   '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.onnx': 'application/octet-stream' };
@@ -71,8 +85,8 @@ const items = await page.$$eval('#ver-list .ver-item', (els) => els.map((e) => e
 check(items.length === log.versions.length && items[0].startsWith(log.version), "What's new lists the latest versions, newest first", items.slice(0, 3).join(' | '));
 check(await page.$$eval('#ver-list .ver-next', (e) => e.length) === 0, 'the normal version never shows the "Next" changes');
 check(!(await visible('#beta-tag')) && !(await page.evaluate(() => document.documentElement.classList.contains('is-beta'))), 'no beta mark on the normal version');
-check(!(await page.$eval('#adv-box', (e) => e.open)) && !(await visible('#beta-try')), 'Advanced is closed: its button is hidden');
-await page.click('#adv-box > summary'); await wait(150);
+check(!(await page.$eval('#advanced-box', (e) => e.open)) && !(await visible('#beta-try')), 'Advanced is closed: its button is hidden');
+await page.click('#advanced-box > summary'); await wait(150);
 check(await visible('#beta-try') && !(await visible('#beta-leave')), 'a tap opens Advanced: "Try the beta version"');
 
 // the warning
@@ -96,7 +110,7 @@ check(asked.length === 0, 'nothing has left for the beta yet');
 await page.setViewport({ width: 390, height: 740, isMobile: true, hasTouch: true });
 await page.waitForFunction(() => window.__bt); await wait(300);
 await openSettings();
-if (!(await page.$eval('#adv-box', (e) => e.open))) { await page.tap('#adv-box > summary'); await wait(150); }
+if (!(await page.$eval('#advanced-box', (e) => e.open))) { await page.tap('#advanced-box > summary'); await wait(150); }
 await page.$eval('#beta-try', (e) => e.scrollIntoView({ block: 'center' })); await wait(150);
 await page.tap('#beta-try'); await wait(150);
 const fit = await page.$eval('#beta-pop .pop-card', (e) => { const r = e.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth; });
@@ -118,7 +132,7 @@ check(/Beta version/.test(await text('#ver-line')), 'Settings says "Beta version
 await page.click('#ver-news summary'); await wait(150);
 const next = await page.$$eval('#ver-list .ver-next li', (els) => els.map((e) => e.textContent));
 check(next.length === log.next.length && (log.next.length === 0 || next[0] === log.next[0]), 'the beta lists the "Next" changes first', next.join(' | '));
-await page.click('#adv-box > summary'); await wait(150);
+await page.click('#advanced-box > summary'); await wait(150);
 check(await visible('#beta-leave') && !(await visible('#beta-try')), 'the beta\'s Advanced: "Back to the normal version"');
 await page.click('#beta-leave'); await wait(150);
 check(/normal version/.test(await text('#beta-pop-title')) && /visuallychess\.org/.test(await text('#beta-pop-text')), 'going back asks first and names the normal address');

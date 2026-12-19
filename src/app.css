@@ -675,18 +675,18 @@ html:not(.no-ratings) .rt-only{display:none!important}
 #feedback,#rn-fb{margin:-4px 0 6px}
 /* Settings → Version and Advanced; the beta version's mark (src/release.js) */
 .ver-news{margin-top:4px}
-.ver-news summary,.adv-box > summary{cursor:pointer;min-height:32px;display:flex;align-items:center}
+.ver-news summary,.advanced-box > summary{cursor:pointer;min-height:32px;display:flex;align-items:center}
 .ver-news summary{color:var(--link)}
 .ver-item h3{font-size:13px;margin:10px 0 2px;color:var(--strong);font-weight:600}
 .ver-item ul{margin:0;padding-left:18px}
 .ver-item li{margin:2px 0}
 .ver-next h3{color:#c77700}
-.adv-box > summary{list-style:none;justify-content:space-between}
-.adv-box > summary::-webkit-details-marker{display:none}
-.adv-box > summary h2{margin:0}
-.adv-box > summary::after{content:"▸";color:var(--muted)}
-.adv-box[open] > summary::after{content:"▾"}
-.adv-box[open] > summary{margin-bottom:6px}
+.advanced-box > summary{list-style:none;justify-content:space-between}
+.advanced-box > summary::-webkit-details-marker{display:none}
+.advanced-box > summary h2{margin:0}
+.advanced-box > summary::after{content:"▸";color:var(--muted)}
+.advanced-box[open] > summary::after{content:"▾"}
+.advanced-box[open] > summary{margin-bottom:6px}
 .pop-card.warn{border-top-color:#e08e0b}
 .beta-pop-text{text-align:left}
 .beta-pop-text p{margin:0 0 8px}

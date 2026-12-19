@@ -60,8 +60,8 @@ export function initRelease({ synced, saveBackup, go = openAddress }) {
   ].join('');
 
   // Advanced: the beta
-  $('adv-live').hidden = beta;
-  $('adv-beta').hidden = !beta;
+  $('advanced-live').hidden = beta;
+  $('advanced-beta').hidden = !beta;
   const pop = $('beta-pop');
   const close = () => { pop.hidden = true; };
   const open = (leaving) => {
