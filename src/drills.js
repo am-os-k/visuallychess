@@ -79,9 +79,16 @@ export const DRILLS = Object.keys(DEFS);
 export const DRILL_ROWS = [['coord:find:white', 'Coordinates: find, White'], ['coord:find:black', 'Coordinates: find, Black'],
   ['coord:name:white', 'Coordinates: name, White'], ['coord:name:black', 'Coordinates: name, Black'],
   ['coord:find', 'Coordinates: find, either side', true], ['coord:name', 'Coordinates: name, either side', true],
-  ['colour', 'Square colours'], ['diag', 'Diagonals'], ['bishop', 'Bishop moves'],
-  ['knight:moves', 'Knight: all squares'], ['knight:path', 'Knight: journey']];
-const scoreKey = (id, o, side) => [id, o.mode, id === 'coord' ? side : null].filter(Boolean).join(':');
+  ['colour', 'Square colours'], ['diag:p', 'Diagonals'], ['bishop', 'Bishop moves'],
+  ['knight:moves:p', 'Knight: all squares'], ['knight:path', 'Knight: journey']];
+/** Since 20 Dec 2026 these score a point per square (they used to score a point per question), so
+ *  their high scores start afresh under a key ending in ":p". Older runs (keys without it) stay in the
+ *  progress data but show nowhere (Amos: "just remove the old scores"). */
+const PER_SQUARE = new Set(['diag', 'knight:moves']);
+const scoreKey = (id, o, side) => {
+  const k = [id, o.mode, id === 'coord' ? side : null].filter(Boolean).join(':');
+  return PER_SQUARE.has(k) ? `${k}:p` : k;
+};
 const RUN_MS = 60e3;
 const MODES = {
   coord: [['find', 'Find square'], ['name', 'Name square']],
@@ -92,10 +99,10 @@ function describe(id, o) {
     ? 'A square is named on the board: click it. The board shows no coordinates.'
     : 'A square lights up on the board: type its name, or tap its letter and number.';
   if (id === 'colour') return 'A square is named: is it light or dark? Tap the white or black box, or press ← for light and → for dark. A wrong answer costs a point. No board.';
-  if (id === 'diag') return 'A square is named: give both diagonals through it, end to end, in any order. For e3: c1 to h6 and a7 to g1. No board.';
+  if (id === 'diag') return 'A square is named: give both diagonals through it, end to end, in any order. For e3: c1 to h6 and a7 to g1. A point for every right square. No board.';
   if (id === 'bishop') return 'Two squares of one colour: through which square can a bishop go from one to the other in two moves? Give both; if there is only one, leave the second box empty. One time in ten the squares differ in colour: then press Impossible! No board.';
   return o.mode === 'moves'
-    ? 'A knight stands on a square: enter every square it can jump to, in any order, then press Next. No board.'
+    ? 'A knight stands on a square: enter every square it can jump to, in any order, then press Next. A point for every right square. No board.'
     : 'Take a knight from the first square to the second, one jump at a time. Any route counts. No board.';
 }
 const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR', EMPTY_FEN = '8/8/8/8/8/8/8/8';
@@ -329,8 +336,8 @@ export function initDrills(ctx) {
     void el.offsetWidth;   // restart the animation
     el.classList.add(cls);
   }
-  function right() {
-    R.right++;
+  function right(points = 1) {
+    R.right += points;
     flash($('dr-play'), 'good');
     newQuestion();
   }
@@ -356,8 +363,8 @@ export function initDrills(ctx) {
         return i % 2 === 0 ? pair.includes(x) : x === (pair[0] === e[i - 1] ? pair[1] : pair[0]);
       }));
       if (!fits) return wrong();
-      R.slots.push(s);
-      return R.slots.length === 4 ? right() : render();
+      R.slots.push(s); R.right++;   // a point per square
+      return R.slots.length === 4 ? right(0) : render();
     }
     if (id === 'bishop') {
       const i = R.slots.indexOf(null);
@@ -368,7 +375,7 @@ export function initDrills(ctx) {
     if (R.o.mode === 'moves') {
       if (R.slots.includes(s)) { $('dr-fb').textContent = `${s} is in already.`; $('dr-fb').className = 'feedback'; return render(); }
       if (!R.moves.includes(s)) return wrong();
-      R.slots.push(s);
+      R.slots.push(s); R.right++;   // a point per square
       $('dr-fb').textContent = '';
       return render();
     }
@@ -403,7 +410,7 @@ export function initDrills(ctx) {
     }
     if (R.id === 'knight' && R.o.mode === 'moves') {
       const missed = R.moves.filter((s) => !R.slots.includes(s));
-      return missed.length ? wrong(`Missed: ${missed.join(', ')}.`, true) : right();
+      return missed.length ? wrong(`Missed: ${missed.join(', ')}.`, true) : right(0);   // the squares scored already
     }
   }
   function impossible() {

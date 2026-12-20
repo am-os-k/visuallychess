@@ -165,6 +165,7 @@ check(await vis(page, '#dr-q') && (await page.$$('#dr-slots .dr-slot')).length =
 let D = await ans(page);
 await page.screenshot({ path: '/tmp/drills-diag.png' });
 await typeSq(page, D[1][1]); await typeSq(page, D[1][0]); await typeSq(page, D[0][0]);
+check((await S(page)).run.right === 3 && await page.$eval('#dr-score', (e) => e.textContent) === '3', 'diagonals: a point for every right square');
 await page.keyboard.press('z');
 const wrongSq = ['a1', 'h8', 'a8', 'h1', 'b2'].find((x) => !D.flat().includes(x));
 await typeSq(page, wrongSq);
@@ -172,7 +173,7 @@ s = await S(page);
 check(s.run.bad === 1 && s.run.slots.length === 3, 'diagonals: a square on neither diagonal is a mistake and is not kept');
 await typeSq(page, D[0][1]); await wait(30);
 s = await S(page);
-check(s.run.right === 1, 'diagonals: both diagonals, either end first and in any order, score a point');
+check(s.run.right === 4 && s.run.slots.length === 0, 'diagonals: both diagonals, either end first and in any order: 4 points, then the next square');
 D = await ans(page);
 { // the first end of one diagonal, then an end of the other one (not also an end of the first)
   const second = D[1].find((x) => !D[0].includes(x));
@@ -243,11 +244,13 @@ check((await S(page)).run.bad === 1, 'knight: a square it cannot reach is a mist
 await page.screenshot({ path: '/tmp/drills-knight.png' });
 await page.click('#dr-next'); await wait(30);
 check((await S(page)).run.lock && /Missed/.test(await page.$eval('#dr-fb', (e) => e.textContent)), 'knight: Next with a square missing shows what you missed');
+check((await S(page)).run.right === K.length - 1, 'knight: a point for every right square, kept when you missed one', `${(await S(page)).run.right} of ${K.length}`);
 await wait(1600);
+const K1 = K.length;
 K = await ans(page);
 for (const x of K) await typeSq(page, x);
 await page.keyboard.press('Enter'); await wait(30);
-check((await S(page)).run.right === 1, 'knight: all squares, then Next, scores a point');
+check((await S(page)).run.right === K1 - 1 + K.length && (await S(page)).run.slots.length === 0, 'knight: all squares, then Next: the next knight');
 await page.click('#dr-stop'); await page.click('#dr-options');
 await seg(page, 'mode', 'path');
 await page.click('#dr-start'); await wait(80);
@@ -283,6 +286,11 @@ check(rows.length === 9 && rows[fi].join('|') === `Coordinates: find, ${SIDE ===
 await page.evaluate(() => { window.__bt.progress.drills.push({ u: 'old1', t: Date.now() - 1e6, d: 'coord:find', s: 7, m: 0 }); window.__bt.showTab('home'); window.__bt.showTab('stats'); });
 const rows2 = await page.$$eval('#dr-stats tr', (tr) => tr.map((r) => r.cells[0].textContent + '|' + r.cells[1].textContent));
 check(rows2.length === 10 && rows2.includes('Coordinates: find, either side|7'), 'runs saved before sides counted show as "either side"', JSON.stringify(rows2));
+await page.evaluate(() => { window.__bt.progress.drills.push({ u: 'old2', t: Date.now() - 1e6, d: 'diag', s: 9, m: 0 }, { u: 'old3', t: Date.now() - 1e6, d: 'knight:moves', s: 6, m: 1 }); window.__bt.showTab('home'); window.__bt.showTab('stats'); });
+const rows3 = await page.$$eval('#dr-stats tr', (tr) => tr.map((r) => r.cells[0].textContent + '|' + r.cells[1].textContent));
+const sum = await page.$eval('#st-sum-list', (e) => e.textContent);
+check(JSON.stringify(rows3) === JSON.stringify(rows2) && rows3.includes('Diagonals|—') && /Drill high scores/.test(sum) && !/diag|knight:/.test(sum),
+  'runs from before points per square show nowhere: not in Stats → Drills, not in the summary', JSON.stringify(rows3) + ' ' + sum);
 check(await page.$eval('#st-drills', (e) => !e.nextElementSibling || (e.nextElementSibling.id === 'st-memo' && !e.nextElementSibling.nextElementSibling)), 'the Drills box is at the bottom of Stats (only Memorised games below it, as in the More menu)');
 await page.screenshot({ path: '/tmp/drills-stats.png', fullPage: false, clip: await page.$eval('#st-drills', (e) => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y + window.scrollY, width: r.width, height: r.height }; }) }).catch(() => {});
 await page.close();

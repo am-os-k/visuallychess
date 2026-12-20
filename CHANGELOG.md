@@ -14,6 +14,7 @@ How this file works (read by tools/changelog.mjs; build.mjs puts it in the app, 
 - Use visuallychess as an app: steps for Brave on a Mac and on Windows, and a note that Firefox on a Mac can't install it (use Safari, Chrome, Edge or Brave instead).
 - Settings → Advanced now shows up with an ad blocker too: uBlock Origin and similar blockers hid it because of its name.
 - Diagonals drill: the first 5 squares of a run are never on the edge of the board, and after that only about 1 in 20.
+- Diagonals and Knight: all squares now give a point for every right square, so your score grows as you go. Their high scores start afresh.
 
 ## 2026.12.18.5
 - When every puzzle of a mode is downloaded and you're running out of new ones near your rating, the app now tells us (just the mode and rating), so we can add puzzles there.

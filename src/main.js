@@ -1285,10 +1285,11 @@ function renderOverview() {
   const delta = (d) => (d ? `<span class="delta ${d > 0 ? 'up' : 'down'}">${d > 0 ? '+' : '−'}${Math.abs(d)}</span>` : '<span class="delta">±0</span>');
   const ratingsHtml = moved.length ? moved.slice(0, 4).map((x) => `<span class="sum-i">${esc(x.label)} <b>${x.now}</b> ${delta(x.d)}</span>`).join('')
     : '<span class="muted">No rated puzzles or games in the last 7 days.</span>';
-  // high scores of the drills played last
-  const last = new Map();
-  for (const x of p.drills || []) if (!last.has(x.d) || last.get(x.d) < x.t) last.set(x.d, x.t);
-  const label = (k) => DRILL_ROWS.find(([d]) => d === k)?.[1] || k;
+  // high scores of the drills played last (only drills with a row in Stats → Drills: runs scored the
+  // old way, before a drill's points changed, show nowhere)
+  const last = new Map(), rowOf = new Map(DRILL_ROWS.map(([d, l]) => [d, l]));
+  for (const x of p.drills || []) if (rowOf.has(x.d) && (!last.has(x.d) || last.get(x.d) < x.t)) last.set(x.d, x.t);
+  const label = (k) => rowOf.get(k);
   const drills = [...last].sort((a, b) => b[1] - a[1]).slice(0, 4)
     .map(([k]) => `<span class="sum-i">${esc(label(k))} <b>${drillStats(p, k).best}</b></span>`).join('');
   $('st-sum-list').innerHTML = `<dt>Today</dt><dd>${esc(todayTxt)}</dd>`;
