@@ -49,7 +49,8 @@ async function newPage(ctx, { standalone = false } = {}) {
     if (!HOSTS.has(u.hostname)) return req.respond({ status: 503, headers: { 'access-control-allow-origin': '*' }, body: 'offline in this test' });
     if (req.resourceType() === 'document') seen.push([u.hostname, u.pathname]);
     if (u.pathname === '/seed.html') return req.respond({ status: 200, contentType: 'text/html', body: '<!DOCTYPE html><title>seed</title>' });
-    const f = `dist${u.pathname === '/' ? '/index.html' : u.pathname}`;
+    let f = `dist${u.pathname === '/' ? '/index.html' : u.pathname}`;
+    if (!existsSync(f) && existsSync(`${f}.html`)) f += '.html';   // /about from about.html, as statichost does (src/links.js)
     if (!existsSync(f)) return req.respond({ status: 404, body: 'not found' });
     req.respond({ status: 200, contentType: TYPES[extname(f)] || 'application/octet-stream', body: readFileSync(f) });
   });
@@ -69,9 +70,11 @@ const DRILL = { v: 2, drills: [{ u: 'seed-d1', d: 'coords', s: 17, t: Date.now()
 for (const host of ['www.visuallychess.org', 'visuallychess.com', 'www.visuallychess.com']) {
   const ctx = await b.createBrowserContext(); const page = await newPage(ctx);
   seen.length = 0;
-  await page.goto(`https://${host}/?from=test#about`).catch(() => {});
+  await page.goto(`https://${host}/about?from=test`).catch(() => {});
   const u = await landed(page, HOME);
-  check(u.hostname === HOME && u.search === '?from=test' && u.hash === '#about', `${host} goes to visuallychess.org (query and hash kept)`, u.href);
+  await started(page);
+  check(u.hostname === HOME && u.pathname === '/about' && u.search === '?from=test' && await page.evaluate(() => window.__bt?.tab) === 'about',
+    `${host} goes to visuallychess.org (the page's link and query kept)`, u.href);
   check(await started(page), `${host}: the app starts on visuallychess.org`);
   await ctx.close();
 }

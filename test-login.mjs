@@ -102,7 +102,7 @@ check((await text(page, '#privacy-box')).includes('Log in with Lichess is option
 
 // ------------------------------------------------- browser tab: redirect ---
 await page.click('#li-login');
-await page.waitForFunction(() => location.pathname === '/' && window.__bt && localStorage.getItem('bt.v1.lichess'), { timeout: 15000 });
+await page.waitForFunction(() => /^\/(settings)?$/.test(location.pathname) && window.__bt && localStorage.getItem('bt.v1.lichess'), { timeout: 15000 });   // back in the app (on Settings: /settings, src/links.js)
 await page.waitForFunction(() => !document.getElementById('li-in').hidden, { timeout: 5000 }).catch(() => {});
 const az = fake.lastAuthorize || {};
 check(az.response_type === 'code' && az.client_id === 'visuallychess' && az.code_challenge_method === 'S256' && !('scope' in az),
@@ -149,7 +149,7 @@ ctx = await b.createBrowserContext();
 page = await open(ctx, APP, { standalone: true, vp: { width: 390, height: 700, isMobile: true, hasTouch: true } });
 check(!(await page.$('#li-method-row')) && !(await page.$('#li-wait')), 'installed app: no login-method choice and no "waiting for the window" box');
 await page.click('#li-login');
-await page.waitForFunction(() => location.pathname === '/' && window.__bt && localStorage.getItem('bt.v1.lichess'), { timeout: 15000 });
+await page.waitForFunction(() => /^\/(settings)?$/.test(location.pathname) && window.__bt && localStorage.getItem('bt.v1.lichess'), { timeout: 15000 });   // back in the app (on Settings: /settings, src/links.js)
 await page.waitForFunction(() => !document.getElementById('li-in').hidden, { timeout: 5000 }).catch(() => {});
 check(!(await page.evaluate(() => window.__opened)), 'installed app: no window is opened');
 check(await vis(page, '#li-in') && (await text(page, '#li-user')) === 'Tester', 'installed app: the app goes to Lichess itself and comes back "Logged in as Tester"');
