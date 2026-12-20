@@ -5,7 +5,7 @@
 // Nothing big downloads at install: the page stores each puzzle file (starter set, pool parts) in the
 // data cache itself when it first needs it (src/puzzlestore.js), and the engines go in when first used.
 // The small puzzle index is part of the shell, so the app starts offline.
-const SHELL_CACHE = 'bt-shell-20261220122443', DATA_CACHE = 'bt-data';
+const SHELL_CACHE = 'bt-shell-20261220124248', DATA_CACHE = 'bt-data';
 const SHELL = ['./', 'index.html', 'redirect.js', 'app.js', 'app.css', 'manifest.webmanifest', 'knight-192.png', 'knight-512.png',
   'knight-180.png', 'openings.json', 'stockfish-19-lite-single.js', 'stockfish-boot.js', 'maia-worker.js', 'puzzles/index-67e1fd4131.json'].concat(["games.json"]);   // + files of features that are switched on (build.mjs)
 // every puzzle file of this version (build.mjs; the endgame trainer's position parts too): files of
@@ -16,6 +16,10 @@ const DATA = ["puzzles/starter-32753d3eb9.json","puzzles/vs-1-c7d1231ddc.json","
 // Memorisation games' stored evaluations (named by their content: the first game shown with Stockfish on).
 const ON_DEMAND = ['stockfish-19-lite-single.wasm', 'maia3-5m-q8.onnx', 'ort-wasm-simd-1.31.1.wasm'].concat(["games-evals-c807a73f18.json"]);
 const PUZZLE_FILE = /\/puzzles\/[a-z0-9-]+\.json$/;
+// The links to one page of the app (src/links.js: install.html, knight-moves.html …, opened as /install …)
+// are copies of index.html: they are answered with the offline copy's index.html (also offline).
+const LINK_FILES = ["about","install","feedback","visualisation-tactics","opening-visualisation","blind-tactics","blind-storm","blind-streak","endgames","games","memorisation","stats","settings","coordinates","square-colours","diagonals","bishop-moves","knight-moves","visualization-tactics","opening-visualization","memorization","square-colors"];
+const linkPage = (url) => { const n = url.pathname.slice(url.pathname.lastIndexOf('/') + 1).replace(/\.html$/, ''); return LINK_FILES.includes(n); };
 // The engines' files on jsDelivr (src/cdn.js) -> [the same file on this host, its sha256]. Kept like ON_DEMAND.
 const CDN = {"https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/ort-wasm-simd-threaded.wasm":["ort-wasm-simd-1.31.1.wasm","4b884c203b0fa48d057be3332c65513ff85aa3c5bddd6946acc0fab7ecda001d"],"https://cdn.jsdelivr.net/gh/am-os-k/visuallychess@833d8b99bc08cbbbe22f483389997da75f3c1d9d/maia3-5m-q8.onnx":["maia3-5m-q8.onnx","40f9d609cdde5677d49e1ae64a86dffe8cb6eb71b9ea5c6ce59b83b41c01c7b6"],"https://cdn.jsdelivr.net/gh/am-os-k/visuallychess@833d8b99bc08cbbbe22f483389997da75f3c1d9d/stockfish-19-lite-single.wasm":["stockfish-19-lite-single.wasm","ee4f115bdb2d32cadf96cada104a05b5ec257d7ad6f57582190b49bc71f096de"]};
 self.addEventListener('install', (e) => {
@@ -55,9 +59,10 @@ self.addEventListener('fetch', (e) => {
     // index goes on to the shell cache like the app code
     if (PUZZLE_FILE.test(url.pathname) && !/\/index-[0-9a-f]+\.json$/.test(url.pathname)) return fetch(e.request);
     const shell = await caches.open(SHELL_CACHE);
-    const hit = await shell.match(e.request, { ignoreSearch: true });
-    const fresh = fetch(e.request, { cache: 'no-cache' }).then((res) => {   // revalidate, never a stale HTTP copy
-      if (res.ok) shell.put(e.request, res.clone());
+    const req = e.request.mode === 'navigate' && linkPage(url) ? new Request(self.registration.scope) : e.request;
+    const hit = await shell.match(req, { ignoreSearch: true });
+    const fresh = fetch(req, { cache: 'no-cache' }).then((res) => {   // revalidate, never a stale HTTP copy
+      if (res.ok) shell.put(req, res.clone());
       return res;
     }).catch(() => hit);
     return hit || fresh;

@@ -1,4 +1,4 @@
-// stats.html: the private usage page. It asks the sync function for every month's totals (op 'stats',
+// statistics.html (<site>/statistics): the private usage page. It asks the sync function for every month's totals (op 'stats',
 // with the secret STATS_KEY, remembered in this browser) and draws them: visitors per day, unique
 // devices per week and month, puzzles and games per mode, the ratings of the puzzles played, devices,
 // and where new visitors came from. What is counted: src/counter.js and sync/stats.js. At the top,
@@ -295,7 +295,7 @@ function csv() {
 }
 
 // ---------------------------------------------------------- sample data --
-// Made-up numbers to look at the page before there are real ones: stats.html#demo, or a copy of the page
+// Made-up numbers to look at the page before there are real ones: statistics.html#demo, or a copy of the page
 // whose <script> has data-demo (the claude.ai sample). Never mixed with real numbers.
 const DEMO = (() => { try { return location.hash === '#demo' || document.currentScript?.dataset.demo != null; } catch { return false; } })();
 function sampleMonths() {

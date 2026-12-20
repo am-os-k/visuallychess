@@ -15,7 +15,8 @@ const errors = [];
 async function device(name) {
   const ctx = await b.createBrowserContext();
   const page = await ctx.newPage();
-  await page.evaluateOnNewDocument(() => { try { localStorage.setItem('bt.v1.tab', 'train'); } catch { /* */ } });
+  // every load starts on Visualisation tactics, a reload too (its address keeps the page's link, src/links.js)
+  await page.evaluateOnNewDocument(() => { try { localStorage.setItem('bt.v1.tab', 'train'); history.replaceState(null, '', location.pathname.replace(/[^/]*$/, '') + location.search); } catch { /* */ } });
   page.on('pageerror', (e) => errors.push(`${name}: ${e}`));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(`${name}: ${m.text()}`); });
   const dir = `${DL}/${name}`; rmSync(dir, { recursive: true, force: true }); mkdirSync(dir, { recursive: true });

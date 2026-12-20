@@ -27,8 +27,15 @@ if (!existsSync('dist/index.html')) { console.log('No dist/: build first (node b
 mkdirSync('test-logs', { recursive: true });
 try { mkdirSync('/home/claude/shots', { recursive: true }); } catch { /* the workflow makes it */ }
 
-// dist/ on :8765 (python's server, as the tests were written against it)
-const server = spawn('python3', ['-m', 'http.server', '8765', '--bind', '127.0.0.1', '--directory', 'dist'], { stdio: 'ignore' });
+// dist/ on :8765 (python's server, as the tests were written against it), which like statichost and
+// GitHub Pages answers /install with install.html (the links to one page, src/links.js)
+const SERVE = `import http.server, os, functools
+class H(http.server.SimpleHTTPRequestHandler):
+    def translate_path(self, path):
+        p = super().translate_path(path)
+        return p + '.html' if not os.path.exists(p) and os.path.isfile(p + '.html') else p
+http.server.ThreadingHTTPServer(('127.0.0.1', 8765), functools.partial(H, directory='dist')).serve_forever()`;
+const server = spawn('python3', ['-c', SERVE], { stdio: 'ignore' });
 const stop = () => { try { server.kill(); } catch { /* gone */ } };
 process.on('exit', stop);
 process.on('SIGINT', () => { stop(); process.exit(130); });

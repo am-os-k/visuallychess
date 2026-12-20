@@ -1,4 +1,4 @@
-// The anonymous usage count (src/counter.js) and the private stats page (stats.html): what the app
+// The anonymous usage count (src/counter.js) and the private stats page (statistics.html): what the app
 // sends to the sync function (a visit once a day: new or returning, first this week/month, device
 // kind, installed app, sync, beta, where a new device came from; per mode what was played, with
 // rating bands, when the page is left), what it never sends (no ID), when it doesn't count (automated
@@ -139,7 +139,7 @@ await ctx.close();
 // inside a frame (the claude.ai preview): not counted
 ctx = await b.createBrowserContext();
 page = await newPage(ctx);
-await page.goto(`${ORIGIN}/stats.html`, { waitUntil: 'domcontentloaded' });
+await page.goto(`${ORIGIN}/statistics.html`, { waitUntil: 'domcontentloaded' });
 await page.evaluate((u) => { document.body.innerHTML = `<iframe src="${u}" style="width:800px;height:600px"></iframe>`; }, `${ORIGIN}/`);
 await wait(2500);
 check(counts().length === 0, 'inside a frame (the claude.ai preview): not counted');
@@ -224,7 +224,7 @@ sent = [];
 ctx = await b.createBrowserContext();
 page = await newPage(ctx);
 const errs0 = errors.length;
-await page.goto(`${ORIGIN}/stats.html`, { waitUntil: 'networkidle0' }); await wait(200);
+await page.goto(`${ORIGIN}/statistics.html`, { waitUntil: 'networkidle0' }); await wait(200);
 const vis = (sel) => page.$eval(sel, (e) => !!(e.offsetWidth || e.offsetHeight)).catch(() => false);
 const txt = (sel) => page.$eval(sel, (e) => (e instanceof SVGElement ? [...e.querySelectorAll('text')].map((x) => x.textContent).join(' ') : e.innerText).replace(/\s+/g, ' ').trim()).catch(() => '');
 check(await vis('#login') && !(await vis('#app')), 'stats page: asks for the key first');

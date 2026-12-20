@@ -18,6 +18,7 @@ import { split, splitBlind, kindOf, listed, DIR } from './tools/split_puzzles.mj
 import { writeNotes } from './tools/endgame_notes.mjs';
 import { appEvals } from './tools/memo_evals.mjs';
 import { readChangelog } from './tools/changelog.mjs';
+import { LINK_FILES } from './src/links.js';
 const inputs = process.argv.slice(2).filter((a) => !a.startsWith('--'));
 for (const f of [...inputs.filter((x) => !kindOf(x)), ...inputs.filter((x) => kindOf(x))]) {
   if (kindOf(f)) splitBlind(f); else split(f, { fresh: process.argv.includes('--fresh') });
@@ -81,10 +82,11 @@ await esbuild.build({ entryPoints: ['src/redirect.js'], bundle: true, minify: tr
 await esbuild.build({ entryPoints: ['src/login-page.js'], bundle: true, minify: true, format: 'iife',
   target: 'es2020', outfile: 'dist/lichess-login.js', legalComments: 'eof' });
 copyFileSync('lichess-login.html', 'dist/lichess-login.html');
-// stats.html, the private usage page (src/stats-page.js; not linked from the app, not in the offline copy)
+// statistics.html, the private usage page at <site>/statistics (src/stats-page.js; not linked from the app, not in
+// the offline copy). It was stats.html until the links (src/links.js) gave /stats to the app's Stats page.
 await esbuild.build({ entryPoints: ['src/stats-page.js'], bundle: true, minify: true, format: 'iife',
   target: 'es2020', outfile: 'dist/stats.js', legalComments: 'eof', define: { __SYNC_URL__: JSON.stringify(syncUrl) } });
-writeFileSync('dist/stats.html', readFileSync('stats.html', 'utf8').replace(/connect-src 'self'/, `connect-src 'self'${syncUrl ? ` ${new URL(syncUrl).origin}` : ''}`));
+writeFileSync('dist/statistics.html', readFileSync('statistics.html', 'utf8').replace(/connect-src 'self'/, `connect-src 'self'${syncUrl ? ` ${new URL(syncUrl).origin}` : ''}`));
 // CSS for the same browsers as the code (es2020: Safari 14, Chrome 80, Firefox 78 and newer), so the
 // minifier writes e.g. top/right/bottom/left rather than inset and adds the prefixes they need.
 await esbuild.build({ entryPoints: ['src/app.css'], bundle: true, minify: true, outfile: 'dist/app.css',
@@ -96,7 +98,7 @@ const extraShell = FEATURES.miniatures ? ['games.json'] : [];
 writeFileSync('dist/sw.js', readFileSync('src/sw.js', 'utf8').replace('__BUILD__', stamp).replace('__PUZZLE_INDEX__', indexFile)
   .replace('/*PUZZLE_FILES*/[]', JSON.stringify(puzzleFiles.map((f) => `puzzles/${f}`))).replace('__ORT_WASM__', ortWasm)
   .replace('/*EXTRA_SHELL*/[]', JSON.stringify(extraShell)).replace('/*CDN*/{}', JSON.stringify(cdnMap))
-  .replace('/*MEMO_EVALS*/[]', JSON.stringify(memoEvals.file ? [memoEvals.file] : [])));
+  .replace('/*MEMO_EVALS*/[]', JSON.stringify(memoEvals.file ? [memoEvals.file] : [])).replace('/*LINK_FILES*/[]', JSON.stringify(LINK_FILES)));
 let html = readFileSync('index.html', 'utf8');
 // lichess.org stays while the Lichess login exists (also when it is only on for testing)
 const dropHosts = [...(FEATURES.gameImport ? [] : ['api\\.chess\\.com']), ...(FEATURES.gameImport || FEATURES.lichessLogin || FEATURES.miniatures ? [] : ['lichess\\.org']),
@@ -107,6 +109,14 @@ if (dropHosts.length) {
 }
 if (syncUrl) html = html.replace(/(<meta http-equiv="Content-Security-Policy" content="[^"]*connect-src [^;"]*)/, (m) => `${m} ${new URL(syncUrl).origin}`);
 writeFileSync('dist/index.html', html);
+// Links to one page (src/links.js): visuallychess.org/install is served from install.html, a copy of
+// index.html in the same folder (statichost and GitHub Pages both serve /name from name.html). Git
+// keeps identical files once, so the copies cost the repository nothing.
+for (const n of LINK_FILES) {
+  if (existsSync(`public/${n}.html`) || ['index', 'statistics', 'lichess-login'].includes(n)) throw new Error(`link name ${n} is taken by a page of its own`);
+  writeFileSync(`dist/${n}.html`, html);
+}
+for (const f of readdirSync('dist')) if (f.endsWith('.html') && !['index.html', 'statistics.html', 'lichess-login.html'].includes(f) && !LINK_FILES.includes(f.slice(0, -5))) rmSync(`dist/${f}`);   // a link given up
 for (const f of readdirSync('public')) if (!skip.has(f)) copyFileSync(`public/${f}`, `dist/${f}`);
 // Response headers for statichost.eu (https://www.statichost.eu/docs/custom-headers/): a path, then
 // its headers indented. Puzzle files are named by their content, so a name never gets other content:

@@ -59,6 +59,19 @@ for game imports). `node test-lean.mjs` checks the parked state; the other tests
 - **Home** (house icon) is the first page on a first visit: a line about the app, one box per section, and a link
   to **About**, which isn't in the menu. After that the app opens on the page used last (`bt.v1.tab` in
   localStorage).
+- **Links to a page** (`src/links.js`, test `test-links.mjs`): `visuallychess.org/install`, `/knight-moves`,
+  `/blind-storm` … open the app on that page or drill, also on a first visit (with that page's guide). One name per
+  page (`PAGE_LINKS`) and per drill under More (`DRILL_LINKS`); `/stats` is the app's Stats page, and the private
+  usage page is `/statistics` (statistics.html, stats.html until the links came). build.mjs writes a copy of
+  index.html per name (`LINK_FILES`: install.html … plus a few
+  American spellings) next to index.html: statichost and GitHub Pages both serve `/install` from `install.html`,
+  and in the same folder the app's relative files load as from index.html (git keeps identical files once).
+  sw.js answers these addresses with its cached index.html (offline too). `showTab` keeps the address bar on the
+  page you're on (`history.replaceState`: no history entries, so the back button still leaves the site), so
+  copying the address shares that page; Home has no name, and an address without one opens the page used last.
+  A `#name` (also the code's names, American spelling, short forms) opens its page too but is never shown; it
+  is how the claude.ai preview can be opened on a page (`…/artifact/<id>#knight-moves`), and in a frame the
+  address is left alone. The forwarding of the other addresses keeps the path (`homeUrl` in `src/address.js`).
 - Home, About, Stats and Settings have no board (`.layout.noboard`).
 - Each training section has its own settings behind the sliders icon at the top of its panel (`setTune` in
   main.js): Tactics (hidden plies, middlegame share, difficulty, blunderer rating, side, themes, game info),
@@ -556,13 +569,13 @@ no third party: the counts go to the sync function, which keeps only daily total
   runs as one instance) and `stats` (secret `STATS_KEY`; after 10 wrong keys an hour a sender is refused; it
   answers the month files, the feedback of the last 90 days and the error counts of the last 30). GET
   shows `counts: true` and `stats: 'ready'` or the missing setting.
-- **Stats page:** `stats.html` + `src/stats-page.js` → `dist/stats.html`, `dist/stats.js`; not linked anywhere,
+- **Stats page:** `statistics.html` + `src/stats-page.js` → `dist/statistics.html`, `dist/stats.js`; not linked anywhere,
   not in the offline copy, `noindex`. It asks for `STATS_KEY` once (kept in that browser, "Forget the key"),
   then shows devices per day (new / returning), different devices per week or month, puzzles and games per mode,
   the ratings of the puzzles played per mode, devices (phone, installed app, sync, beta) and where new devices
   came from, for 30 days, 90 days or everything, with a table under every chart and a CSV download. At the top:
   **Feedback** (newest first, with a reply link where people left an address) and **Problems** (function
-  errors per day, modes running low per rating band). Open it at `<the site>/stats.html`.
+  errors per day, modes running low per rating band). Open it at `<the site>/statistics` (statistics.html; it was stats.html before the links).
 - **Tests:** `test-stats-server.mjs` (the function against the fake bucket) and `test-counter.mjs` (the app and
   the stats page in a browser; the function is answered by request interception).
 - Settings → Privacy and About say what is counted (Dutch rules: analytics with little privacy impact need no

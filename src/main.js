@@ -34,6 +34,7 @@ import { $, esc, ratingsOff } from './util.js';
 import { initRelease, VERSION, isBeta } from './release.js';
 import { initCounter, played, countingOff, setCountingOff, lowWanted, runningLow } from './counter.js';
 import { addressKind, homeUrl } from './address.js';
+import { linkTarget, addressTarget, linkFor, showLink } from './links.js';
 
 // ?test=1 in the address switches test features on for this browser, ?test=0 off (src/features.js)
 try {
@@ -1773,6 +1774,14 @@ function bindMenus() {
   window.addEventListener('scroll', closeMenus, { passive: true });
 }
 
+// A link to a page or drill (src/links.js linkTarget / addressTarget): open it. False when there is none.
+function openLink(t) {
+  if (!t) return false;
+  if (t.drill) drillsUI.select(t.drill);
+  showTab(t.tab);
+  return true;
+}
+
 // back: the trail entry when going back from Stats/Settings (goBack), to put the page back as it was
 function showTab(name, back = null) {
   if (!PANES.includes(paneOf(name))) name = 'home';
@@ -1795,6 +1804,7 @@ function showTab(name, back = null) {
   placePlayControls();
   closeMenus();
   try { localStorage.setItem(KEY_TAB, name); } catch { /* storage off */ }
+  showLink(linkFor(name, settings.dr?.cur));   // the address bar: this page's link (src/links.js)
   if (moved && !back) window.scrollTo(0, 0);
   if (TRAIN_TABS[name]) setTrainMode(TRAIN_TABS[name]);
   syncBoards();
@@ -1969,6 +1979,7 @@ function bind() {
   bindMenus();
   // links between pages (home cards, about, the name in the header)
   document.addEventListener('click', (e) => { const g = e.target.closest('[data-go]'); if (g) { e.preventDefault(); showTab(g.dataset.go); } });
+  window.addEventListener('hashchange', () => openLink(linkTarget(location.hash)));   // a #name pasted into this tab's address bar
   // the home page's Drills card: one link per drill, like the More menu
   $('pane-home').addEventListener('click', (e) => { const d = e.target.closest('[data-drill]'); if (d) { drillsUI.select(d.dataset.drill); showTab('drills'); } });
   $('update-box').onclick = () => location.reload();   // the new version is already installed (sw.js)
@@ -2355,11 +2366,12 @@ async function init() {
   applyBoardLook();
   applyKeypad();
   renderRating();
-  // the page used last; the home page on a first visit
+  // the page a link names (visuallychess.org/install, src/links.js); else the page used last; the home page on a first visit
   let last = null;
   try { last = localStorage.getItem(KEY_TAB); } catch { /* storage off */ }
-  loadTrail();
-  showTab(last || 'home');
+  const linked = addressTarget(location);
+  if (!linked || linked.tab === last) loadTrail();   // a link elsewhere: Stats/Settings close to Home, not to the last visit's pages
+  if (!openLink(linked)) showTab(last || 'home');
   // Results from old versions need the puzzle file once (upgradeWithPuzzles); sync waits for that,
   // so the other devices get them upgraded.
   const before = needsPuzzleUpgrade() ? ensurePuzzles() : Promise.resolve();

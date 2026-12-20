@@ -16,6 +16,10 @@ const DATA = /*PUZZLE_FILES*/[];
 // Memorisation games' stored evaluations (named by their content: the first game shown with Stockfish on).
 const ON_DEMAND = ['stockfish-19-lite-single.wasm', 'maia3-5m-q8.onnx', '__ORT_WASM__'].concat(/*MEMO_EVALS*/[]);
 const PUZZLE_FILE = /\/puzzles\/[a-z0-9-]+\.json$/;
+// The links to one page of the app (src/links.js: install.html, knight-moves.html …, opened as /install …)
+// are copies of index.html: they are answered with the offline copy's index.html (also offline).
+const LINK_FILES = /*LINK_FILES*/[];
+const linkPage = (url) => { const n = url.pathname.slice(url.pathname.lastIndexOf('/') + 1).replace(/\.html$/, ''); return LINK_FILES.includes(n); };
 // The engines' files on jsDelivr (src/cdn.js) -> [the same file on this host, its sha256]. Kept like ON_DEMAND.
 const CDN = /*CDN*/{};
 self.addEventListener('install', (e) => {
@@ -55,9 +59,10 @@ self.addEventListener('fetch', (e) => {
     // index goes on to the shell cache like the app code
     if (PUZZLE_FILE.test(url.pathname) && !/\/index-[0-9a-f]+\.json$/.test(url.pathname)) return fetch(e.request);
     const shell = await caches.open(SHELL_CACHE);
-    const hit = await shell.match(e.request, { ignoreSearch: true });
-    const fresh = fetch(e.request, { cache: 'no-cache' }).then((res) => {   // revalidate, never a stale HTTP copy
-      if (res.ok) shell.put(e.request, res.clone());
+    const req = e.request.mode === 'navigate' && linkPage(url) ? new Request(self.registration.scope) : e.request;
+    const hit = await shell.match(req, { ignoreSearch: true });
+    const fresh = fetch(req, { cache: 'no-cache' }).then((res) => {   // revalidate, never a stale HTTP copy
+      if (res.ok) shell.put(req, res.clone());
       return res;
     }).catch(() => hit);
     return hit || fresh;

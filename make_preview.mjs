@@ -8,12 +8,14 @@
 // Publish every file in ../preview to the artifact, puzzles/ included as puzzles/<name> (only the
 // puzzle files that changed: their names change with their content).
 import { copyFileSync, cpSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { LINK_FILES } from './src/links.js';
 
 const OUT = '../preview';
 rmSync(OUT, { recursive: true, force: true });
 mkdirSync(OUT, { recursive: true });
 for (const f of readdirSync('dist')) {
   if (f === 'icon.svg' || f === '_headers') continue;   // unused there
+  if (LINK_FILES.includes(f.replace(/\.html$/, ''))) continue;   // the links' copies of index.html: the preview opens by #name
   if (statSync(`dist/${f}`).isDirectory()) { cpSync(`dist/${f}`, `${OUT}/${f}`, { recursive: true }); continue; }   // puzzles/
   if (f.endsWith('.onnx')) { copyFileSync(`dist/${f}`, `${OUT}/${f}.wasm`); continue; }
   copyFileSync(`dist/${f}`, `${OUT}/${f}`);
