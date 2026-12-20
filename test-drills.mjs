@@ -254,13 +254,17 @@ check((await S(page)).run.right === K1 - 1 + K.length && (await S(page)).run.slo
 await page.click('#dr-stop'); await page.click('#dr-options');
 await seg(page, 'mode', 'path');
 await page.click('#dr-start'); await wait(80);
-const [from, to] = await ans(page);
+let [from, to] = await ans(page);
 // walk a shortest route (breadth-first search in the test)
 const KN = [[1, 2], [2, 1], [2, -1], [1, -2], [-1, -2], [-2, -1], [-2, 1], [-1, 2]];
 const nb = (x) => KN.map(([df, dr]) => [x.charCodeAt(0) - 97 + df, Number(x[1]) - 1 + dr]).filter(([u, v]) => u >= 0 && u < 8 && v >= 0 && v < 8).map(([u, v]) => String.fromCharCode(97 + u) + (v + 1));
-const prev = new Map([[from, null]]), todo = [from];
-while (todo.length) { const x = todo.shift(); for (const y of nb(x)) if (!prev.has(y)) { prev.set(y, x); todo.push(y); } }
-const route = []; for (let x = to; x !== from; x = prev.get(x)) route.unshift(x);
+const shortest = (a, z) => {
+  const prev = new Map([[a, null]]), todo = [a];
+  while (todo.length) { const x = todo.shift(); for (const y of nb(x)) if (!prev.has(y)) { prev.set(y, x); todo.push(y); } }
+  const r = []; for (let x = z; x !== a; x = prev.get(x)) r.unshift(x);
+  return r;
+};
+let route = shortest(from, to);
 const bad = ['a1', 'h8', 'd4', 'e5', 'a8'].find((x) => !nb(from).includes(x));
 await typeSq(page, bad);
 check((await S(page)).run.bad === 1, 'journey: a square that is no knight jump is a mistake');
@@ -269,7 +273,18 @@ await page.keyboard.press('Backspace');
 check((await S(page)).run.slots.length === 1, 'journey: ⌫ takes back a jump');
 for (const x of route) await typeSq(page, x);
 await wait(30);
-check((await S(page)).run.right === 1, 'journey: reaching the square scores a point', `${from}→${to} via ${route.join(' ')}`);
+check((await S(page)).run.right === route.length && /shortest route/.test(await page.$eval('#dr-fb', (e) => e.textContent)), 'journey: the shortest route scores its length (a jump taken back with ⌫ costs nothing)', `${from}→${to} via ${route.join(' ')}: ${(await S(page)).run.right}`);
+let journeyTotal = route.length;
+{ // a detour of 2 jumps (out and back) costs 2 points, but a journey always scores at least 1
+  [from, to] = await ans(page);
+  route = shortest(from, to);
+  const detour = nb(from).find((x) => x !== to);
+  for (const x of [detour, from, ...route]) await typeSq(page, x);
+  await wait(30);
+  const want = Math.max(1, route.length - 2), fb = await page.$eval('#dr-fb', (e) => e.textContent);
+  journeyTotal += want;
+  check((await S(page)).run.right === journeyTotal && fb === `+${want}: done in ${route.length + 2} jumps (shortest: ${route.length}).`, 'journey: 2 extra jumps cost 2 points, at least 1 point', `${from}→${to} shortest ${route.length}: ${fb}`);
+}
 await page.screenshot({ path: '/tmp/drills-journey.png' });
 await timeUp(page); await wait(250);
 
@@ -281,12 +296,12 @@ check((await S(page)).phase === 'intro', 'leaving the page stops a run');
 await page.click('.tabs [data-tab="stats"]'); await wait(100);
 const rows = await page.$$eval('#dr-stats tr', (tr) => tr.map((r) => [...r.cells].map((c) => c.textContent)));
 const fi = SIDE === 'white' ? 0 : 1;
-check(rows.length === 9 && rows[fi].join('|') === `Coordinates: find, ${SIDE === 'white' ? 'White' : 'Black'}|3|3|1` && rows[1 - fi][1] === '—' && rows[4].join('|') === 'Square colours|4|4|1' && rows[8][0] === 'Knight: journey' && rows[8][1] === '1' && rows[5][1] === '—',
+check(rows.length === 9 && rows[fi].join('|') === `Coordinates: find, ${SIDE === 'white' ? 'White' : 'Black'}|3|3|1` && rows[1 - fi][1] === '—' && rows[4].join('|') === 'Square colours|4|4|1' && rows[8][0] === 'Knight: journey' && rows[8][1] === String(journeyTotal) && rows[5][1] === '—',
   'Stats → Drills: best, average and runs per drill, Coordinates per side', JSON.stringify(rows));
 await page.evaluate(() => { window.__bt.progress.drills.push({ u: 'old1', t: Date.now() - 1e6, d: 'coord:find', s: 7, m: 0 }); window.__bt.showTab('home'); window.__bt.showTab('stats'); });
 const rows2 = await page.$$eval('#dr-stats tr', (tr) => tr.map((r) => r.cells[0].textContent + '|' + r.cells[1].textContent));
 check(rows2.length === 10 && rows2.includes('Coordinates: find, either side|7'), 'runs saved before sides counted show as "either side"', JSON.stringify(rows2));
-await page.evaluate(() => { window.__bt.progress.drills.push({ u: 'old2', t: Date.now() - 1e6, d: 'diag', s: 9, m: 0 }, { u: 'old3', t: Date.now() - 1e6, d: 'knight:moves', s: 6, m: 1 }); window.__bt.showTab('home'); window.__bt.showTab('stats'); });
+await page.evaluate(() => { window.__bt.progress.drills.push({ u: 'old2', t: Date.now() - 1e6, d: 'diag', s: 9, m: 0 }, { u: 'old3', t: Date.now() - 1e6, d: 'knight:moves', s: 6, m: 1 }, { u: 'old4', t: Date.now() - 1e6, d: 'knight:path', s: 2, m: 0 }); window.__bt.showTab('home'); window.__bt.showTab('stats'); });
 const rows3 = await page.$$eval('#dr-stats tr', (tr) => tr.map((r) => r.cells[0].textContent + '|' + r.cells[1].textContent));
 const sum = await page.$eval('#st-sum-list', (e) => e.textContent);
 check(JSON.stringify(rows3) === JSON.stringify(rows2) && rows3.includes('Diagonals|—') && /Drill high scores/.test(sum) && !/diag|knight:/.test(sum),

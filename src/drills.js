@@ -54,6 +54,9 @@ export function knightMoves(s) {
   const [f, r] = fr(s);
   return KN.map(([a, b]) => [f + a, r + b]).filter(([x, y]) => onBoard(x, y)).map(([x, y]) => sq(x, y));
 }
+/** Points for a knight's journey done in n jumps where the shortest takes best: best, less a point
+ *  for every extra jump, at least 1. */
+export const journeyPoints = (n, best) => Math.max(1, best - (n - best));
 /** Fewest knight jumps from a to b. */
 export function knightDist(a, b) {
   const d = new Map([[a, 0]]), todo = [a];
@@ -80,11 +83,12 @@ export const DRILL_ROWS = [['coord:find:white', 'Coordinates: find, White'], ['c
   ['coord:name:white', 'Coordinates: name, White'], ['coord:name:black', 'Coordinates: name, Black'],
   ['coord:find', 'Coordinates: find, either side', true], ['coord:name', 'Coordinates: name, either side', true],
   ['colour', 'Square colours'], ['diag:p', 'Diagonals'], ['bishop', 'Bishop moves'],
-  ['knight:moves:p', 'Knight: all squares'], ['knight:path', 'Knight: journey']];
-/** Since 20 Dec 2026 these score a point per square (they used to score a point per question), so
- *  their high scores start afresh under a key ending in ":p". Older runs (keys without it) stay in the
- *  progress data but show nowhere (Amos: "just remove the old scores"). */
-const PER_SQUARE = new Set(['diag', 'knight:moves']);
+  ['knight:moves:p', 'Knight: all squares'], ['knight:path:p', 'Knight: journey']];
+/** Since 20 Dec 2026 these score a point per square (the journey: its shortest length, less the extra
+ *  jumps), where they used to score a point per question, so their high scores start afresh under a
+ *  key ending in ":p". Older runs (keys without it) stay in the progress data but show nowhere
+ *  (Amos: "just remove the old scores"). */
+const PER_SQUARE = new Set(['diag', 'knight:moves', 'knight:path']);
 const scoreKey = (id, o, side) => {
   const k = [id, o.mode, id === 'coord' ? side : null].filter(Boolean).join(':');
   return PER_SQUARE.has(k) ? `${k}:p` : k;
@@ -103,7 +107,7 @@ function describe(id, o) {
   if (id === 'bishop') return 'Two squares of one colour: through which square can a bishop go from one to the other in two moves? Give both; if there is only one, leave the second box empty. One time in ten the squares differ in colour: then press Impossible! No board.';
   return o.mode === 'moves'
     ? 'A knight stands on a square: enter every square it can jump to, in any order, then press Next. A point for every right square. No board.'
-    : 'Take a knight from the first square to the second, one jump at a time. Any route counts. No board.';
+    : 'Take a knight from the first square to the second, one jump at a time. Any route counts: you score the length of the shortest route, less a point for every extra jump (at least 1 point). No board.';
 }
 const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR', EMPTY_FEN = '8/8/8/8/8/8/8/8';
 const fmtTime = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
@@ -381,9 +385,11 @@ export function initDrills(ctx) {
     }
     if (!knightMoves(R.slots[R.slots.length - 1]).includes(s)) return wrong();
     if (s === R.q[1]) {
-      const n = R.slots.length, best = knightDist(R.q[0], R.q[1]);
-      right();
-      if (n > best) { $('dr-fb').textContent = `Done in ${n} jumps (shortest: ${best}).`; $('dr-fb').className = 'feedback'; }
+      // the jumps of the route you ended with (a jump taken back with ⌫ doesn't count)
+      const n = R.slots.length, best = knightDist(R.q[0], R.q[1]), pts = journeyPoints(n, best);
+      right(pts);
+      $('dr-fb').textContent = n > best ? `+${pts}: done in ${n} jumps (shortest: ${best}).` : `+${pts}: the shortest route!`;
+      $('dr-fb').className = n > best ? 'feedback' : 'feedback good';
       return;
     }
     R.slots.push(s);
