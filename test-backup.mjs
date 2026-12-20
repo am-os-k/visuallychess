@@ -83,6 +83,7 @@ check(/Saved .* to your downloads/.test(await msg(A.page)) && /Last backup: toda
 // 3) Device B has its own results, opens A's backup and merges.
 const B = await device('B');
 await solve(B.page); await solve(B.page, true);
+const plB = await B.page.evaluate(() => JSON.parse(localStorage.getItem('bt.v1.settings'))?.plies ?? 6);   // (a first visit: 2)
 const pv = await openBackup(B.page, fileA);
 console.log('  preview:', pv.title, '|', pv.body);
 check(/New for this device: 3 puzzles/.test(pv.body) && !pv.settings && pv.button === 'Merge', 'preview: 3 new puzzles, settings not applied by default on a used device');
@@ -91,7 +92,7 @@ await B.page.click('#bk-apply'); await wait(300);
 const pB = await stored(B.page);
 check(pB.attempts.length === 5 && /Merged: added 3 puzzles/.test(await msg(B.page)), 'merged: 5 puzzles', await msg(B.page));
 check(ratingsOf(deriveRatings(normaliseProgress(structuredClone(pB)))) === ratingsOf(pB), 'merged ratings = replay of all results');
-check(await B.page.evaluate(() => JSON.parse(localStorage.getItem('bt.v1.settings'))?.plies ?? 6) === 6, "B's own settings kept");
+check(plB !== 8 && await B.page.evaluate(() => JSON.parse(localStorage.getItem('bt.v1.settings'))?.plies ?? 6) === plB, "B's own settings kept", String(plB));
 const pv2 = await openBackup(B.page, fileA);
 await B.page.click('#bk-apply'); await wait(200);
 check(/already on this device/.test(pv2.body) && /Nothing new/.test(await msg(B.page)) && (await stored(B.page)).attempts.length === 5, 'opening the same backup again changes nothing');

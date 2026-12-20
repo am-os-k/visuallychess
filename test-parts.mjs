@@ -143,7 +143,11 @@ const opBin = async (n) => {
 };
 await page.evaluate(() => window.__bt.showTab('opening'));
 await page.waitForFunction(() => window.__bt.cur && window.__bt.cur.mode === 'opening', { timeout: 30000 });
-await settle(page);   // (12 plies to start with: the 11–20 ply pool may refill already)
+await settle(page);   // a first visit starts at 5–6 plies (White and Black combined): all in the starter set
+check(await page.$eval('#op-plies-val', (e) => e.textContent) === '5–6 plies' && count(PART('ol')) === 0,
+  'Opening, first visit: 5–6 plies from the starter set, nothing more downloaded', `${count(PART('ol'))} ol parts`);
+await page.$eval('#op-pairs', (e) => { if (e.checked) e.click(); });   // single lengths from here on
+await wait(300);
 await opBin(14);
 await settle(page);
 const c14 = await page.$eval('#op-count', (e) => e.textContent);

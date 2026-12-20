@@ -10,6 +10,9 @@ const page = await b.newPage(); await page.setViewport({ width: 1280, height: 90
 const errors = [];
 page.on('pageerror', (e) => errors.push(String(e)));
 page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+// a returning browser (a first visit starts at 2 hidden plies and 5–6 ply openings: test-firstvisit),
+// so the page starts with the usual defaults tested here
+await page.evaluateOnNewDocument(() => { try { if (!localStorage.getItem('bt.v1.meta')) localStorage.setItem('bt.v1.meta', JSON.stringify({ device: { id: 'test', created: 1 }, backup: null, settingsAt: 0 })); } catch { /* */ } });
 await page.goto('http://localhost:8765/', { waitUntil: 'networkidle0' });
 await page.waitForFunction(() => window.__bt && (window.__bt.cur || void window.__bt.puzzles()));
 // expected counts straight from the puzzle data

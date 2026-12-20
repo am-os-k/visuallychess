@@ -16,6 +16,7 @@ How this file works (read by tools/changelog.mjs; build.mjs puts it in the app, 
 - Diagonals drill: the first 5 squares of a run are never on the edge of the board, and after that only about 1 in 20.
 - Diagonals and Knight: all squares now give a point for every right square, so your score grows as you go. Their high scores start afresh.
 - Knight: journey: a journey now scores the length of the shortest route, less a point for every extra jump you take (at least 1 point). Its high score starts afresh.
+- New here? Visualisation tactics now starts at 2 hidden plies and Opening visualisation at games of 5–6 plies (White and Black together), so your first puzzles are the easiest ones. If you've used the site before, your settings stay as they are.
 
 ## 2026.12.18.5
 - When every puzzle of a mode is downloaded and you're running out of new ones near your rating, the app now tells us (just the mode and rating), so we can add puzzles there.

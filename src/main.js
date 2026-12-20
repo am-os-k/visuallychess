@@ -62,6 +62,7 @@ const DEFAULTS = { plies: 6, diff: '0', rmin: 1000, rmax: 2000, bmin: 1500, bmax
   side: 'any', openFilter: null, savedLines: [], rep: null, opView: 'board', offline: false,
   opBin: 12,          // Opening game length: 5…20 plies (with opPairs: 5, 7 … 19 = 5–6, 7–8 …)
   opPairs: false,     // "Combine White and Black": lengths in pairs, 9–10, 11–12 …
+                      // (a first visit starts at 2 hidden plies and 5–6 plies combined: FIRST_VISIT)
   opRange: { on: false, lo: 9, hi: 14 },   // Opening "Custom range" of game lengths
   tRange: { on: false, lo: 4, hi: 8 },     // Tactics "Custom range" of hidden plies
   oppArrow: true,     // blindfold boards: arrow for the opponent's last move
@@ -95,6 +96,8 @@ const DEFAULTS = { plies: 6, diff: '0', rmin: 1000, rmax: 2000, bmin: 1500, bmax
   bookMin: 100 };     // Opening training: leave out games whose rarest move in the first 6 plies was
                       // chosen in fewer than this share of Lichess games from that position
                       // (hundredths of a percent: 0 = off, 50, 100 = 1 %, 200; pipeline `book`)
+// A first visit starts with the easiest puzzles instead (below): returning browsers keep DEFAULTS.
+const FIRST_VISIT = { plies: 2, opBin: 5, opPairs: true };
 function load(key, fallback) {
   try { const v = JSON.parse(localStorage.getItem(key)); return v ?? fallback; } catch { return fallback; }
 }
@@ -176,11 +179,14 @@ if (!settings.keypadSet) {
 }
 // December 2026: a first visit starts with moving pieces by clicking two squares, and by dragging
 // too where there's no touch screen (on one, dragging stops the board from scrolling and a swipe
-// becomes a move). Saved at once, so they stay this browser's starting point; settings saved
-// before keep their own choice. Saved without the settings time, like defaults.
+// becomes a move). It also starts with the easiest puzzles (20 December 2026): 2 hidden plies in
+// Visualisation tactics, and games of 5–6 plies, White and Black combined, in Opening visualisation.
+// Saved at once, so they stay this browser's starting point; settings saved before keep their own
+// choice. Saved without the settings time, like defaults.
 if (firstVisit) {
   settings.clickMoves = true;
   settings.dragMoves = noTouchScreen();
+  Object.assign(settings, FIRST_VISIT);
   save(KEY_S, settings);
 }
 // Progress format 2 (see progress-model.js): every result has an id, so copies from several
