@@ -23,6 +23,11 @@ export const fr = (s) => [FILES.indexOf(s[0]), Number(s[1]) - 1];
 const onBoard = (f, r) => f >= 0 && f < 8 && r >= 0 && r < 8;
 const ALL = Array.from({ length: 64 }, (_, i) => sq(i % 8, i >> 3));
 const CORNERS = new Set(['a1', 'h1', 'a8', 'h8']);
+const onEdge = (s) => 'ah'.includes(s[0]) || '18'.includes(s[1]);
+// Diagonals: the first 5 squares of a run are never on the edge of the board, later ones 1 time in 20
+// (an edge square is an end of its own diagonals, which makes it a different, odd question); corners never
+const DIAG_INNER = ALL.filter((s) => !onEdge(s)), DIAG_EDGE = ALL.filter((s) => onEdge(s) && !CORNERS.has(s));
+const DIAG_FIRST_INNER = 5, DIAG_EDGE_ODDS = 0.05;
 export const isLight = (s) => { const [f, r] = fr(s); return (f + r) % 2 === 1; };   // a1 is dark
 const rnd = (n) => Math.floor(Math.random() * n);
 const pick = (a) => a[rnd(a.length)];
@@ -267,7 +272,11 @@ export function initDrills(ctx) {
     const id = R.id;
     if (id === 'coord') { R.q = R.next; R.next = other(R.q); }
     else if (id === 'colour') R.q = other(R.q);
-    else if (id === 'diag') { R.q = other(R.q, ALL.filter((s) => !CORNERS.has(s))); R.D = diagonals(R.q); R.slots = []; }
+    else if (id === 'diag') {
+      R.asked = (R.asked || 0) + 1;
+      const edge = R.asked > DIAG_FIRST_INNER && Math.random() < DIAG_EDGE_ODDS;
+      R.q = other(R.q, edge ? DIAG_EDGE : DIAG_INNER); R.D = diagonals(R.q); R.slots = [];
+    }
     else if (id === 'bishop') {
       let a, b;
       R.imp = Math.random() < 0.1;

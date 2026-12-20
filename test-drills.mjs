@@ -180,6 +180,28 @@ D = await ans(page);
 }
 check((await S(page)).run.bad === 2, 'diagonals: the second end must be on the same diagonal');
 await page.click('#dr-stop');
+{ // edge squares: none among the first 5 of a run, then about 1 in 20 (never a corner)
+  await page.click('#dr-options'); await seg(page, 'time', 0);
+  const runs = [];
+  for (let r = 0; r < 3; r++) {
+    await page.click('#dr-start'); await wait(50);
+    runs.push(await page.evaluate(() => {
+      const key = (k) => document.querySelector(`#dr-pad button[data-k="${k}"]`).click();
+      const qs = [];
+      for (let i = 0; i < 150; i++) {
+        qs.push(window.__bt.drills.state.run.q);
+        for (const s of window.__bt.drills.answer().flat()) { key(s[0]); key(s[1]); }
+      }
+      return qs;
+    }));
+    await page.click('#dr-stop'); await page.click('#dr-options');
+  }
+  const edge = (x) => 'ah'.includes(x[0]) || '18'.includes(x[1]), later = runs.flatMap((q) => q.slice(5));
+  const nEdge = later.filter(edge).length;
+  check(runs.every((q) => q.slice(0, 5).every((x) => !edge(x))), 'diagonals: the first 5 squares of a run are never on the edge', runs.map((q) => q.slice(0, 5).join(' ')).join(' | '));
+  check(nEdge >= 5 && nEdge <= 50 && !later.some((x) => ['a1', 'h1', 'a8', 'h8'].includes(x)), 'diagonals: later, about 1 square in 20 is on the edge, never a corner', `${nEdge} of ${later.length}`);
+  await seg(page, 'time', 60);
+}
 
 // Bishop moves
 await openDrill(page, 'bishop');
