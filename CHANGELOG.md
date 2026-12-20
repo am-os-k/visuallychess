@@ -10,7 +10,7 @@ How this file works (read by tools/changelog.mjs; build.mjs puts it in the app, 
   batches") runs `node tools/changelog.mjs release` on the beta, which turns "## Next" into today's version.
 -->
 
-## Next
+## 2026.12.20
 - Use visuallychess as an app: steps for Brave on a Mac and on Windows, and a note that Firefox on a Mac can't install it (use Safari, Chrome, Edge or Brave instead).
 - Settings → Advanced now shows up with an ad blocker too: uBlock Origin and similar blockers hid it because of its name.
 - Diagonals drill: the first 5 squares of a run are never on the edge of the board, and after that only about 1 in 20.
