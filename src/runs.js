@@ -87,7 +87,7 @@ const OPP_MS = { storm: 0, streak: 250 };     // the opponent's last move, befor
 const REPLY_MS = { storm: 0, streak: 0 };     // the opponent's reply to your move
 const SOLVED_MS = 450;                        // streak: the solved position, pieces shown, before the next
 const LIVES = 3;                              // mistakes a run allows: the last one ends it
-const MISSED_MS = { storm: 800, streak: 2000 };   // a mistake: the right move shown, before the next puzzle
+const MISSED_MS = { storm: 1000, streak: 1500 };   // a mistake: the right move shown, before the next puzzle
 const fmtTime = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 const lifeText = (n) => `${n} ${n === 1 ? 'life' : 'lives'}`;
