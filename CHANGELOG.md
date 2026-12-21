@@ -11,7 +11,7 @@ How this file works (read by tools/changelog.mjs; build.mjs puts it in the app, 
 -->
 
 ## Next
-- Blind storm and Blind streak: you now have 3 lives. A wrong move costs one, shows you the right move and goes on to the next puzzle; the third ends the run. On the result, click a red ✗ to see a puzzle you missed on the board. Your old high scores stay.
+- Blind storm and Blind streak: you now have 3 lives, shown as three blindfolded knights. A wrong move costs one, shows you the right move and goes on to the next puzzle; the third ends the run. On the result, click a red ✗ to see a puzzle you missed on the board. Your old high scores stay.
 
 ## 2026.12.20
 - Use visuallychess as an app: steps for Brave on a Mac and on Windows, and a note that Firefox on a Mac can't install it (use Safari, Chrome, Edge or Brave instead).

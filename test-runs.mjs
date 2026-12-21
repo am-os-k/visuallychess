@@ -170,7 +170,7 @@ await solveOne(page);
 check((await S(page)).score === 2, 'second puzzle solved');
 // 3 lives: a wrong move costs one, shows the right move and goes on; the third ends the run
 const wrong = async () => (await right(page)).startsWith('Ka1') ? 'Kh8' : 'Ka1';   // impossible = a mistake (as in Tactics)
-check((await page.$$eval('#rn-lives i:not(.lost)', (is) => is.length)) === 3, 'storm: 3 lives');
+check((await page.$$eval('#rn-lives svg:not(.lost)', (is) => is.length)) === 3, 'storm: 3 lives');
 for (let n = 1; n <= 2; n++) {
   await ready(page);
   const i0 = (await S(page)).i;
@@ -179,7 +179,7 @@ for (let n = 1; n <= 2; n++) {
   s = await S(page);
   check(!s.over && s.lives === 3 - n && s.i === i0 + 1 && !s.blind && s.puzzle.done, `mistake ${n}: a life gone, the run goes on, pieces back`, JSON.stringify({ over: s.over, lives: s.lives, i: s.i }));
   check((await page.$eval('#rn-fb', (e) => e.textContent)).includes(`${3 - n} ${n === 2 ? 'life' : 'lives'} left`)
-    && await page.$$eval('#rn-lives i.lost', (is) => is.length) === n, `mistake ${n}: says so, a heart greyed out`);
+    && await page.$$eval('#rn-lives svg.lost', (is) => is.length) === n, `mistake ${n}: says so, a knight greyed out`);
   check(await page.$$eval('#rn-board svg.cg-shapes line', (ls) => ls.length) === 1, `mistake ${n}: the right move as an arrow`);
   if (n === 1) await page.screenshot({ path: '/tmp/runs-storm-miss.png' });
   await page.waitForFunction((i) => { const t = window.__bt.runs.state; return t.puzzle && !t.puzzle.done && t.puzzle.ready && t.i === i; }, { timeout: 4000 }, i0 + 1);

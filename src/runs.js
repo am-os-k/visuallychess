@@ -87,7 +87,7 @@ const OPP_MS = { storm: 0, streak: 250 };     // the opponent's last move, befor
 const REPLY_MS = { storm: 0, streak: 0 };     // the opponent's reply to your move
 const SOLVED_MS = 450;                        // streak: the solved position, pieces shown, before the next
 const LIVES = 3;                              // mistakes a run allows: the last one ends it
-const MISSED_MS = { storm: 1200, streak: 2000 };   // a mistake: the right move shown, before the next puzzle
+const MISSED_MS = { storm: 800, streak: 2000 };   // a mistake: the right move shown, before the next puzzle
 const fmtTime = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 const lifeText = (n) => `${n} ${n === 1 ? 'life' : 'lives'}`;
@@ -435,7 +435,7 @@ export function initRuns(ctx) {
     if (over) { renderResult(); return; }
     const P = R.P, storm = R.mode === 'storm';
     $('rn-score').textContent = R.score;
-    $('rn-lives').innerHTML = Array.from({ length: LIVES }, (_, j) => `<i class="${j < R.lives ? '' : 'lost'}">♥</i>`).join('');
+    $('rn-lives').innerHTML = Array.from({ length: LIVES }, (_, j) => `<svg viewBox="0 0 312 272" class="${j < R.lives ? '' : 'lost'}" aria-hidden="true"><use href="#knight"/></svg>`).join('');
     $('rn-livesbox').title = `${lifeText(R.lives)} left: a wrong move costs one`;
     $('rn-clockbox').hidden = !storm;
     $('rn-bar').hidden = !storm;
