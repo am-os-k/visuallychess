@@ -38,13 +38,14 @@ export const GUIDES = {
     <p>As many puzzles as you can solve in 3 minutes. The clock starts with your first move.</p>
     ${list(
       'In every puzzle the pieces disappear after your first move, as in Blind tactics.',
-      'One wrong move ends the run.')}
+      'You have 3 lives: a wrong move costs one, shows you the right move and goes on to the next puzzle. The third ends the run.')}
     <p>Your best score, and the average of your last 10 runs, are in Stats.</p>` },
   streak: { title: 'Blind streak', body: () => `
     <p>Puzzles that get harder as you go, with no clock.</p>
     ${list(
       'In every puzzle the pieces disappear after your first move.',
-      'One wrong move ends the streak, but you may skip one move per run.')}
+      'You have 3 lives: a wrong move costs one, shows you the right move and goes on to the next puzzle. The third ends the streak.',
+      'You may skip one move per run.')}
     <p>Your best streak is in Stats.</p>` },
   endgames: { title: 'Endgames', body: () => `
     <p>Win a winning endgame blindfold, against Stockfish or Maia.</p>

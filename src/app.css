@@ -665,6 +665,9 @@ details.fold .op-pick{border-bottom:0;margin-top:0}
 .rn-list[hidden]{display:none}
 .rn-list a{padding:2px 7px;border-radius:4px;background:var(--box2);font-size:13px;text-decoration:none;font-variant-numeric:tabular-nums}
 .rn-list a.ok{color:var(--good)}.rn-list a.bad{color:var(--bad)}
+.rn-list a.on{outline:2px solid currentColor;outline-offset:-1px}
+.rn-lives #rn-lives{font-size:22px;letter-spacing:2px;color:var(--bad)}
+.rn-lives i{font-style:normal}.rn-lives i.lost{opacity:.2}
 
 /* Settings → "Hide ratings and high scores" (html.no-ratings): what shows only ratings or high
    scores is marked .rt; .rt-only says that they're hidden */

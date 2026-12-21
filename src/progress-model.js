@@ -22,7 +22,8 @@
 //                 (src/memo.js). Logs this build doesn't list in KNOWN, so builds from before them
 //                 and the sync server carry them along unchanged (no MODEL change).
 //   pzruns[]      Tactics → Blind storm and Blind streak (src/runs.js): { u, t, m: 'storm' | 'streak',
-//                 s: puzzles solved, end: 'mistake' | 'time' | 'all' | 'stop', hi: hardest solved };
+//                 s: puzzles solved, end: 'mistake' | 'time' | 'all' | 'stop', hi: hardest solved,
+//                 x: mistakes made (since 3 lives, Dec 2026; older runs had none: one ended the run) };
 //                 the best score per mode is its high score. Not in KNOWN either (like memo).
 //   drills[]      timed runs of the drills under More: { u, t, d: drill key (e.g. "coord:find",
 //                 "colour", "knight:path"), s: score, m: mistakes }; the best score per drill is its high score

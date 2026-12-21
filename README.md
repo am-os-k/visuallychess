@@ -150,8 +150,10 @@ Blind tactics drop-down.
 
 Lichess's Puzzle Storm and Puzzle Streak, played blind: each puzzle starts on a normal board, the
 opponent's last move is played, you make your first move with the pieces in view, and from then on the
-pieces are hidden (last move marked, the opponent's reply as an arrow if that setting is on). One wrong or
-impossible move ends the run in both modes. Storm: 3:00 from your first move, one colour per run. Streak:
+pieces are hidden (last move marked, the opponent's reply as an arrow if that setting is on). Both modes give
+3 lives: a wrong or impossible move costs one, shows the right move (pieces back, green arrow) for a moment
+and goes on to the next puzzle; the third ends the run (storm: no time penalty). Missed puzzles open on the
+analysis board from the result list. Storm: 3:00 from your first move, one colour per run. Streak:
 no clock, one skip per run (plays the move you're stuck on, as on Lichess), kept over a reload
 (`bt.v1.streak`). The difficulty follows Lichess's own curves exactly (lila `StormSelector.scala`: 137
 puzzles from ~1050 to ~2500; `PuzzleStreak.scala`: 149 from ~1050 to ~2800). Puzzles come from their own

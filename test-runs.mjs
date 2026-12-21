@@ -1,5 +1,5 @@
 // Blind tactics → Blind storm and Blind streak (src/runs.js): Lichess's curves, puzzles with at least two
-// moves of yours, the pieces hidden after your first move, one mistake ends a run, the storm's 3:00
+// moves of yours, the pieces hidden after your first move, 3 lives (a mistake shows the right move and goes on, the third ends a run; missed puzzles open from the result), the storm's 3:00
 // clock and single colour, the streak's one skip and its survival of a reload, runs saved
 // (progress.pzruns) and merged, high scores in Stats; the Visualisation, Blind tactics and More drop-downs
 // (hover with a mouse, a click on Visualisation / Blind tactics opens its first page, a click on More only
@@ -168,22 +168,42 @@ s = await S(page);
 check(s.score === 1 && s.i === 1 && !s.blind && !s.over, 'puzzle solved: score 1, the next puzzle with its pieces', JSON.stringify({ score: s.score, i: s.i, blind: s.blind }));
 await solveOne(page);
 check((await S(page)).score === 2, 'second puzzle solved');
-// a wrong move ends the run
-await ready(page);
-s = await S(page);
-// an impossible move counts as a mistake (as in Tactics)
-await type(page, (await right(page)).startsWith('Ka1') ? 'Kh8' : 'Ka1');
+// 3 lives: a wrong move costs one, shows the right move and goes on; the third ends the run
+const wrong = async () => (await right(page)).startsWith('Ka1') ? 'Kh8' : 'Ka1';   // impossible = a mistake (as in Tactics)
+check((await page.$$eval('#rn-lives i:not(.lost)', (is) => is.length)) === 3, 'storm: 3 lives');
+for (let n = 1; n <= 2; n++) {
+  await ready(page);
+  const i0 = (await S(page)).i;
+  await type(page, await wrong());
+  await wait(100);
+  s = await S(page);
+  check(!s.over && s.lives === 3 - n && s.i === i0 + 1 && !s.blind && s.puzzle.done, `mistake ${n}: a life gone, the run goes on, pieces back`, JSON.stringify({ over: s.over, lives: s.lives, i: s.i }));
+  check((await page.$eval('#rn-fb', (e) => e.textContent)).includes(`${3 - n} ${n === 2 ? 'life' : 'lives'} left`)
+    && await page.$$eval('#rn-lives i.lost', (is) => is.length) === n, `mistake ${n}: says so, a heart greyed out`);
+  check(await page.$$eval('#rn-board svg.cg-shapes line', (ls) => ls.length) === 1, `mistake ${n}: the right move as an arrow`);
+  if (n === 1) await page.screenshot({ path: '/tmp/runs-storm-miss.png' });
+  await page.waitForFunction((i) => { const t = window.__bt.runs.state; return t.puzzle && !t.puzzle.done && t.puzzle.ready && t.i === i; }, { timeout: 4000 }, i0 + 1);
+}
+await type(page, await wrong());
 await wait(150);
 s = await S(page);
-check(s.over && s.over.why === 'mistake' && s.over.counted && !s.blind, 'one wrong move ends the storm; pieces back', JSON.stringify(s.over));
+check(s.over && s.over.why === 'mistake' && s.over.counted && !s.blind && s.lives === 0, 'the third mistake ends the storm; pieces back', JSON.stringify(s.over));
 check(await vis(page, '#rn-result') && await page.$eval('#rn-res-score', (e) => e.textContent) === '2', 'result: 2 puzzles solved');
 check((await page.$eval('#rn-res-note', (e) => e.textContent)).includes('first high score'), 'result: first high score');
-check(await page.$$eval('#rn-list a', (as) => as.length) === 3 && await vis(page, '#rn-an'), 'the puzzles of the run, and the failed one to step through');
+check(await page.$$eval('#rn-list a', (as) => as.length) === 5 && await vis(page, '#rn-an'), 'the puzzles of the run, and the failed one to step through');
+check(await page.$$eval('#rn-list a.bad.on', (as) => as.length) === 1 && (await page.$eval('#rn-res-why', (e) => e.textContent)).includes('another puzzle you missed'), 'the last miss is shown; the others can be picked');
 await wait(100);
 check(await page.$$eval('#rn-board svg.cg-shapes line', (ls) => ls.length) === 1 && await page.$$eval('#rn-board piece', (ps) => ps.length) > 2, 'the failed puzzle with its pieces and a green arrow for the right move');
 await page.screenshot({ path: '/tmp/runs-storm-over.png' });
+// a missed puzzle from the list, on the board here
+const firstMiss = await page.evaluate(() => window.__bt.runs.state.over && document.querySelector('#rn-list a.bad').dataset.i);
+await page.click('#rn-list a.bad');
+await wait(150);
+check(await page.$eval('#rn-list a.bad', (a) => a.classList.contains('on')) && firstMiss === '2'
+  && await page.$$eval('#rn-board svg.cg-shapes line', (ls) => ls.length) === 1 && await vis(page, '#rn-an')
+  && page.url().startsWith('http://localhost'), 'a red ✗ opens that puzzle here, with its right move');
 let prog = await page.evaluate(() => window.__bt.progress.pzruns);
-check(prog?.length === 1 && prog[0].m === 'storm' && prog[0].s === 2 && prog[0].end === 'mistake', 'the run is saved', JSON.stringify(prog));
+check(prog?.length === 1 && prog[0].m === 'storm' && prog[0].s === 2 && prog[0].end === 'mistake' && prog[0].x === 3, 'the run is saved', JSON.stringify(prog));
 check(await page.$eval('#rn-hs', (e) => e.textContent) === 'High score 2', 'high score in the strip');
 // time out
 await page.click('#rn-again');
@@ -229,11 +249,18 @@ await page.waitForFunction(() => window.__bt.runs.state.puzzle?.ready && window.
 await solveOne(page);
 s = await S(page);
 check(s.score === 2 && !s.over, 'streak: 2 solved');
+// a mistake costs a life; the streak goes on
+await ready(page);
+await type(page, (await right(page)).startsWith('Ka1') ? 'Kh8' : 'Ka1');
+await wait(100);
+s = await S(page);
+check(!s.over && s.lives === 2 && s.i === 3, 'streak: a mistake costs a life and goes on', JSON.stringify({ lives: s.lives, i: s.i }));
+await page.waitForFunction(() => { const t = window.__bt.runs.state; return t.i === 3 && t.puzzle?.ready && !t.puzzle.done; }, { timeout: 5000 });
 // a reload keeps the streak
 await page.reload({ waitUntil: 'networkidle0' });
 await page.waitForFunction(() => window.__bt?.runs?.state?.puzzle?.ready, { timeout: 60e3 });
 s = await S(page);
-check(await page.evaluate(() => window.__bt.tab) === 'streak' && s.mode === 'streak' && s.score === 2 && s.i === 2 && s.skip === 0, 'a reload keeps the streak', JSON.stringify({ i: s.i, score: s.score }));
+check(await page.evaluate(() => window.__bt.tab) === 'streak' && s.mode === 'streak' && s.score === 2 && s.i === 3 && s.skip === 0 && s.lives === 2, 'a reload keeps the streak (and its lives)', JSON.stringify({ i: s.i, score: s.score, lives: s.lives }));
 await page.click('#rn-stop');
 await wait(100);
 s = await S(page);

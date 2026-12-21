@@ -2,7 +2,9 @@
 // played blind. A puzzle starts on a normal board and the opponent's last move is played; you make
 // your first move with the pieces in view, and from then on the pieces are hidden: the board shows
 // only the last move, plus an arrow for the opponent's reply (Settings: the same switch as in Games).
-// One wrong or impossible move ends the run, in both modes (Lichess's storm only takes 10 s off).
+// You have 3 lives in both modes (December 2026, his wish; Lichess's storm takes 10 s off, its streak
+// ends at once): a wrong or impossible move costs one, shows the right move with the pieces back for a
+// moment and goes on to the next puzzle; the third one ends the run.
 //   Blind storm   3:00 from your first move, all puzzles with the same colour (as on Lichess)
 //   Blind streak  no clock; one skip per run plays the move you're stuck on for you (as on Lichess).
 //                 A streak survives a reload (as on Lichess); a storm stops when you leave it.
@@ -84,11 +86,14 @@ const RECENT_MAX = 3000;
 const OPP_MS = { storm: 0, streak: 250 };     // the opponent's last move, before yours
 const REPLY_MS = { storm: 0, streak: 0 };     // the opponent's reply to your move
 const SOLVED_MS = 450;                        // streak: the solved position, pieces shown, before the next
+const LIVES = 3;                              // mistakes a run allows: the last one ends it
+const MISSED_MS = { storm: 1200, streak: 2000 };   // a mistake: the right move shown, before the next puzzle
 const fmtTime = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+const lifeText = (n) => `${n} ${n === 1 ? 'life' : 'lives'}`;
 const DESC = {
-  storm: 'Solve as many puzzles as you can in 3 minutes; the clock starts with your first move. After your first move in each puzzle the pieces disappear. One wrong move ends the run.',
-  streak: 'Puzzles get harder as you go, with no clock. After your first move in each puzzle the pieces disappear. One wrong move ends the streak; you can skip one move per run.',
+  storm: 'Solve as many puzzles as you can in 3 minutes; the clock starts with your first move. After your first move in each puzzle the pieces disappear. You have 3 lives: a wrong move costs one and the third ends the run.',
+  streak: 'Puzzles get harder as you go, with no clock. After your first move in each puzzle the pieces disappear. You have 3 lives: a wrong move costs one and the third ends the streak. You can skip one move per run.',
 };
 
 export function initRuns(ctx) {
@@ -113,7 +118,8 @@ export function initRuns(ctx) {
   let mode = 'storm', shown = false, clockT = 0;
   const runs = { storm: null, streak: null };   // the run of each mode, kept while you look elsewhere
   let R = null;                                 // runs[mode]
-  // R: { mode, list, i, score, hi, skip, color, started, end, results: [{ id, r, ok }], over, P }
+  // R: { mode, list, i, score, hi, skip, lives, color, started, end, results: [{ id, r, ok, k?, label?, right? }], over, P }
+  //    (a missed puzzle keeps the step you went wrong on, k, what you played and the right move)
   // R.P, the puzzle on: { p, ch, preFen, startFen, line: [{ san, from, to, color, kind }], step,
   //                       hidden, ready, done, busy }
 
@@ -155,7 +161,7 @@ export function initRuns(ctx) {
     const list = pickRun(P, mode, { color, fresh: (p) => !seen.has(p.id) && !rec.has(p.id), weight: ctx.weight });
     if (list.low) ctx.more?.();   // running low on fresh puzzles: the next part of a pool, for later runs
     if (list.short != null) ctx.short?.(mode, list.short);   // out of fresh ones at a step: see main.js
-    R = runs[mode] = { mode, list, i: 0, score: 0, hi: 0, skip: mode === 'streak' ? 1 : 0, color, started: false, end: 0,
+    R = runs[mode] = { mode, list, i: 0, score: 0, hi: 0, skip: mode === 'streak' ? 1 : 0, lives: LIVES, color, started: false, end: 0,
       results: [], over: null, P: null, t0: Date.now() };
     startPuzzle();
   }
@@ -168,7 +174,7 @@ export function initRuns(ctx) {
     const list = s.ids.map((id) => byId.get(id));
     if (!list.length || list.some((p) => !p) || s.i >= list.length) { forgetStreak(); return false; }
     R = runs.streak = { mode: 'streak', list, i: s.i, score: Number(s.score) || 0, hi: Number(s.hi) || 0, skip: s.skip ? 1 : 0,
-      color: null, started: true, end: 0, results: Array.isArray(s.results) ? s.results : [], over: null, P: null, t0: Number(s.t0) || Date.now() };
+      lives: Number.isInteger(s.lives) && s.lives > 0 ? Math.min(s.lives, LIVES) : LIVES, color: null, started: true, end: 0, results: Array.isArray(s.results) ? s.results : [], over: null, P: null, t0: Number(s.t0) || Date.now() };
     startPuzzle();
     return true;
   }
@@ -176,7 +182,7 @@ export function initRuns(ctx) {
     if (!R || R.mode !== 'streak' || R.over) return;
     try {
       localStorage.setItem(KEY_STREAK, JSON.stringify({ ids: R.list.map((p) => p.id), i: R.i, score: R.score, hi: R.hi,
-        skip: R.skip, results: R.results, t0: R.t0 }));
+        skip: R.skip, lives: R.lives, results: R.results, t0: R.t0 }));
     } catch { /* storage full or off */ }
   }
   function forgetStreak() { try { localStorage.removeItem(KEY_STREAK); } catch { /* storage off */ } }
@@ -296,12 +302,27 @@ export function initRuns(ctx) {
     setTimeout(() => { if (R === run && run.P === P && !run.over) startPuzzle(); }, SOLVED_MS);
   }
   function fail(label, right) {
-    const P = R.P;
+    const run = R, P = run.P;
     P.done = true;
-    R.results.push({ id: P.p.id, r: P.p.rating, ok: false });
-    played(R.mode, P.p.rating, false);
+    run.lives--;
+    if (!run.started) { run.started = true; if (run.mode === 'storm') startClock(); }   // a wrong first move starts the run too
+    run.results.push({ id: P.p.id, r: P.p.rating, ok: false, k: P.step, label, right });
+    played(run.mode, P.p.rating, false);
     remember(P.p.id);
-    end('mistake', { label, right });
+    if (run.lives < 1) { end('mistake', { label, right }); return; }
+    // a life gone: the position with its pieces and the right move as a green arrow, then the next puzzle
+    run.i++;
+    if (run.mode === 'streak') keepStreak();
+    bi.cancel();
+    drawBoard();
+    const m = new Chess(P.ch.fen()).move(P.p.solution[P.step]);
+    cg.setAutoShapes([{ orig: m.from, dest: m.to, brush: 'green' }]);
+    fb(`✗ ${label} wasn't the move: ${right} was. ${lifeText(run.lives)} left.`, 'bad');
+    render();
+    setTimeout(() => {
+      if (R !== run || run.P !== P || run.over) return;
+      if (run.i >= run.list.length) end('all'); else startPuzzle();
+    }, MISSED_MS[run.mode]);
   }
 
   // ------------------------------------------------------------- clock --
@@ -337,23 +358,45 @@ export function initRuns(ctx) {
     if (run.mode === 'storm') renderClock(why === 'time' ? 0 : run.end - Date.now());
     if (counted && (run.score > 0 || why !== 'stop')) {
       const p = ctx.progress;
-      (p.pzruns ||= []).push({ u: newId(), t: Date.now(), m: run.mode, s: run.score, end: why, ...(run.hi ? { hi: run.hi } : {}) });
+      (p.pzruns ||= []).push({ u: newId(), t: Date.now(), m: run.mode, s: run.score, end: why, x: LIVES - run.lives, ...(run.hi ? { hi: run.hi } : {}) });
       ctx.saveProgress();
     }
     if (run.mode === 'streak') forgetStreak();
     // the puzzle you were on, with its pieces, where you went wrong: step on with ▶ for the solution
     const P = run.P;
+    run.shown = null;
     if (P && P.startFen && why !== 'all') {
       P.done = true;
-      boardEl.classList.remove('blind');
-      an.open({ startFen: P.startFen, sans: P.p.solution, k: P.step, orientation: run.color || P.p.color });
-      if (why === 'mistake') {   // the right move as a green arrow (after the analysis board has drawn itself)
-        const m = new Chess(P.ch.fen()).move(P.p.solution[P.step]), k = P.step;
-        requestAnimationFrame(() => { if (R === run && an.active && an.view?.k === k && !an.view.inLine) cg.setAutoShapes([{ orig: m.from, dest: m.to, brush: 'green' }]); });
-      }
+      review(P.p, P.step, why === 'mistake');
+      if (why === 'mistake') run.shown = run.results.length - 1;
     } else if (P) { P.done = true; boardEl.classList.remove('blind'); }
     render();
     $('rn-again').focus({ preventScroll: true });
+  }
+  // a puzzle of the run on the analysis board, k moves of yours and the opponent's in, with the right
+  // move as a green arrow if you went wrong there (after the analysis board has drawn itself)
+  function review(p, k, arrow) {
+    const run = R, { ch, last } = setup(p);
+    ch.move(last);
+    boardEl.classList.remove('blind');
+    an.open({ startFen: ch.fen(), sans: p.solution, k, orientation: run.color || p.color });
+    if (!arrow) return;
+    for (let j = 0; j < k; j++) ch.move(p.solution[j]);
+    const m = ch.move(p.solution[k]);
+    requestAnimationFrame(() => { if (R === run && an.active && an.view?.k === k && !an.view.inLine) cg.setAutoShapes([{ orig: m.from, dest: m.to, brush: 'green' }]); });
+  }
+  // the result list: a missed puzzle (✗) opens here on the board; ✓ ones (and a ✗ with Ctrl/⌘) go to Lichess
+  function pickResult(e) {
+    const a = e.target.closest('a.bad[data-i]');
+    if (!a || !R?.over || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    const i = Number(a.dataset.i), x = R.results[i];
+    getPool();
+    const p = x && byId.get(x.id);
+    if (!p || !Number.isInteger(x.k)) return;   // a puzzle no longer loaded, or from an old saved streak: Lichess
+    e.preventDefault();
+    R.shown = i;
+    review(p, x.k, true);
+    renderResult();
   }
   function abort() {   // a storm you leave: gone, not counted
     clearInterval(clockT);
@@ -384,6 +427,7 @@ export function initRuns(ctx) {
     $('rn-result').hidden = !over;
     if (!R) {
       $('rn-score').textContent = '0';
+      $('rn-lives').innerHTML = '';
       $('rn-moves').innerHTML = '';
       fb(getPool().length ? '' : 'Loading puzzles…');
       return;
@@ -391,6 +435,8 @@ export function initRuns(ctx) {
     if (over) { renderResult(); return; }
     const P = R.P, storm = R.mode === 'storm';
     $('rn-score').textContent = R.score;
+    $('rn-lives').innerHTML = Array.from({ length: LIVES }, (_, j) => `<i class="${j < R.lives ? '' : 'lost'}">♥</i>`).join('');
+    $('rn-livesbox').title = `${lifeText(R.lives)} left: a wrong move costs one`;
     $('rn-clockbox').hidden = !storm;
     $('rn-bar').hidden = !storm;
     if (storm && !R.started) renderClock(STORM_MS);
@@ -409,13 +455,15 @@ export function initRuns(ctx) {
   }
   function renderResult() {
     const o = R.over, storm = R.mode === 'storm';
-    $('rn-res-title').textContent = { mistake: storm ? 'Run over' : 'Streak over', time: 'Time\'s up', all: 'All puzzles solved!', stop: storm ? 'Stopped' : 'Streak ended' }[o.why] || 'Run over';
+    $('rn-res-title').textContent = { mistake: storm ? 'Run over' : 'Streak over', time: 'Time\'s up', all: R.lives < LIVES ? 'All puzzles played!' : 'All puzzles solved!', stop: storm ? 'Stopped' : 'Streak ended' }[o.why] || 'Run over';
     $('rn-res-score').textContent = R.score;
     const off = ratingsOff();   // Settings: no ratings or high scores (the high score note is .rt)
     $('rn-res-sub').textContent = `${R.score === 1 ? 'puzzle' : 'puzzles'} solved${R.hi && !off ? ` · hardest ${R.hi}` : ''}`;
-    $('rn-res-why').innerHTML = o.why === 'mistake'
-      ? `<span class="bad">✗ ${esc(o.label)}</span> wasn't the move: <b>${esc(o.right)}</b> was (green arrow). Step through the puzzle with ▶ under the board.`
-      : o.why === 'time' && R.P?.startFen ? 'The puzzle you were on is under the board: step through it with ▶.' : '';
+    const x = R.results[R.shown], missed = R.results.filter((y) => !y.ok && Number.isInteger(y.k)).length;
+    $('rn-res-why').innerHTML = (x && !x.ok
+      ? `<span class="bad">✗ ${esc(x.label)}</span> wasn't the move: <b>${esc(x.right)}</b> was (green arrow). Step through the puzzle with ▶ under the board.`
+      : R.shown == null && o.why !== 'all' && R.P?.startFen ? 'The puzzle you were on is under the board: step through it with ▶.' : '')
+      + (missed > (x && !x.ok ? 1 : 0) ? ` <span class="muted">Click a red ✗ below to see ${x && !x.ok ? 'another' : 'a'} puzzle you missed.</span>` : '');
     const st = o.before;
     let note, good = false;
     if (!o.counted) note = 'Stopped early: not counted for the high score.';
@@ -424,13 +472,14 @@ export function initRuns(ctx) {
     else note = `High score: ${st.best}`;
     $('rn-res-note').textContent = note;
     $('rn-res-note').className = `feedback${good ? ' good' : ''}`;
-    $('rn-list').innerHTML = R.results.map((x, i) => `<a class="${x.ok ? 'ok' : 'bad'}" href="https://lichess.org/training/${encodeURIComponent(x.id)}" target="_blank" rel="noopener noreferrer" title="Puzzle #${esc(x.id)} on Lichess">${x.ok ? '✓' : '✗'} ${off ? i + 1 : x.r}</a>`).join('');
+    $('rn-list').innerHTML = R.results.map((x, i) => `<a class="${x.ok ? 'ok' : 'bad'}${i === R.shown ? ' on' : ''}"${x.ok ? '' : ` data-i="${i}"`} href="https://lichess.org/training/${encodeURIComponent(x.id)}" target="_blank" rel="noopener noreferrer" title="${x.ok ? '' : 'Show it on the board here (Ctrl/⌘-click: '}Puzzle #${esc(x.id)} on Lichess${x.ok ? '' : ')'}">${x.ok ? '✓' : '✗'} ${off ? i + 1 : x.r}</a>`).join('');
     $('rn-list').hidden = !R.results.length;
   }
 
   // ------------------------------------------------------------ binding --
   $('rn-form').onsubmit = (e) => { e.preventDefault(); submit($('rn-move').value); };
   $('rn-skip').onclick = skip;
+  $('rn-list').addEventListener('click', pickResult);
   $('rn-stop').onclick = () => { if (R && !R.over && R.started) end('stop'); };
   $('rn-again').onclick = () => { newRun(); render(); };
   document.addEventListener('vc:ratings', () => { if (shown) render(); });   // Settings → hide ratings
@@ -470,7 +519,7 @@ export function initRuns(ctx) {
       if (!R) return { mode, run: null };
       const P = R.P;
       return { mode, score: R.score, i: R.i, n: R.list.length, ratings: R.list.map((p) => p.rating), colors: [...new Set(R.list.map((p) => p.color))],
-        started: R.started, over: R.over && { why: R.over.why, counted: R.over.counted }, skip: R.skip, end: R.end,
+        started: R.started, over: R.over && { why: R.over.why, counted: R.over.counted }, skip: R.skip, lives: R.lives, end: R.end,
         puzzle: P && { id: P.p.id, color: P.p.color, solution: P.p.solution, step: P.step, ready: P.ready, hidden: P.hidden, done: P.done, busy: P.busy, fen: P.ch.fen() },
         blind: boardEl.classList.contains('blind') };
     },
