@@ -114,6 +114,11 @@ export function initMemo(ctx) {
   }
 
   const top = () => { if (visible) window.scrollTo(0, 0); };
+  // Buttons that ask for a second tap within 4 seconds (delete a folder, remove a game). One at a time:
+  // its timer goes when it is used or the page changes, so it can't disarm the next one.
+  let armTimer = 0;
+  function disarm() { clearTimeout(armTimer); armed = false; $('mm-delete').textContent = 'Delete folder'; $('gm-remove').textContent = 'Remove this game'; }
+  function arm(b, text) { disarm(); armed = true; b.textContent = text; armTimer = setTimeout(disarm, 4000); }
   const showFlash = (id) => { const f = $(id); f.textContent = flash; f.hidden = !flash; flash = ''; };
 
   // ---------------------------------------------------------- folders ---
@@ -130,7 +135,7 @@ export function initMemo(ctx) {
     showFlash('mm-fflash');
   }
   function openFolders() { setView('folders'); renderFolders(); top(); }
-  function openFolder(id) { folder = id; armed = false; setView('list'); renderList(); top(); }
+  function openFolder(id) { folder = id; disarm(); setView('list'); renderList(); top(); }
   function renameFolder(name) {
     const n = name.trim();
     $('mm-rename-form').hidden = true;
@@ -143,14 +148,12 @@ export function initMemo(ctx) {
   }
   function deleteFolder() {
     if (folder === MAIN) return;
-    const p = ctx.progress, id = folder, name = folderName(id), n = gamesIn(id).length, b = $('mm-delete');
+    const p = ctx.progress, id = folder, name = folderName(id), n = gamesIn(id).length;
     if (!armed) {
-      armed = true;
-      b.textContent = n ? `Tap again to delete it with its ${plural(n, 'game')}` : 'Tap again to delete it';
-      setTimeout(() => { armed = false; b.textContent = 'Delete folder'; }, 4000);
+      arm($('mm-delete'), n ? `Tap again to delete it with its ${plural(n, 'game')}` : 'Tap again to delete it');
       return;
     }
-    armed = false;
+    disarm();
     for (const k of ['folders', 'mygames']) if (p[k]) { p[k] = p[k].filter((x) => x.f !== id); if (!p[k].length) delete p[k]; }
     (p.del ||= []).push(id);
     ctx.saveProgress();
@@ -173,7 +176,7 @@ export function initMemo(ctx) {
         + `<span class="muted small">${[plural(moveCount(g), 'move'), endText(g), status].filter(Boolean).join(' · ')}</span></button>`;
     };
     $('mm-fname').textContent = folderName(folder);
-    $('mm-own').hidden = folder === MAIN; $('mm-rename-form').hidden = true; $('mm-delete').textContent = 'Delete folder';
+    $('mm-own').hidden = folder === MAIN; $('mm-rename-form').hidden = true;
     $('mm-mine-n').textContent = mem.length.toLocaleString();
     $('mm-learn-n').textContent = learn.length.toLocaleString();
     $('mm-mine').innerHTML = mem.map(row).join('') || '<p class="muted small mm-empty">None yet. A game moves here once you play it from memory without a mistake.</p>';
@@ -216,7 +219,7 @@ export function initMemo(ctx) {
   function open(id, m = 'browse') {
     const g = allGames().find((x) => x.id === id);
     if (!g) return;
-    stopAuto(); closeAnalysis(); armed = false;
+    stopAuto(); closeAnalysis(); disarm();
     game = g;
     game.pos = positions(game);
     setView('game');
@@ -224,7 +227,7 @@ export function initMemo(ctx) {
     $('gm-title').textContent = gameName(game);
     $('gm-sub').textContent = [[game.event || (game.white && game.black ? game.title : ''), game.year].filter(Boolean).join(', '), game.result.replace('-', '–').replace('1/2–1/2', '½–½'),
       plural(moveCount(game), 'move'), endText(game)].filter(Boolean).join(' · ');
-    $('gm-own').hidden = !game.mine; $('gm-remove').textContent = 'Remove this game';
+    $('gm-own').hidden = !game.mine;
     setMode(m);
   }
   function setMode(m) {
@@ -515,7 +518,7 @@ export function initMemo(ctx) {
   }
   function removeGame() {
     if (!game?.mine) return;
-    if (!armed) { armed = true; $('gm-remove').textContent = 'Tap again to remove it'; setTimeout(() => { armed = false; if ($('gm-remove')) $('gm-remove').textContent = 'Remove this game'; }, 4000); return; }
+    if (!armed) { arm($('gm-remove'), 'Tap again to remove it'); return; }
     const p = ctx.progress, u = game.u;
     p.mygames = (p.mygames || []).filter((x) => x.u !== u);
     if (!p.mygames.length) delete p.mygames;
@@ -526,7 +529,7 @@ export function initMemo(ctx) {
   }
 
   // ------------------------------------------------------------- wire ---
-  function back() { stopAuto(); closeAnalysis(); game = null; pr = null; armed = false; setView('list'); renderList(); }
+  function back() { stopAuto(); closeAnalysis(); game = null; pr = null; disarm(); setView('list'); renderList(); }
   $('mm-folders').onclick = (e) => { if (e.target.closest('#mm-newbtn')) { openAdd(true); return; } const b = e.target.closest('.gm-row'); if (b) openFolder(b.dataset.folder); };
   $('mm-tofolders').onclick = openFolders;
   $('mm-rename').onclick = () => { const f = $('mm-rename-form'); f.hidden = !f.hidden; if (!f.hidden) { $('mm-rename-in').value = folderName(folder); $('mm-rename-in').select(); } };

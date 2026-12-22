@@ -291,6 +291,7 @@ await page.click('#mm-rename'); await wait(100);
 await page.$eval('#mm-rename-in', (e) => { e.value = ''; }); await page.type('#mm-rename-in', 'Traps'); await page.keyboard.press('Enter'); await wait(300);
 check(await page.$eval('#mm-fname', (e) => e.textContent) === 'Traps', 'renamed');
 await page.click('#mm-delete'); await wait(100); await page.click('#mm-delete'); await wait(300);
+const deletedAt = Date.now();
 check((await folders()).length === 3 && !(await folders()).some((x) => x.startsWith('Traps')), 'deleted', (await folders()).join(' | '));
 // the limit: 1,000 games in all folders together
 await page.evaluate(() => { const p = window.__bt.progress; window.__keep = p.mygames; p.mygames = p.mygames.concat(Array.from({ length: 995 - p.mygames.length }, (_, i) => ({ u: `x${i}`, t: 1, mv: 'e4' }))); });
@@ -308,7 +309,9 @@ await openFolder();
 await page.click('#mm-learn .gm-row:nth-child(2)'); await wait(400);
 check(await shown('#gm-own'), 'an added game can be removed');
 const u = await page.evaluate(() => window.__bt.memo.game.u);
-await page.click('#gm-remove'); await wait(100); await page.click('#gm-remove'); await wait(400);
+// a second tap counts also when the deleted folder's 4 seconds end between the two taps
+await wait(Math.max(0, deletedAt + 3500 - Date.now()));
+await page.click('#gm-remove'); await wait(900); await page.click('#gm-remove'); await wait(400);
 check(!(await rows('#mm-learn')).includes('Fool – Mate') && await page.evaluate((u) => window.__bt.progress.del.includes(u), u), 'removed (and remembered as removed)');
 
 // after a reload
