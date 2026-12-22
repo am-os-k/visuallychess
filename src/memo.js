@@ -1,13 +1,19 @@
-// More → Memorisation: famous miniatures (public/games.json) and games you add yourself, learnt
-// by heart. Browse a game move by move, then play it From memory: from the start position you make
+// Memorisation: famous miniatures (public/games.json) and games you add yourself, learnt by heart,
+// in folders. The folder "Memorisation" has the built-in games; you can make more folders (not inside
+// each other) and fill one with a whole Lichess study. Games can be added to every folder. Browse a game move by move, then play it From memory: from the start position you make
 // every move of the game, for both sides; after three wrong tries the game move is shown. A run
-// without a mistake is a perfect run. A game's first perfect run moves it from "Games to learn" up
-// to "Memorised", which counts its perfect runs (also in Stats).
+// without a mistake is a perfect run. A game's first perfect run moves it from its folder's "Games to
+// learn" up to "Memorised games", which counts its perfect runs (also in Stats).
 // Progress, as logs (entries with u and t), so older app builds and the sync server carry them
 // along without knowing them (progress-model.js: no MODEL change):
 //   memo[]     finished runs { u, t, g: game id, m: mistakes (shown moves included), s: moves shown, n: plies }
-//   mygames[]  games you added { u, t, w, b, ev, y, r, e, mv: "e4 e5 …", fen?, ti? }, game id "u:" + u.
+//   mygames[]  games you added { u, t, w, b, ev, y, r, e, mv: "e4 e5 …", fen?, ti?, f? }, game id "u:" + u.
+//              f: its folder (none, or a folder that isn't there: the Memorisation folder, so app
+//              builds from before the folders and their games go together both ways).
 //              Removing one puts its u in del[], so it is removed on every device.
+//   folders[]  your folders { u, t, f: folder id, n: name }; renaming one adds an entry, the latest
+//              counts. Deleting one puts its id in del[]: that removes its entries and its games
+//              (progress-model.js mergeProgress), without listing each game.
 import { makeBoard } from './board.js';
 import { Chess } from 'chess.js';
 import { newId } from './progress-model.js';
@@ -15,12 +21,15 @@ import { createAnalysis, addStoredEvals } from './analysis.js';
 import { $, esc, dests } from './util.js';
 import { played } from './counter.js';
 import { interpret } from './notation.js';
-import { splitGames, readGame, sortInput, fetchLichess, isFen, gameKey, START_FEN } from './pgn.js';
+import { splitGames, readGame, sortInput, fetchLichess, isFen, gameKey, commonName, START_FEN } from './pgn.js';
 
 const TRIES = 3;
-const MAX_MINE = 500;       // games you can add in all (each is stored with your progress: ~0.5 KB, so
-                            // 500 games take ~5% of the ~5 MB a browser gives the app, see main.js save())
-const CHECK_NOW = 60;       // a paste with up to this many games is checked at once; larger ones when added
+const MAX_MINE = 1000;      // games you can add in all folders together (each is stored with your progress:
+                            // ~0.5 KB, so 1,000 games take ~10% of the ~5 MB a browser gives the app, see
+                            // main.js save(), and ~0.5 MB of the sync server's storage)
+const MAX_FOLDERS = 50;
+const MAIN = 'main';        // the folder with the built-in games, named Memorisation
+const CHECK_NOW = 64;       // a paste with up to this many games (a full Lichess study) is checked at once; larger ones when added
 const SHOW_ROWS = 300;      // rows in the "found" list (search to see others)
 // The claude.ai preview runs the app in a frame that may not talk to other sites (as with the
 // Lichess login): there a Lichess link can't be read, so say so instead of "are you online?".
@@ -43,6 +52,17 @@ export function endText(g) {
   if (g.ending === 'resign') return `${g.result === '1-0' ? 'Black' : 'White'} resigned`;
   return g.result === '1-0' ? 'White won' : g.result === '0-1' ? 'Black won' : 'no result';
 }
+/** Your folders, oldest first: [{ id, name }]. */
+export function foldersOf(p) {
+  const m = new Map();
+  for (const x of p.folders || []) {
+    if (!x || typeof x.f !== 'string' || typeof x.n !== 'string') continue;
+    const c = m.get(x.f);
+    if (!c) m.set(x.f, { id: x.f, name: x.n, t: x.t, u: x.u, born: x.t });
+    else { c.born = Math.min(c.born, x.t); if (x.t > c.t || (x.t === c.t && x.u > c.u)) Object.assign(c, { name: x.n, t: x.t, u: x.u }); }
+  }
+  return [...m.values()].sort((a, b) => a.born - b.born || (a.id < b.id ? -1 : 1)).map(({ id, name }) => ({ id, name }));
+}
 /** Per game id: { perfect, runs, best (fewest mistakes), last }. */
 export function memoScores(p) {
   const m = new Map();
@@ -60,10 +80,12 @@ export function memoScores(p) {
 export function initMemo(ctx) {
   // ctx: { settings, save(), progress (getter), saveProgress(), boardLook(el), layout() }
   let CUR = null, loading = null;
-  let view = 'list', cg = null, game = null, mode = 'browse', ply = 0, auto = null, visible = false;
+  let view = 'folders', folder = MAIN;   // folder: the one that is open (in the views list, add and game)
+  let cg = null, game = null, mode = 'browse', ply = 0, auto = null, visible = false;
   let pr = null;                        // From memory: the run in progress
   let browseAn = null, memAn = null, memK = null;
-  let found = null, readSeq = 0, flash = '', armed = false;
+  let found = null, readSeq = 0, flash = '', armed = false, adding = false;
+  let making = false, named = false;    // Add: making a new folder; its name was typed (not filled in here)
 
   function load() {
     if (CUR) return Promise.resolve(CUR);
@@ -71,38 +93,93 @@ export function initMemo(ctx) {
     return loading;
   }
   const mineEntries = () => (ctx.progress.mygames || []).filter((x) => x && typeof x.mv === 'string' && typeof x.u === 'string');
-  const fromEntry = (x) => ({ id: `u:${x.u}`, u: x.u, mine: true, white: x.w || '', black: x.b || '', title: x.ti || '', event: x.ev || '',
+  const fromEntry = (x) => ({ id: `u:${x.u}`, u: x.u, mine: true, folder: x.f, white: x.w || '', black: x.b || '', title: x.ti || '', event: x.ev || '',
     year: x.y || '', result: x.r || '', ending: x.e || '', moves: x.mv.split(' ').filter(Boolean), ...(x.fen ? { fen: x.fen } : {}) });
   const byLength = (a, b) => a.moves.length - b.moves.length || gameName(a).localeCompare(gameName(b));
-  const allGames = () => [...(CUR || []), ...mineEntries().map(fromEntry)].sort(byLength);
+  // every game with its folder; one whose folder isn't there (deleted elsewhere, made by a newer app) is in Memorisation
+  function allGames() {
+    const ids = new Set(foldersOf(ctx.progress).map((f) => f.id));
+    return [...(CUR || []).map((g) => ({ ...g, folder: MAIN })), ...mineEntries().map(fromEntry).map((g) => (ids.has(g.folder) ? g : { ...g, folder: MAIN }))].sort(byLength);
+  }
+  const gamesIn = (id) => allGames().filter((g) => g.folder === id);
+  const folderList = () => [{ id: MAIN, name: 'Memorisation' }, ...foldersOf(ctx.progress)];
+  const folderName = (id) => folderList().find((f) => f.id === id)?.name;
 
   // ------------------------------------------------------------ views ---
   function setView(v) {
     view = v;
-    $('mm-listbox').hidden = v !== 'list'; $('mm-add').hidden = v !== 'add'; $('gm-play').hidden = v !== 'game';
+    $('mm-folderbox').hidden = v !== 'folders'; $('mm-listbox').hidden = v !== 'list'; $('mm-add').hidden = v !== 'add'; $('gm-play').hidden = v !== 'game';
     ctx.layout?.();
     if (v === 'game') { ensureBoard(); cg.redrawAll(); }
   }
 
-  // ------------------------------------------------------------- list ---
-  async function renderList() {
+  const top = () => { if (visible) window.scrollTo(0, 0); };
+  const showFlash = (id) => { const f = $(id); f.textContent = flash; f.hidden = !flash; flash = ''; };
+
+  // ---------------------------------------------------------- folders ---
+  const FOLDER_ICON = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5h4.8l2.2 2.5h8A1.5 1.5 0 0 1 21 9v8.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z"/></svg>';
+  async function renderFolders() {
     await load();
     const S = memoScores(ctx.progress), gs = allGames();
+    $('mm-folders').innerHTML = folderList().map((f) => {
+      const mine = gs.filter((g) => g.folder === f.id), mem = mine.filter((g) => S.get(g.id)?.perfect > 0).length;
+      return `<button type="button" class="gm-row mm-folder" data-folder="${esc(f.id)}"><span>${FOLDER_ICON}<b>${esc(f.name)}</b></span>`
+        + `<span class="muted small">${mine.length ? `${plural(mine.length - mem, 'game')} to learn · ${mem.toLocaleString()} memorised` : 'empty'}</span></button>`;
+    }).join('')
+      + '<button type="button" class="gm-row mm-addrow" id="mm-newbtn"><span><b>+ New folder</b></span><span class="muted small">for your own games or a whole Lichess study</span></button>';
+    showFlash('mm-fflash');
+  }
+  function openFolders() { setView('folders'); renderFolders(); top(); }
+  function openFolder(id) { folder = id; armed = false; setView('list'); renderList(); top(); }
+  function renameFolder(name) {
+    const n = name.trim();
+    $('mm-rename-form').hidden = true;
+    if (!n || folder === MAIN || n === folderName(folder)) return;
+    // later than the entries there are, also when another device's clock runs ahead
+    const now = Math.max(Date.now(), ...ctx.progress.folders.filter((x) => x.f === folder).map((x) => x.t + 1));
+    ctx.progress.folders.push({ u: newId(now), t: now, f: folder, n });
+    ctx.saveProgress();
+    renderList();
+  }
+  function deleteFolder() {
+    if (folder === MAIN) return;
+    const p = ctx.progress, id = folder, name = folderName(id), n = gamesIn(id).length, b = $('mm-delete');
+    if (!armed) {
+      armed = true;
+      b.textContent = n ? `Tap again to delete it with its ${plural(n, 'game')}` : 'Tap again to delete it';
+      setTimeout(() => { armed = false; b.textContent = 'Delete folder'; }, 4000);
+      return;
+    }
+    armed = false;
+    for (const k of ['folders', 'mygames']) if (p[k]) { p[k] = p[k].filter((x) => x.f !== id); if (!p[k].length) delete p[k]; }
+    (p.del ||= []).push(id);
+    ctx.saveProgress();
+    flash = `Deleted the folder ${name}.`;
+    openFolders();
+  }
+
+  // ------------------------------------------------------- one folder ---
+  async function renderList() {
+    await load();
+    if (!folderName(folder)) { openFolders(); return; }   // deleted on another device
+    const S = memoScores(ctx.progress), gs = gamesIn(folder);
     const done = (g) => (S.get(g.id)?.perfect || 0) > 0;
     const mem = gs.filter(done), learn = gs.filter((g) => !done(g));
     const row = (g) => {
       const s = S.get(g.id);
       const status = done(g) ? `<span class="ok">✓</span> ${plural(s.perfect, 'perfect run')}`
         : s ? `best so far: ${plural(s.best, 'mistake')}` : '';
-      return `<button type="button" class="gm-row" data-id="${esc(g.id)}"><span><b>${esc(gameName(g))}</b>${g.year ? ` <small class="muted">${esc(g.year)}</small>` : ''}${g.mine ? ' <span class="tag">added</span>' : ''}</span>`
+      return `<button type="button" class="gm-row" data-id="${esc(g.id)}"><span><b>${esc(gameName(g))}</b>${g.year ? ` <small class="muted">${esc(g.year)}</small>` : ''}${g.mine && folder === MAIN ? ' <span class="tag">added</span>' : ''}</span>`
         + `<span class="muted small">${[plural(moveCount(g), 'move'), endText(g), status].filter(Boolean).join(' · ')}</span></button>`;
     };
-    $('mm-mine-box').hidden = !mem.length;
-    $('mm-mine-n').textContent = mem.length ? `${mem.length}` : '';
-    $('mm-mine').innerHTML = mem.map(row).join('');
+    $('mm-fname').textContent = folderName(folder);
+    $('mm-own').hidden = folder === MAIN; $('mm-rename-form').hidden = true; $('mm-delete').textContent = 'Delete folder';
+    $('mm-mine-n').textContent = mem.length.toLocaleString();
+    $('mm-learn-n').textContent = learn.length.toLocaleString();
+    $('mm-mine').innerHTML = mem.map(row).join('') || '<p class="muted small mm-empty">None yet. A game moves here once you play it from memory without a mistake.</p>';
     $('mm-learn').innerHTML = `<button type="button" class="gm-row mm-addrow" id="mm-addbtn"><span><b>+ Add a game</b></span><span class="muted small">PGN, moves or a Lichess link</span></button>`
-      + learn.map(row).join('') + (learn.length ? '' : '<p class="muted small mm-empty">Every game in the list is memorised. Add another one!</p>');
-    const f = $('mm-flash'); f.textContent = flash; f.hidden = !flash; flash = '';
+      + learn.map(row).join('') + (learn.length ? '' : `<p class="muted small mm-empty">${mem.length ? 'Every game in this folder is memorised. Add another one!' : 'No games in this folder yet.'}</p>`);
+    showFlash('mm-flash');
   }
 
   // ------------------------------------------------------------ board ---
@@ -145,7 +222,7 @@ export function initMemo(ctx) {
     setView('game');
     cg.set({ orientation: orientation() });
     $('gm-title').textContent = gameName(game);
-    $('gm-sub').textContent = [[game.event, game.year].filter(Boolean).join(', '), game.result.replace('-', '–').replace('1/2–1/2', '½–½'),
+    $('gm-sub').textContent = [[game.event || (game.white && game.black ? game.title : ''), game.year].filter(Boolean).join(', '), game.result.replace('-', '–').replace('1/2–1/2', '½–½'),
       plural(moveCount(game), 'move'), endText(game)].filter(Boolean).join(' · ');
     $('gm-own').hidden = !game.mine; $('gm-remove').textContent = 'Remove this game';
     setMode(m);
@@ -271,37 +348,77 @@ export function initMemo(ctx) {
   }
 
   // -------------------------------------------------------- add games ---
-  function openAdd() {
-    found = null; readSeq++;
+  // newFolder: make a folder (and fill it, if something is pasted); else add to the open one
+  function openAdd(newFolder = false) {
+    found = null; readSeq++; adding = false;
+    making = newFolder; named = false;
+    $('mm-add-title').textContent = making ? 'New folder' : folder === MAIN ? 'Add a game' : `Add games to ${folderName(folder)}`;
+    $('mm-add-back').textContent = making ? '← Folders' : '← Games';
+    $('mm-new').hidden = !making; $('mm-create-acts').hidden = !making; $('mm-newname').value = '';
     $('mm-in').value = ''; $('mm-file').value = '';
     renderFound();
-    setView('add');
-    $('mm-in').focus({ preventScroll: true });
+    setView('add'); top();
+    $(making ? 'mm-newname' : 'mm-in').focus({ preventScroll: true });
+  }
+  // Reading a game takes ~10 ms (more on phones): many are read in steps, so the page stays alive.
+  // False when something else was asked for meanwhile.
+  async function check(items, say) {
+    const seq = readSeq;
+    let t = performance.now();
+    for (let i = 0; i < items.length; i++) {
+      items[i].info ||= readGame(items[i].raw);
+      if (performance.now() - t < 50 || i === items.length - 1) continue;
+      say(`${(i + 1).toLocaleString()} of ${items.length.toLocaleString()}`);
+      await new Promise((r) => setTimeout(r));
+      if (seq !== readSeq) return false;
+      t = performance.now();
+    }
+    return true;
   }
   async function read(text) {
     const seq = ++readSeq;
+    adding = false;
     const inp = sortInput(text), notes = [...inp.notes];
     let pgn = inp.text;
     if (isFen(pgn)) { notes.push('That is a position (FEN), not a game. Paste the moves of the game.'); pgn = ''; }
     if (!pgn.trim() && !inp.links.length) { found = notes.length ? { items: [], notes } : null; renderFound(); return; }
-    if (inp.links.length) {
-      found = { items: [], notes, busy: inp.links.length > 1 ? `Reading ${inp.links.length} links from Lichess…` : `Reading the ${inp.links[0].what} from Lichess…` };
+    // a chapter's link: a new folder gets the whole study; when adding games, that is one click away
+    let links = inp.links, whole = '';
+    if (making) links = sortInput(links.map((l) => l.whole || l.link).join('\n')).links;
+    else if (links.length === 1 && links[0].whole) whole = links[0].whole;
+    if (links.length) {
+      found = { items: [], notes, busy: links.length > 1 ? `Reading ${links.length} links from Lichess…` : `Reading the ${links[0].what} from Lichess…` };
       renderFound();
-      for (const l of inp.links.slice(0, 10)) {
+      for (const l of links.slice(0, 10)) {
         try { pgn += `\n\n${await fetchLichess(l)}`; } catch (e) { notes.push(e.offline && PREVIEW ? PREVIEW_NOTE : e.message); }
         if (seq !== readSeq) return;
       }
-      if (inp.links.length > 10) notes.push('Only the first 10 links were read.');
+      if (links.length > 10) notes.push('Only the first 10 links were read.');
     }
-    const keys = new Set(allGames().map(gameKey));
     const items = splitGames(pgn).map((raw) => ({ raw, info: null, pick: false }));
+    if (items.length <= CHECK_NOW && !(await check(items, (n) => { found = { items: [], notes, busy: `Reading the games: ${n}…` }; renderFound(); }))) return;
+    const keys = keysHere();
     for (const it of items) {
-      if (items.length <= CHECK_NOW) it.info = readGame(it.raw);
       it.dup = !!it.info && !it.info.error && keys.has(gameKey(it.info));
-      it.pick = items.length <= CHECK_NOW && !it.info.error && !it.dup;
+      if (it.info && !it.info.error) keys.add(gameKey(it.info));   // twice in the paste: the first one
+      it.pick = (making || items.length <= CHECK_NOW) && !it.info?.error && !it.dup;   // a new folder: all of them
     }
-    found = { items, notes, q: '' };
+    if (making && !named) $('mm-newname').value = commonName(items.map((it) => it.raw)).slice(0, 60);
+    found = { items, notes, q: '', whole };
     renderFound();
+  }
+  // the same game may be in several folders (learnt separately), but only once in each
+  const keysHere = () => new Set(making ? [] : gamesIn(folder).map(gameKey));
+  const room = () => Math.max(0, MAX_MINE - mineEntries().length);
+  // the button that adds or creates, and whether everything ticked still fits
+  function renderGo() {
+    const n = found?.items.filter((x) => x.pick).length || 0, b = $('mm-addgo'), c = $('mm-create');
+    if (b) { b.disabled = !n || adding; b.textContent = n > 1 ? `Add ${plural(n, 'game')}` : 'Add game'; }
+    c.disabled = !!found?.busy || adding;
+    c.textContent = n ? `Create folder with ${plural(n, 'game')}` : 'Create folder';
+    const r = room();
+    $('mm-room').hidden = n <= r;
+    if (n > r) $('mm-room').textContent = `You can have ${MAX_MINE.toLocaleString()} games of your own in all your folders together: ${r ? `only the first ${r.toLocaleString()} of these fit` : 'there is no room for more'}.`;
   }
   const tagName = (raw) => {
     const T = raw.tags, k = (v) => (v && !/^\?*$/.test(v) ? v : '');
@@ -312,12 +429,13 @@ export function initMemo(ctx) {
     const name = g ? gameName(g) : tagName(it.raw) || `Game ${i + 1}`;
     const year = g ? g.year : (it.raw.tags.Date || '').slice(0, 4).replace(/\?/g, '');
     const sub = it.info?.error ? `<span class="bad">can't be used: ${esc(it.info.error)}</span>`
-      : it.dup ? 'already in your list'
+      : it.dup ? (making ? 'in there twice' : 'already in this folder')
         : g ? [plural(moveCount(g), 'move'), endText(g)].join(' · ') : `about ${plural(Math.ceil(it.raw.toks.length / 2), 'move')}`;
     return { name, year, sub, search: `${name} ${year} ${it.raw.tags.Event || ''}`.toLowerCase() };
   }
   function renderFound() {
     const box = $('mm-found');
+    renderGo();
     if (!found) { box.innerHTML = ''; return; }
     const notes = found.notes.map((n) => `<p class="feedback bad">${esc(n)}</p>`).join('');
     if (found.busy) { box.innerHTML = `${notes}<p class="muted">${esc(found.busy)}</p>`; return; }
@@ -334,44 +452,58 @@ export function initMemo(ctx) {
       rows.push(`<label class="mm-pick${off ? ' off' : ''}"><input type="checkbox" data-i="${i}"${it.pick ? ' checked' : ''}${off ? ' disabled' : ''}>`
         + `<span><b>${esc(t.name)}</b>${t.year ? ` <small class="muted">${esc(t.year)}</small>` : ''}<br><span class="muted small">${t.sub}</span></span></label>`);
     });
-    const n = items.filter((x) => x.pick).length;
-    const named = one && items[0].info && !items[0].info.error && !items[0].info.white && !items[0].info.black;
+    const unnamed = one && items[0].info && !items[0].info.error && !items[0].info.white && !items[0].info.black;
     box.innerHTML = notes
+      + (found.whole ? '<p class="small">This is one chapter of a study. <button type="button" class="link" id="mm-whole">Get the whole study</button></p>' : '')
       + `<p class="mm-found-head"><b>${one ? 'Found a game' : `Found ${plural(items.length, 'game')}`}</b>${one ? '' : ' <button type="button" class="link" id="mm-all">Select all</button> <button type="button" class="link" id="mm-none">None</button>'}</p>`
       + (items.length > 12 ? `<input type="search" class="text" id="mm-q" placeholder="Search players, event, year" value="${esc(found.q)}" aria-label="Search the games found">` : '')
       + `<div class="mm-picks">${rows.join('')}</div>`
       + (shown > SHOW_ROWS ? `<p class="muted small">Showing ${SHOW_ROWS} of ${shown.toLocaleString()}: search to find others.</p>` : '')
-      + (named ? '<label class="row">Name <input type="text" class="text" id="mm-name" placeholder="optional, e.g. My game vs Anna" maxlength="80"></label>' : '')
-      + `<div class="actions"><button type="button" class="primary" id="mm-addgo"${n ? '' : ' disabled'}>${n > 1 ? `Add ${plural(n, 'game')}` : 'Add game'}</button></div>`;
+      + (unnamed ? '<label class="row">Name <input type="text" class="text" id="mm-name" placeholder="optional, e.g. My game vs Anna" maxlength="80"></label>' : '')
+      + (making ? '' : '<div class="actions"><button type="button" class="primary" id="mm-addgo">Add game</button></div>');
+    renderGo();
     const q = $('mm-q');
     if (q && found.focusQ) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); found.focusQ = false; }
   }
-  function addPicked() {
-    const picked = found.items.filter((it) => it.pick);
-    if (!picked.length) return;
-    const p = ctx.progress, keys = new Set(allGames().map(gameKey));
-    const room = MAX_MINE - mineEntries().length;
+  // Adds the ticked games to the open folder, or to a new one (making)
+  async function addPicked() {
+    if (adding || found?.busy) return;
+    const picked = found?.items.filter((it) => it.pick) || [], create = making;
+    const say = (t) => { found = { items: [], q: '', ...found, notes: [t] }; renderFound(); };
+    if (!create && !picked.length) return;
+    if (create && !$('mm-newname').value.trim()) { say('Give the folder a name first.'); $('mm-newname').focus(); return; }
+    if (create && foldersOf(ctx.progress).length >= MAX_FOLDERS) { say(`You can have ${MAX_FOLDERS} folders of your own.`); return; }
     const name = $('mm-name')?.value.trim() || '';
+    const keys = keysHere();
+    adding = true; renderGo();
+    const read = await check(picked, (n) => { const b = $(create ? 'mm-create' : 'mm-addgo'); if (b) b.textContent = `Reading ${n}…`; });
+    if (!read) return;   // left, or something else was pasted
+    adding = false;
+    const p = ctx.progress, fits = room(), t0 = Date.now() - picked.length;
+    const fid = create ? newId() : folder, entries = [];
     const bad = [];
     let added = 0, dup = 0, full = 0;
     for (const it of picked) {
-      const g = it.info ||= readGame(it.raw);
+      const g = it.info;
       if (g.error) { bad.push(`${tagName(it.raw) || 'a game'} (${g.error})`); continue; }
       if (keys.has(gameKey(g))) { dup++; continue; }
-      if (added >= room) { full++; continue; }
+      if (added >= fits) { full++; continue; }
       keys.add(gameKey(g));
-      const now = Date.now(), e = { u: newId(now), t: now, mv: g.moves.join(' ') };
-      for (const [k, v] of [['w', g.white], ['b', g.black], ['ev', g.event], ['y', g.year], ['r', g.result], ['e', g.ending], ['fen', g.fen], ['ti', name || g.title]]) if (v) e[k] = v;
-      (p.mygames ||= []).push(e);
+      const t = t0 + added, e = { u: newId(t), t, mv: g.moves.join(' ') };   // a time each, so no two ids are the same
+      for (const [k, v] of [['w', g.white], ['b', g.black], ['ev', g.event], ['y', g.year], ['r', g.result], ['e', g.ending], ['fen', g.fen], ['ti', name || g.title], ['f', fid === MAIN ? '' : fid]]) if (v) e[k] = v;
+      entries.push(e);
       added++;
     }
-    if (added) ctx.saveProgress();
-    const msg = [added && `Added ${plural(added, 'game')}.`, dup && `${plural(dup, 'game')} already in your list.`,
-      full && `${plural(full, 'game')} not added: the list is full (${MAX_MINE.toLocaleString()} games of your own).`,
+    const made = create && (added || !picked.length);
+    if (made) { const t = Date.now(); (p.folders ||= []).push({ u: newId(t), t, f: fid, n: $('mm-newname').value.trim() }); }
+    if (added) p.mygames = [...(p.mygames || []), ...entries];
+    if (added || made) ctx.saveProgress();
+    const msg = [added && `Added ${plural(added, 'game')}.`, dup && `${plural(dup, 'game')} ${create ? 'twice in there: added once' : 'already in this folder'}.`,
+      full && `${plural(full, 'game')} not added: the list is full (${MAX_MINE.toLocaleString()} games of your own in all your folders together).`,
       bad.length && `Not added: ${bad.slice(0, 3).join('; ')}${bad.length > 3 ? ` and ${bad.length - 3} more` : ''}.`].filter(Boolean).join(' ');
-    if (!added) { found.notes = [msg]; renderFound(); return; }
+    if (!added && !made) { say(msg); return; }
     flash = msg;
-    setView('list'); renderList();
+    openFolder(fid);
   }
   async function readFiles(files) {
     const list = [...files].slice(0, 20);
@@ -395,16 +527,38 @@ export function initMemo(ctx) {
 
   // ------------------------------------------------------------- wire ---
   function back() { stopAuto(); closeAnalysis(); game = null; pr = null; armed = false; setView('list'); renderList(); }
+  $('mm-folders').onclick = (e) => { if (e.target.closest('#mm-newbtn')) { openAdd(true); return; } const b = e.target.closest('.gm-row'); if (b) openFolder(b.dataset.folder); };
+  $('mm-tofolders').onclick = openFolders;
+  $('mm-rename').onclick = () => { const f = $('mm-rename-form'); f.hidden = !f.hidden; if (!f.hidden) { $('mm-rename-in').value = folderName(folder); $('mm-rename-in').select(); } };
+  $('mm-rename-form').onsubmit = (e) => { e.preventDefault(); renameFolder($('mm-rename-in').value); };
+  $('mm-delete').onclick = deleteFolder;
+  $('mm-create').onclick = addPicked;
+  $('mm-newname').oninput = () => { named = !!$('mm-newname').value.trim(); };
+  $('mm-newname').onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); addPicked(); } };
+  // which of a folder's two parts are folded, for all folders
+  for (const k of ['mine', 'learn']) {
+    const d = $(`mm-${k}-box`);
+    d.open = !ctx.settings.mmShut?.includes(k);
+    d.addEventListener('toggle', () => {
+      const shut = ['mine', 'learn'].filter((x) => !$(`mm-${x}-box`).open);
+      if (shut.join() !== (ctx.settings.mmShut || []).join()) { ctx.settings.mmShut = shut; ctx.save(); }
+    });
+  }
   $('mm-learn').onclick = (e) => { if (e.target.closest('#mm-addbtn')) { openAdd(); return; } const b = e.target.closest('.gm-row'); if (b) open(b.dataset.id); };
   $('mm-mine').onclick = (e) => { const b = e.target.closest('.gm-row'); if (b) open(b.dataset.id, 'memory'); };
-  $('mm-add-back').onclick = () => { readSeq++; setView('list'); renderList(); };
+  $('mm-add-back').onclick = () => { readSeq++; adding = false; if (making) openFolders(); else openFolder(folder); };
   let typing = null;
-  $('mm-in').oninput = () => { clearTimeout(typing); const t = $('mm-in').value; typing = setTimeout(() => read(t), 350); };
+  $('mm-in').oninput = () => {
+    clearTimeout(typing);
+    if (making) { readSeq++; found = { items: [], notes: [], busy: 'Reading…' }; renderFound(); }   // no folder before what was pasted is read
+    const t = $('mm-in').value; typing = setTimeout(() => read(t), 350);
+  };
   $('mm-file').onchange = (e) => readFiles(e.target.files);
   $('mm-in').addEventListener('dragover', (e) => { e.preventDefault(); });
   $('mm-in').addEventListener('drop', (e) => { if (e.dataTransfer?.files?.length) { e.preventDefault(); readFiles(e.dataTransfer.files); } });
   $('mm-found').onclick = (e) => {
     if (e.target.id === 'mm-addgo') { addPicked(); return; }
+    if (e.target.id === 'mm-whole') { $('mm-in').value = found.whole; read(found.whole); return; }
     if (e.target.id === 'mm-all' || e.target.id === 'mm-none') {
       const on = e.target.id === 'mm-all';
       for (const it of found.items) {
@@ -418,8 +572,7 @@ export function initMemo(ctx) {
   $('mm-found').onchange = (e) => {
     const i = e.target.dataset?.i; if (i == null) return;
     found.items[Number(i)].pick = e.target.checked;
-    const n = found.items.filter((x) => x.pick).length, b = $('mm-addgo');
-    b.disabled = !n; b.textContent = n > 1 ? `Add ${plural(n, 'game')}` : 'Add game';
+    renderGo();
   };
   $('mm-found').oninput = (e) => { if (e.target.id === 'mm-q') { found.q = e.target.value.trim().toLowerCase(); found.focusQ = true; renderFound(); } };
   $('gm-mode').onclick = (e) => { const b = e.target.closest('button'); if (b) setMode(b.dataset.v); };
@@ -445,7 +598,7 @@ export function initMemo(ctx) {
   });
 
   return {
-    show() { visible = true; if (view === 'list') renderList(); else if (view === 'game') { ensureBoard(); cg.redrawAll(); } },
+    show() { visible = true; if (view === 'folders') renderFolders(); else if (view === 'list') renderList(); else if (view === 'game') { ensureBoard(); cg.redrawAll(); } },
     hide() { visible = false; stopAuto(); },
     hasBoard: () => view === 'game',
     /** Stats → Memorised games: shown once a game has a perfect run. */
@@ -455,8 +608,8 @@ export function initMemo(ctx) {
       const gs = allGames().filter((g) => (S.get(g.id)?.perfect || 0) > 0)
         .sort((a, b) => S.get(b.id).perfect - S.get(a.id).perfect || byLength(a, b));
       box.hidden = !gs.length;
-      body.innerHTML = gs.map((g) => `<tr><td>${esc(gameName(g))}${g.year ? ` <small class="muted">${esc(g.year)}</small>` : ''}</td><td>${moveCount(g)}</td><td>${S.get(g.id).perfect}</td></tr>`).join('');
+      body.innerHTML = gs.map((g) => `<tr><td>${esc(gameName(g))}${g.year ? ` <small class="muted">${esc(g.year)}</small>` : ''}${g.folder === MAIN ? '' : ` <small class="muted">· ${esc(folderName(g.folder))}</small>`}</td><td>${moveCount(g)}</td><td>${S.get(g.id).perfect}</td></tr>`).join('');
     },
-    get state() { return { view, game, mode, ply, pr, found }; },
+    get state() { return { view, folder, game, mode, ply, pr, found }; },
   };
 }

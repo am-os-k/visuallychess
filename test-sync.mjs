@@ -63,7 +63,7 @@ async function lichess(req) {
 // the sync function, answered from Node (its address is in the test build's CSP)
 async function syncFn(req) {
   const body = req.postData() || '';
-  try { const j = JSON.parse(body); sent.push({ full: j.full, n: j.pkg?.data?.attempts?.length, op: j.op, hasToken: !!j.token, ct: req.headers()['content-type'] }); } catch { /* */ }
+  try { const j = JSON.parse(body); sent.push({ full: j.full, n: j.pkg?.data?.attempts?.length, games: j.pkg?.data?.mygames?.length || 0, op: j.op, hasToken: !!j.token, ct: req.headers()['content-type'] }); } catch { /* */ }
   const r = await handle({ httpMethod: req.method(), headers: req.headers(), body });
   return req.respond({ status: r.statusCode, headers: r.headers, body: r.body });
 }
@@ -163,6 +163,25 @@ check(sent.length > n1 && comb.base?.upTo >= 3 && comb.pkgs.length <= 1 && comb.
 await A.click('#li-sync-now');
 await wait(800);
 check(await count(A) === 6, 'A carries on as before');
+
+// a folder of games on A goes out once (not again with the next syncs), reaches B, and when B deletes
+// the folder its games go from A too
+await A.evaluate(() => { const p = window.__bt.progress, t = Date.now();
+  p.folders = [{ u: 'fo1', t, f: 'F', n: 'Study' }];
+  p.mygames = Array.from({ length: 64 }, (_, i) => ({ u: `g${i}`, t, mv: 'e4 e5', w: `W${i}`, f: 'F' })).concat({ u: 'gx', t, mv: 'd4 d5' }); });
+const press = async (page) => { const n = sent.length; await page.click('#li-sync-now'); for (let i = 0; i < 50 && sent.length === n; i++) await wait(100); await wait(500); return sent[sent.length - 1]; };
+check((await press(A)).games === 65, 'A sends its new folder of games');
+const again = [(await press(A)).games, (await press(A)).games];
+check(again.join() === '0,0' && stored().data.mygames.length === 65, 'and does not send them again with the next syncs', again.join());
+await press(B);
+check(await B.evaluate(() => window.__bt.progress.mygames.length === 65 && window.__bt.progress.folders[0].n === 'Study'), 'B has the folder and its games');
+check((await press(B)).games === 0, 'B does not send them back');
+await B.evaluate(() => { window.__bt.showTab('memo'); }); await wait(500);
+await B.click('#mm-folders [data-folder=F]'); await wait(300);
+await B.click('#mm-delete'); await wait(100); await B.click('#mm-delete'); await wait(300);
+await B.evaluate(() => { window.__bt.showTab('settings'); }); await wait(300);
+await press(B); await press(A);
+check(await A.evaluate(() => window.__bt.progress.mygames.length === 1 && !window.__bt.progress.folders), 'B deleted the folder: gone on A too, the other game stays');
 
 // no login key outside its own entry
 const stray = await B.evaluate(() => Object.keys(localStorage).filter((k) => k !== 'bt.v1.lichess' && /lio_/.test(localStorage.getItem(k))));

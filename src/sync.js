@@ -39,13 +39,16 @@ const write = (s) => { try { localStorage.setItem(KEY, JSON.stringify(s)); } cat
 export function createSync({ getProgress, getLines, apply, onChange = () => {} }) {
   let st = read();               // { on, user, epoch, have, model, compact, sig, at, ok, err; old protocol: rev, old }
   let busy = null, timer = 0, dirty = false;
+  // Memorisation games the server has already: a folder of hundreds of games (~0.5 KB each) goes out
+  // once, not again with every sync within MARGIN of adding it. Only for as long as the page is open.
+  let hasGames = new Set();
   const save = () => { write(st); onChange(); };
   const enabled = () => !!SYNC_URL && !!loadAuth() && st.on !== false && !net.offline;
 
   /** Make sure the stored sync state belongs to the account that is logged in now. */
   function forAccount() {
     const a = loadAuth();
-    if (a && st.user !== a.id) { st = { on: st.on, user: a.id }; write(st); }
+    if (a && st.user !== a.id) { st = { on: st.on, user: a.id }; hasGames = new Set(); write(st); }
     return a;
   }
 
@@ -72,6 +75,7 @@ export function createSync({ getProgress, getLines, apply, onChange = () => {} }
     const all = full || st.have == null;   // first protocol-2 sync on this device: send everything once
     const lines = getLines(), sig = fingerprint(p, lines);
     const data = all ? withoutRatings(p) : progressSince(p, (st.at || 0) - MARGIN);
+    if (!all && data.mygames) { data.mygames = data.mygames.filter((x) => !hasGames.has(x.u)); if (!data.mygames.length) delete data.mygames; }
     const body = { token: a.token, op: 'sync2', epoch: st.epoch || null, have: st.have || 0, fv: MODEL, full };
     // a package only when something is new (results, a reset, deletions, saved lines)
     if (all || hasContent({ ...data, del: [] }) || sig !== st.sig) body.pkg = { data, lines };
@@ -95,6 +99,8 @@ export function createSync({ getProgress, getLines, apply, onChange = () => {} }
       if (x.data && typeof x.data === 'object') got = got ? mergeProgress(got, normaliseProgress(x.data)) : normaliseProgress(x.data);
       if (Array.isArray(x.lines)) gotLines = unionSavedLines(gotLines, x.lines);
     }
+    if (r.epoch !== st.epoch) hasGames = new Set();
+    for (const x of [...(body.pkg?.data.mygames || []), ...(got?.mygames || [])]) hasGames.add(x.u);
     const result = apply(got, gotLines);
     Object.assign(st, { epoch: r.epoch, have: r.seq, compact: !!r.compact, sig, at: startedAt, ok: Date.now(), err: null });
     delete st.rev; delete st.old;   // protocol 1

@@ -56,8 +56,8 @@ const lines = (box = '#gm-an-browse') => page.$$eval(`${box} .an-pv b`, (bs) => 
 const arrows = () => page.$$eval('#gm-board svg.cg-shapes g, #gm-board .cg-shapes g', (g) => g.length).catch(() => 0);
 const pos = () => page.$eval('#gm-pos', (e) => e.textContent);
 
-await page.click('#more-btn'); await wait(200);
-await page.click('#more-menu [data-memo]'); await wait(500);
+await page.evaluate(() => window.__bt.showTab('memo')); await wait(500);
+await page.click('#mm-folders [data-folder=main]'); await wait(300);
 await page.click('#mm-learn .gm-row[data-id="r-ti-tartakower-1910"]'); await wait(500);
 check(!fetched.some((u) => u.includes('games-evals-')), 'no evaluations downloaded while Stockfish is off');
 

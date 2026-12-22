@@ -18,8 +18,9 @@
 //   votes[]       thumbs up/down: { u, id, v: 1 | -1, t } after a puzzle (Tactics and Opening, id =
 //                 the Lichess puzzle id) or an endgame position (id = its key, e.g. "pz:abc12" or
 //                 "drill:kq", plus its fen); an item's vote is its latest one (voteOf)
-//   memo[], mygames[]  More → Memorisation: finished runs from memory and the games you added
-//                 (src/memo.js). Logs this build doesn't list in KNOWN, so builds from before them
+//   memo[], mygames[], folders[]  Memorisation: finished runs from memory, the games you added and
+//                 your folders (src/memo.js; deleting a folder puts its id in del[], which also drops
+//                 the games in it: entries with that id as f). Logs this build doesn't list in KNOWN, so builds from before them
 //                 and the sync server carry them along unchanged (no MODEL change).
 //   pzruns[]      Tactics → Blind storm and Blind streak (src/runs.js): { u, t, m: 'storm' | 'streak',
 //                 s: puzzles solved, end: 'mistake' | 'time' | 'all' | 'stop', hi: hardest solved,
@@ -207,7 +208,7 @@ export function mergeProgress(a, b, opts = {}) {
   if (a.maia || b.maia) out.maia = { ...(a.maia || {}), ...(b.maia || {}), games: unionLog(a.maia?.games || [], b.maia?.games || [], keep) };
   for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) {
     if (KNOWN.has(k)) continue;
-    const log = unionLog(a[k] || [], b[k] || [], keep);
+    const log = unionLog(a[k] || [], b[k] || [], (x) => keep(x) && !(typeof x.f === 'string' && gone.has(x.f)));   // f: its folder
     if (log.length) out[k] = log;
   }
   return deriveRatings(out, opts);
@@ -285,7 +286,7 @@ export function deriveRatings(p, { puzzleRd, puzzlePly } = {}) {
 export function resultIds(p) {
   const ids = (l) => new Set((Array.isArray(l) ? l : []).map((x) => x.u));
   return { attempts: ids(p.attempts), endgames: ids(p.endgames), maia: ids(p.maia?.games), drills: ids(p.drills),
-    memo: ids(p.memo), mygames: ids(p.mygames), pzruns: ids(p.pzruns) };
+    memo: ids(p.memo), mygames: ids(p.mygames), folders: ids(p.folders), pzruns: ids(p.pzruns) };
 }
 export function counts(p) {
   return { attempts: p.attempts.length, endgames: p.endgames.length, maia: p.maia?.games?.length || 0,

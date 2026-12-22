@@ -66,6 +66,8 @@ function play(fen, toks, local) {
   return { sans, c };
 }
 
+// a study's chapter: its Event is "study: chapter", which says nothing about the game itself
+const fromStudy = (T) => !!T.StudyName && String(T.Event || '').startsWith(T.StudyName);
 const known = (v) => (v && v !== '?' && !/^\?+$/.test(v) ? v : '');
 /**
  * One raw game → { white, black, title, event, year, result, ending, moves (SAN), fen } or
@@ -93,7 +95,7 @@ export function readGame(raw) {
   const res = mate ? (r.c.turn() === 'w' ? '0-1' : '1-0') : result;
   const date = known(T.Date) || known(T.UTCDate) || '';
   const out = {
-    white: known(T.White), black: known(T.Black), event: known(T.Event), year: /^\d{4}/.test(date) ? date.slice(0, 4) : '',
+    white: known(T.White), black: known(T.Black), event: fromStudy(T) ? '' : known(T.Event), year: /^\d{4}/.test(date) ? date.slice(0, 4) : '',
     result: res, ending: mate ? 'mate' : res === '1/2-1/2' ? 'draw' : res ? 'win' : '', moves: r.sans,
   };
   if (fen !== START_FEN) out.fen = fen;
@@ -102,13 +104,22 @@ export function readGame(raw) {
   return out;
 }
 
+/** What raw games have in common, as a name for their folder: their study or their event, or ''. */
+export function commonName(raws) {
+  const T = raws.map((r) => r.tags), same = (f) => { const v = f(T[0]); return v && T.every((t) => f(t) === v) ? v : ''; };
+  if (!T.length) return '';
+  const study = (t) => { const e = t.Event || '', i = e.indexOf(': '); return i > 0 ? e.slice(0, i) : ''; };
+  return same((t) => known(t.StudyName)) || (T.length > 1 && (same((t) => known(t.Event)) || same(study))) || '';
+}
+
 /** Moves the same as another game's (same start)? */
 export const gameKey = (g) => `${g.fen || ''}|${g.moves.join(' ')}`;
 
 // ------------------------------------------------------------------ links ---
 const LI = /^(?:https?:\/\/)?(?:[a-z]{2}\.|www\.)?lichess\.org\/([^\s?#]*)/i;
 const ID8 = /^[A-Za-z0-9]{8}$/;
-/** A Lichess link → { url: the PGN download, what } or { error }; null if it isn't a Lichess link. */
+/** A Lichess link → { url: the PGN download, what, whole?: the study's link, for a chapter } or { error };
+ *  null if it isn't a Lichess link. */
 export function lichessSource(text) {
   const m = LI.exec(String(text).trim());
   if (!m) return null;
@@ -116,7 +127,7 @@ export function lichessSource(text) {
   const api = 'https://lichess.org';
   const S = '?clocks=false&comments=false&variations=false';
   if (p[0] === 'study' && ID8.test(p[1] || '')) {
-    return ID8.test(p[2] || '') ? { url: `${api}/api/study/${p[1]}/${p[2]}.pgn${S}`, what: 'study chapter' }
+    return ID8.test(p[2] || '') ? { url: `${api}/api/study/${p[1]}/${p[2]}.pgn${S}`, what: 'study chapter', whole: `${api}/study/${p[1]}` }
       : { url: `${api}/api/study/${p[1]}.pgn${S}`, what: 'study' };
   }
   if (p[0] === 'broadcast') {
@@ -167,7 +178,7 @@ export function sortInput(text) {
     if (l && urlish(l) && !l.startsWith('[')) {
       const li = lichessSource(l);
       if (li?.error) notes.push(li.error);
-      else if (li) { if (!links.some((x) => x.url === li.url)) links.push(li); }
+      else if (li) { if (!links.some((x) => x.url === li.url)) links.push({ ...li, link: l }); }
       else notes.push(otherSite(l));
     } else rest.push(raw);
   }

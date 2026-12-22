@@ -63,12 +63,13 @@ export const GUIDES = {
     <p>Each mode has its own rating, and Maia plays at it.</p>
     ${setLine('your colour, rated or casual, and Maia\'s rating.')}` },
   memo: { title: 'Memorisation', body: () => `
-    <p>Learn famous short games by heart.</p>
+    <p>Learn games by heart: famous short ones, or your own.</p>
     ${list(
+      'The folder Memorisation has the famous games. Each folder has its Games to learn and its Memorised games.',
       'Open a game and browse it move by move (▶ Play runs through it for you) until you know it.',
       'Then switch to From memory and play every move, for both sides. Show move helps when you\'re stuck.',
-      'Your first run without a mistake moves the game up to Memorised.')}
-    <p>Add your own games with <b>+ Add a game</b>: paste a PGN, a list of moves or a Lichess link, or open a PGN file.</p>` },
+      'Your first run without a mistake moves the game up to Memorised games.')}
+    <p>Add your own games with <b>+ Add a game</b>: paste a PGN, a list of moves or a Lichess link, or open a PGN file. <b>+ New folder</b> makes a folder of your own: paste the link of a Lichess study there and all its games go in (main lines only). You can have 1,000 games of your own in all.</p>` },
   drills: { title: 'Drills', body: () => `
     <p>One-minute drills for the board itself, with no coordinates to lean on: find and name squares, tell light squares from dark ones, and trace diagonals and the routes of bishops and knights.</p>
     ${list(

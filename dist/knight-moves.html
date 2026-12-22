@@ -152,7 +152,7 @@
         </div>
         <div class="box home-card">
           <h2>Memorisation</h2>
-          <p>Learn famous miniatures by heart, from Greco and Morphy to Fischer, Judit Polgar and Carlsen. Browse a game until you know it, then play every move from memory. Add your own games from a PGN or a Lichess link.</p>
+          <p>Learn famous miniatures by heart, from Greco and Morphy to Fischer, Judit Polgar and Carlsen. Browse a game until you know it, then play every move from memory. Make folders for your own games, or fill one with a whole Lichess study.</p>
           <button type="button" class="link go" data-go="memo">Learn a game →</button>
         </div>
         <div class="box home-card">
@@ -715,25 +715,46 @@
       </div>
     </div>
 
-    <!-- MORE → MEMORISATION (src/memo.js): the games to learn and the memorised ones, adding a game, one game -->
+    <!-- MEMORISATION (src/memo.js): the folders, one folder (memorised games, games to learn), adding games or a folder, one game -->
     <div class="pane" id="pane-memo" hidden>
       <div class="rating-strip pane-head"><div class="ph-text"><b>Memorisation</b></div><button type="button" class="guide-btn" aria-label="How this page works" title="How this page works"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.2a2.6 2.6 0 0 1 5 .9c0 1.8-2.5 2.2-2.5 3.9"/><path d="M12 17.3v.2"/></svg></button></div>
-      <div class="box" id="mm-listbox">
+      <div class="box" id="mm-folderbox">
+        <p class="feedback good" id="mm-fflash" role="status" hidden></p>
+        <div id="mm-folders" class="gm-list mm-list"></div>
+      </div>
+      <div class="box" id="mm-listbox" hidden>
+        <button type="button" class="link" id="mm-tofolders">← Folders</button>
+        <h2 id="mm-fname"></h2>
         <p class="feedback good" id="mm-flash" role="status" hidden></p>
-        <div id="mm-mine-box" hidden>
-          <h2>Memorised <small class="muted" id="mm-mine-n"></small></h2>
+        <details class="mm-part" id="mm-mine-box" open>
+          <summary>Memorised games <small class="muted" id="mm-mine-n"></small></summary>
           <div id="mm-mine" class="gm-list mm-list"></div>
+        </details>
+        <details class="mm-part" id="mm-learn-box" open>
+          <summary>Games to learn <small class="muted" id="mm-learn-n"></small></summary>
+          <div id="mm-learn" class="gm-list mm-list"></div>
+        </details>
+        <div id="mm-own" hidden>
+          <p class="muted small gm-mine"><button type="button" class="link" id="mm-rename">Rename folder</button> · <button type="button" class="link" id="mm-delete">Delete folder</button></p>
+          <form id="mm-rename-form" class="move-form" autocomplete="off" hidden>
+            <input id="mm-rename-in" class="text" type="text" maxlength="60" aria-label="New name of the folder">
+            <button type="submit" class="primary">Save</button>
+          </form>
         </div>
-        <h2>Games to learn</h2>
-        <div id="mm-learn" class="gm-list mm-list"></div>
       </div>
       <div class="box" id="mm-add" hidden>
         <button type="button" class="link" id="mm-add-back">← Games</button>
-        <h2>Add a game</h2>
+        <h2 id="mm-add-title">Add a game</h2>
+        <div id="mm-new" hidden>
+          <input id="mm-newname" class="text" type="text" maxlength="60" placeholder="Name of the folder" autocomplete="off" aria-label="Name of the folder">
+          <p class="muted small">To fill it now, paste the link of a Lichess study: all its games go into the folder. Or leave this empty and add games later.</p>
+        </div>
         <textarea id="mm-in" rows="5" placeholder="Paste a PGN, moves like 1.e4 e5 2.Nf3, or a Lichess link" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="A game to add"></textarea>
         <div class="actions mm-add-acts"><label class="filebtn">Open PGN file<input id="mm-file" type="file" multiple></label></div>
         <p class="muted small">Reads PGN (one game or a whole database), move lists in any common notation, and Lichess links to a game, a study or a broadcast. From other sites, copy the game's PGN and paste it here.</p>
         <div id="mm-found" aria-live="polite"></div>
+        <p class="muted small" id="mm-room" hidden></p>
+        <div class="actions mm-add-acts" id="mm-create-acts" hidden><button type="button" class="primary" id="mm-create">Create folder</button></div>
       </div>
       <div class="box" id="gm-play" hidden>
         <button type="button" class="link" id="gm-back">← Games</button>

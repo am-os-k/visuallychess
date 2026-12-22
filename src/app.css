@@ -235,9 +235,18 @@ input.num{width:64px;min-height:36px;border:1px solid var(--line);border-radius:
 #gm-listbox .actions{justify-content:flex-start;margin:4px 0 8px}
 .gm-row .tag{font-size:11px;padding:0 6px}
 .gm-mine{margin:10px 0 0}.gm-mine button.link{font-size:13px}
-/* More → Memorisation (src/memo.js) */
+/* Memorisation (src/memo.js) */
 .more-sep{border:0;border-top:1px solid var(--line);margin:4px 8px}
-#mm-listbox h2{margin:4px 0 4px}#mm-mine-box{margin-bottom:14px}
+#mm-listbox h2{margin:4px 0 8px;overflow-wrap:anywhere}
+.mm-part{margin:0 0 12px}
+.mm-part>summary{cursor:pointer;font-weight:600;color:var(--strong);min-height:44px;line-height:44px;padding:0 4px;border-bottom:1px solid var(--line);-webkit-user-select:none;user-select:none}
+.mm-part>summary small{margin-left:4px;font-weight:400}
+.mm-folder b{overflow-wrap:anywhere}
+.mm-folder svg{margin-right:8px;vertical-align:-3px;color:var(--accent)}
+#mm-new{margin:0 0 8px}#mm-newname{width:100%}#mm-new p{margin:8px 0 0}
+#mm-create-acts{position:sticky;bottom:0;margin:0;padding:10px 0;background:var(--box)}#mm-create-acts[hidden]{display:none}
+#mm-fflash{margin:0 0 8px}#mm-room{margin:8px 0 0}
+#mm-rename-form{margin-top:8px}#mm-rename-form[hidden]{display:none}
 .mm-list{max-height:none}
 .mm-addrow b{color:var(--link)}
 #mm-flash{margin:0 0 8px}

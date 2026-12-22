@@ -111,6 +111,7 @@ if (FEATURES.miniatures) {   // parked in src/features.js: nothing to test then
   // ------------------------------------------------------------ miniatures ---
   step = 'mini';
   await page.evaluate(() => window.__bt.showTab('memo')); await wait(400);
+  await page.click('#mm-folders [data-folder=main]'); await wait(300);
   await page.click('#mm-learn .gm-row[data-id]'); await wait(400);
   s = await anState('#gm-an-browse');
   check(s.shown, 'Browse: Stockfish switch there too');

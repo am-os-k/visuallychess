@@ -133,6 +133,26 @@ end are saved, as `progress.drills` entries `{ u, t, d, s, m }` (drill key such 
 high score: Stats → Drills (best, average of the last 10, runs; coordinates runs from before the per-side
 scores show as "either side"). Test: `test-drills.mjs`.
 
+## Memorisation: folders (December 2026)
+
+Memorisation (`src/memo.js`, page `memo`) opens on its folders: **Memorisation** (the built-in games of
+`public/games.json`) and your own, not nested. Every folder has **Memorised games** and **Games to learn**; a
+game's first perfect run moves it from one to the other, and games can be added to every folder. **New
+folder** takes a name and, if you like, something to fill it with; the link of a Lichess study, also of one of
+its chapters, brings all chapters with moves, main lines only (Lichess is asked for the PGN without comments
+and variations, and `src/pgn.js` drops them anyway). The browser fetches it from Lichess directly.
+
+- Stored as logs, so older builds and the sync server carry them along (no MODEL change): `folders[]`
+  `{ u, t, f, n }` (f: the folder's id; renaming adds an entry, the latest counts) and `f` on the entries of
+  `mygames[]`. A game without a folder that exists is shown in Memorisation; a build from before the folders
+  shows all games in one list and keeps `f`, so going back and forth loses nothing.
+- Deleting a folder puts its id in `del[]`: `mergeProgress` then drops its entries and every game with that `f`.
+- Limit: `MAX_MINE` (memo.js) = 1,000 own games in all folders together. A 40-move game takes ~0.5 KB, so
+  1,000 are ~0.5 MB: ~10% of a browser's ~5 MB (main.js `save()`) and of the sync function's `MAX_BODY`. A
+  package above `COMPACT_BYTES` (400 kB, ~800 games) makes the server ask for a combined copy once; the
+  games themselves are sent once (`hasGames` in sync.js), not again with the syncs of the next 10 minutes.
+- Tests: `test-memo.mjs`, `test-sync.mjs` (a folder on two devices).
+
 ## Menu: Visualisation and Blind tactics drop-downs (December 2026)
 
 The tab bar: Home, **Visualisation** ▾ (Visualisation tactics, Opening visualisation), **Blind tactics** ▾

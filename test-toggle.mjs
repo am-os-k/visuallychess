@@ -29,8 +29,8 @@ const pos = () => page.$eval('#gm-pos', (e) => e.textContent);
 const label = (t) => page.$eval(`.tabs [data-tab="${t}"]`, (e) => `${e.title}|${e.getAttribute('aria-label')}`);
 
 // an open memorised game, 4 moves in
-await page.click('#more-btn'); await wait(200);
-await page.click('#more-menu [data-memo]'); await wait(400);
+await page.evaluate(() => window.__bt.showTab('memo')); await wait(400);
+await page.click('#mm-folders [data-folder=main]'); await wait(300);
 await page.click('#mm-learn .gm-row[data-id="r-ti-tartakower-1910"]'); await wait(400);
 for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowRight');
 await wait(250);
