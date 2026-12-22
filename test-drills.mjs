@@ -53,7 +53,7 @@ const timeBack = (page) => page.evaluate(() => { if (window.__realNow) Date.now 
 // --- computer ---
 let page = await open({ width: 1280, height: 860 });
 const tabs = await page.$$eval('.tabs button', (bs) => bs.map((x) => x.dataset.tab));
-check(tabs.join() === 'home,train,blind,endgames,games,drills,stats,settings', 'More sits after Games, before Stats', tabs.join());
+check(tabs.join() === 'home,train,blind,endgames,games,memo,drills,stats,settings', 'Drills sits after Memorisation, before Stats', tabs.join());
 await page.click('#more-btn');
 const items = await page.$$eval('#more-menu [data-drill]', (bs) => bs.map((x) => x.textContent));
 check(items.join() === 'Coordinates,Square colours,Diagonals,Bishop moves,Knight moves', 'the menu lists the five drills in order', items.join());

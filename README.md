@@ -61,7 +61,7 @@ for game imports). `node test-lean.mjs` checks the parked state; the other tests
   localStorage).
 - **Links to a page** (`src/links.js`, test `test-links.mjs`): `visuallychess.org/install`, `/knight-moves`,
   `/blind-storm` … open the app on that page or drill, also on a first visit (with that page's guide). One name per
-  page (`PAGE_LINKS`) and per drill under More (`DRILL_LINKS`); `/stats` is the app's Stats page, and the private
+  page (`PAGE_LINKS`) and per drill (`DRILL_LINKS`); `/stats` is the app's Stats page, and the private
   usage page is `/statistics` (statistics.html, stats.html until the links came). build.mjs writes a copy of
   index.html per name (`LINK_FILES`: install.html … plus a few
   American spellings) next to index.html: statichost and GitHub Pages both serve `/install` from `install.html`,
@@ -107,9 +107,9 @@ for game imports). `node test-lean.mjs` checks the parked state; the other tests
   top of Settings that reloads. The app also checks for an update when it comes back to the front (at
   most every 10 minutes) and hourly while open.
 
-## More: drills (December 2026)
+## Drills (December 2026)
 
-The **More** tab (after Games, before Stats) opens a drop-down of five short drills (`src/drills.js`,
+The **Drills** tab (on phones **More**, see Menu below) opens a drop-down of five short drills (`src/drills.js`,
 `#pane-drills`). Each has its few options on its start screen, a brief description and Start (Enter starts
 on a computer). Squares are typed (a letter then a number, no Enter) or tapped on the a–h / 1–8 buttons;
 there is no text box, so phones never open their keyboard.
@@ -156,10 +156,11 @@ and variations, and `src/pgn.js` drops them anyway). The browser fetches it from
 ## Menu: Visualisation and Blind tactics drop-downs (December 2026)
 
 The tab bar: Home, **Visualisation** ▾ (Visualisation tactics, Opening visualisation), **Blind tactics** ▾
-(Blind tactics, Blind storm, Blind streak), Endgame, Games, **More** ▾ (the drills, Memorisation), Stats,
-Settings. Until December 17 2026 Tactics was one drop-down and Opening a tab of its own. With a mouse the
+(Blind tactics, Blind storm, Blind streak), Endgame, Games, **Memorisation**, **Drills** ▾, Stats, Settings. Below 1000 px (phones,
+narrow windows) there is no room for a Memorisation tab: Drills is called **More** there, with Memorisation on
+top of its menu (`memoTab` in main.js, "Memorisation tab" in app.css). Until December 17 2026 Tactics was one drop-down and Opening a tab of its own. With a mouse the
 drop-downs open on hover; a click on Visualisation opens Visualisation tactics (`train`), a click on Blind
-tactics opens Blind tactics (`blind`), a click on More only its menu; a tap or Enter/Space opens a menu.
+tactics opens Blind tactics (`blind`), a click on Drills or More only its menu; a tap or Enter/Space opens a menu.
 The tab stays marked while one of its pages is open (`TAB_OF` in main.js). Up to 600 px wide the tabs say
 "Visualise" and "Blind" (`.lbl-short`), and the home icon replaces the name. Home has one card per group.
 

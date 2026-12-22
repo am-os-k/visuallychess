@@ -28,7 +28,8 @@
     <button role="tab" data-tab="blind" id="blind-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="blind-menu"><span class="lbl-long">Blind tactics</span><span class="lbl-short">Blind</span><svg class="caret" viewBox="0 0 10 6" width="10" height="6" aria-hidden="true"><path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
     <button role="tab" data-tab="endgames">Endgame</button>
     <button role="tab" data-tab="games">Games</button>
-    <button role="tab" data-tab="drills" id="more-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="more-menu">More<svg class="caret" viewBox="0 0 10 6" width="10" height="6" aria-hidden="true"><path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    <button role="tab" data-tab="memo" id="memo-btn">Memorisation</button>
+    <button role="tab" data-tab="drills" id="more-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="more-menu"><span class="lbl-drills">Drills</span><span class="lbl-more">More</span><svg class="caret" viewBox="0 0 10 6" width="10" height="6" aria-hidden="true"><path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
     <button role="tab" data-tab="stats" class="icon" aria-label="Stats" title="Stats"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>
     <button role="tab" data-tab="settings" class="icon" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></button>
   </nav>
@@ -46,15 +47,16 @@
   <button type="button" role="menuitem" data-go="storm">Blind storm</button>
   <button type="button" role="menuitem" data-go="streak">Blind streak</button>
 </div>
-<!-- More: the drills (src/drills.js) and Memorisation (src/memo.js), a drop-down under the More tab (main.js) -->
-<div class="more-menu" id="more-menu" role="menu" aria-label="More" hidden>
+<!-- Drills (src/drills.js): a drop-down under its tab (main.js). Where the bar has no room for a Memorisation tab
+     (phones, narrow windows: app.css, "Memorisation tab") the tab is called More and Memorisation comes first in it -->
+<div class="more-menu" id="more-menu" role="menu" aria-label="Drills" hidden>
+  <button type="button" role="menuitem" data-go="memo" class="more-memo">Memorisation</button>
+  <hr class="more-sep more-memo" aria-hidden="true">
   <button type="button" role="menuitem" data-drill="coord">Coordinates</button>
   <button type="button" role="menuitem" data-drill="colour">Square colours</button>
   <button type="button" role="menuitem" data-drill="diag">Diagonals</button>
   <button type="button" role="menuitem" data-drill="bishop">Bishop moves</button>
   <button type="button" role="menuitem" data-drill="knight">Knight moves</button>
-  <hr class="more-sep" aria-hidden="true">
-  <button type="button" role="menuitem" data-memo="1">Memorisation</button>
 </div>
 
 <main class="layout noboard" id="layout">
@@ -641,7 +643,7 @@
       </div>
     </div>
 
-    <!-- MORE → DRILLS (src/drills.js): options and Start, the run, the result -->
+    <!-- DRILLS (src/drills.js): options and Start, the run, the result -->
     <div class="pane" id="pane-drills" hidden>
       <div class="rating-strip pane-head"><div class="ph-text"><b id="dr-name">Coordinates</b></div><button type="button" class="guide-btn" aria-label="How this page works" title="How this page works"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.2a2.6 2.6 0 0 1 5 .9c0 1.8-2.5 2.2-2.5 3.9"/><path d="M12 17.3v.2"/></svg></button></div>
       <div class="box" id="dr-intro">
@@ -847,7 +849,7 @@
       </div>
       <div class="box rt" id="st-drills">
         <h2>Drills</h2>
-        <p class="muted small">High scores of the 1:00 runs under More; the average is of your last 10 runs.</p>
+        <p class="muted small">High scores of the 1:00 drill runs; the average is of your last 10 runs.</p>
         <table class="rtable">
           <thead><tr><th>Drill</th><th>Best</th><th>Average</th><th>Runs</th></tr></thead>
           <tbody id="dr-stats"></tbody>
@@ -855,7 +857,7 @@
       </div>
       <div class="box" id="st-memo" hidden>
         <h2>Memorised games</h2>
-        <p class="muted small">Games you have played from memory without a mistake (More → Memorisation), with how many times.</p>
+        <p class="muted small">Games you have played from memory without a mistake (Memorisation), with how many times.</p>
         <table class="rtable">
           <thead><tr><th>Game</th><th>Moves</th><th>Perfect runs</th></tr></thead>
           <tbody id="mm-stats"></tbody>

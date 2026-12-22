@@ -89,9 +89,9 @@ async function solveOne(page) {
 // --- computer: the Visualisation and Blind tactics drop-downs ---
 let page = await open({ width: 1280, height: 860 });
 const tabs = await page.$$eval('.tabs button', (bs) => bs.map((x) => x.dataset.tab));
-check(tabs.join() === 'home,train,blind,endgames,games,drills,stats,settings', 'tabs: Home, Visualisation, Blind tactics, Endgame, Games, More, Stats, Settings', tabs.join());
+check(tabs.join() === 'home,train,blind,endgames,games,memo,drills,stats,settings', 'tabs: Home, Visualisation, Blind tactics, Endgame, Games, Memorisation, Drills, Stats, Settings', tabs.join());
 const labels = await page.$$eval('.tabs button:not(.icon)', (bs) => bs.map((x) => x.innerText.trim()));
-check(labels.join() === 'Visualisation,Blind tactics,Endgame,Games,More', 'computer: full tab names', labels.join());
+check(labels.join() === 'Visualisation,Blind tactics,Endgame,Games,Memorisation,Drills', 'computer: full tab names', labels.join());
 const box = async (sel) => page.$eval(sel, (e) => { const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
 let p0 = await box('#vis-btn');
 await page.mouse.move(p0.x, p0.y);
@@ -282,7 +282,7 @@ await page.close();
 // --- phone ---
 const ctx = await b.createBrowserContext();
 page = await open({ width: 390, height: 844, isMobile: true, hasTouch: true, deviceScaleFactor: 2 }, ctx);
-const plabels = await page.$$eval('.tabs button:not(.icon)', (bs) => bs.map((x) => x.innerText.trim()));
+const plabels = await page.$$eval('.tabs button:not(.icon)', (bs) => bs.filter((x) => x.offsetWidth).map((x) => x.innerText.trim()));
 check(plabels.join() === 'Visualise,Blind,Endgame,Games,More', 'phone: short tab names', plabels.join());
 check(await page.evaluate(() => { const t = document.querySelector('.tabs'), top = document.querySelector('.top');
   return t.scrollWidth <= t.clientWidth && top.scrollWidth <= top.clientWidth

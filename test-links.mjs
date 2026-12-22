@@ -154,9 +154,8 @@ for (const [p, t, d, own] of [['/square-colors', 'drills', 'Square colours', '/s
   await page.click('#more-btn'); await wait(200);
   await page.click('#more-menu [data-drill="knight"]'); await wait(300);
   check(await path(page) === '/knight-moves', 'More → Knight moves (from Diagonals): /knight-moves', await path(page));
-  await page.click('#more-btn'); await wait(200);
-  await page.click('#more-menu [data-memo]'); await wait(300);
-  check(await path(page) === '/memorisation', 'More → Memorisation: /memorisation', await path(page));
+  await page.click('#memo-btn'); await wait(300);
+  check(await path(page) === '/memorisation', 'Memorisation tab: /memorisation', await path(page));
   await page.click('.tabs [data-tab="settings"]'); await wait(300);
   check(await path(page) === '/settings', 'Settings: /settings');
   await page.click('.tabs [data-tab="settings"]'); await wait(300);

@@ -1,4 +1,4 @@
-// Memorisation (src/memo.js, src/pgn.js): the menu item under the drills; the
+// Memorisation (src/memo.js, src/pgn.js): its tab on wide screens, on top of the More menu elsewhere; the
 // folders (Memorisation with the built-in games; making, filling with a Lichess study, renaming and
 // deleting your own); a folder's two parts (Memorised games, then Games to learn sorted by length with
 // "Add a game" first); Browse; a perfect run From
@@ -114,12 +114,20 @@ async function typeMove(san) { await page.$eval('#gm-move', (e) => { e.value = '
 const rows = (sel) => page.$$eval(`${sel} .gm-row`, (r) => r.map((x) => x.querySelector('b').textContent));
 const memo = () => page.evaluate(() => { const s = window.__bt.memo; return { view: s.view, mode: s.mode, id: s.game?.id, pr: s.pr && { ply: s.pr.ply, done: s.pr.done, m: s.pr.mistakes } }; });
 
-// More menu → Memorisation
+// wide screens: a Memorisation tab, and the drills under Drills; narrower: both under More
+const marked = () => page.$$eval('.tabs [aria-selected=true]', (b) => b.map((x) => x.id).join());
+const menu = () => page.$$eval('#more-menu [role=menuitem]', (b) => b.filter((x) => x.getClientRects().length).map((x) => x.textContent));
 await page.click('#more-btn'); await wait(200);
-const items = await page.$$eval('#more-menu [role=menuitem]', (b) => b.map((x) => x.textContent));
-check(items[items.length - 1] === 'Memorisation' && items.length === 6, 'More menu: Memorisation below the drills', items.join(' | '));
-await page.click('#more-menu [data-memo]'); await wait(500);
-check(await page.evaluate(() => window.__bt.tab) === 'memo' && await page.$eval('#more-btn', (e) => e.getAttribute('aria-selected')) === 'true', 'opens the Memorisation page, More tab selected');
+check(!(await menu()).includes('Memorisation') && (await menu()).length === 5 && (await page.$eval('#more-btn', (e) => e.innerText.trim())) === 'Drills', 'wide: the Drills menu has the drills only', (await menu()).join(' | '));
+await page.click('#memo-btn'); await wait(500);
+check(await page.evaluate(() => window.__bt.tab) === 'memo' && await marked() === 'memo-btn', 'the Memorisation tab opens its page and is marked', await marked());
+await page.setViewport({ width: 999, height: 900 }); await wait(200);
+check(!(await shown('#memo-btn')) && await marked() === 'more-btn' && (await page.$eval('#more-btn', (e) => e.innerText.trim())) === 'More', 'narrower: no tab of its own, More is marked', await marked());
+await page.click('#more-btn'); await wait(200);
+check((await menu())[0] === 'Memorisation' && (await menu()).length === 6, 'More menu: Memorisation, then the drills', (await menu()).join(' | '));
+await page.click('#more-menu [data-go=memo]'); await wait(200);
+await page.setViewport({ width: 1280, height: 900 }); await wait(200);
+check(await marked() === 'memo-btn', 'wide again: marked itself');
 
 // the folders: Memorisation, with the built-in games
 const folders = () => page.$$eval('#mm-folders .gm-row', (r) => r.map((x) => `${x.querySelector('b').textContent}: ${x.querySelector('.small').textContent}`));

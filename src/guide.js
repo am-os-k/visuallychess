@@ -73,7 +73,7 @@ export const GUIDES = {
   drills: { title: 'Drills', body: () => `
     <p>One-minute drills for the board itself, with no coordinates to lean on: find and name squares, tell light squares from dark ones, and trace diagonals and the routes of bishops and knights.</p>
     ${list(
-      'Pick a drill under More in the menu at the top, or on Home. Each one explains itself above its Start button, with its options.',
+      'Pick a drill in the menu at the top (Drills, or More on a phone), or on Home. Each one explains itself above its Start button, with its options.',
       'Your best scores and your average are in Stats.')}` },
   stats: { title: 'Stats', body: () => `
     <p>Your progress in every section.</p>

@@ -1303,7 +1303,7 @@ function renderOverview() {
   $('st-sum-list').innerHTML = `<dt>Today</dt><dd>${esc(todayTxt)}</dd>`;
   if (ratingsOff()) return;   // Settings: no ratings or high scores
   $('st-sum-list').innerHTML += `<dt>Last 7 days</dt><dd>${ratingsHtml}</dd>`
-    + `<dt>Drill high scores</dt><dd>${drills || '<span class="muted">No 1:00 drill runs yet (under More).</span>'}</dd>`;
+    + `<dt>Drill high scores</dt><dd>${drills || '<span class="muted">No 1:00 drill runs yet.</span>'}</dd>`;
   // Blind storm and streak, once played
   const pzHigh = ['storm', 'streak'].map((k) => [k, runStats(p, k)]).filter(([, st]) => st)
     .map(([k, st]) => `<span class="sum-i">${RUN_NAMES[k]} <b>${st.best}</b></span>`).join('');
@@ -1711,14 +1711,15 @@ function restorePage(e) {
   requestAnimationFrame(() => { if (Math.abs(window.scrollY - e.y) > 2) to(); });   // a board drawn late
 }
 // Drop-downs under three tabs (December 2026): Visualisation (Visualisation tactics, Opening
-// visualisation), Blind tactics (Blind tactics, Blind storm, Blind streak) and More (the drills, then
-// Memorisation). With a mouse a menu opens as the pointer comes over its tab and closes when it leaves
+// visualisation), Blind tactics (Blind tactics, Blind storm, Blind streak) and Drills. On phones and in
+// narrow windows, where Memorisation has no tab of its own, Drills is called More and has Memorisation
+// on top (app.css). With a mouse a menu opens as the pointer comes over its tab and closes when it leaves
 // tab and menu; a click on Visualisation or Blind tactics opens the tab's own page (its data-tab), a
-// click on More only opens its menu. A tap (touch screens) or Enter / Space (keyboard) on any of them
+// click on Drills / More only opens its menu. A tap (touch screens) or Enter / Space (keyboard) on any of them
 // opens or closes its menu.
 const MENUS = { 'vis-btn': 'vis-menu', 'blind-btn': 'blind-menu', 'more-btn': 'more-menu' };
 // pages reached through a drop-down whose tab is marked while they are open (the tab's own page: itself)
-const TAB_OF = { opening: 'train', storm: 'blind', streak: 'blind', memo: 'drills' };
+const TAB_OF = { opening: 'train', storm: 'blind', streak: 'blind' };
 let menuOpen = null, menuTimer = 0, tabPointer = '';
 function openMenu(id) {
   if (menuOpen && menuOpen !== id) closeMenus();
@@ -1741,13 +1742,12 @@ function closeMenus() {
 }
 function bindMenus() {
   $('more-menu').onclick = (e) => {
-    if (e.target.closest('[data-memo]')) { closeMenus(); showTab('memo'); return; }
     const b = e.target.closest('[data-drill]'); if (!b) return;
     closeMenus();
     drillsUI.select(b.dataset.drill);
     showTab('drills');
   };
-  // (the Visualisation and Blind tactics menus' items are [data-go] links: the page-wide handler in bind() opens them)
+  // (the other menus' items, and Memorisation in this one, are [data-go] links: the page-wide handler in bind() opens them)
   for (const [id, mid] of Object.entries(MENUS)) {
     const enter = (e) => { if (e.pointerType !== 'mouse') return; clearTimeout(menuTimer); if (menuOpen !== id) openMenu(id); };
     const leave = (e) => {
@@ -1763,7 +1763,7 @@ function bindMenus() {
   }, true);
   document.addEventListener('keydown', (e) => {
     if (!menuOpen) return;
-    const items = [...$(MENUS[menuOpen]).querySelectorAll('[role=menuitem]')], i = items.indexOf(document.activeElement);
+    const items = [...$(MENUS[menuOpen]).querySelectorAll('[role=menuitem]')].filter((x) => x.getClientRects().length), i = items.indexOf(document.activeElement);
     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); const id = menuOpen; closeMenus(); $(id).focus(); }
     else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault(); e.stopPropagation();
@@ -1783,6 +1783,14 @@ function openLink(t) {
   return true;
 }
 
+// The tab of the page you're on. Memorisation: its own where the bar has room for it, else More.
+const memoTab = window.matchMedia('(min-width: 1000px)');   // as in app.css, "Memorisation tab"
+function markTab() {
+  const tab = currentTab === 'memo' && !memoTab.matches ? 'drills' : TAB_OF[currentTab] || currentTab;
+  for (const b of document.querySelectorAll('.tabs button')) b.setAttribute('aria-selected', String(b.dataset.tab === tab));
+}
+memoTab.addEventListener?.('change', markTab);
+
 // back: the trail entry when going back from Stats/Settings (goBack), to put the page back as it was
 function showTab(name, back = null) {
   if (!PANES.includes(paneOf(name))) name = 'home';
@@ -1790,16 +1798,14 @@ function showTab(name, back = null) {
   if (tuning) setTune(tuning, false);
   const moved = name !== currentTab;
   currentTab = name;
-  for (const b of document.querySelectorAll('.tabs button')) {
-    b.setAttribute('aria-selected', String(b.dataset.tab === (TAB_OF[name] || name)));
-  }
+  markTab();
   for (const [t, label] of [['stats', 'Stats'], ['settings', 'Settings']]) {
     const b = document.querySelector(`.tabs [data-tab="${t}"]`), l = t === name ? `Close ${label.toLowerCase()}` : label;
     b.title = l; b.setAttribute('aria-label', l);
   }
   const pane = paneOf(name);
   for (const t of PANES) $('pane-' + t).hidden = t !== pane;
-  // the drills under More: only Coordinates has a board
+  // the drills: only Coordinates has a board
   $('layout').classList.toggle('noboard', NO_BOARD.has(name) || (name === 'drills' && !drillsUI.hasBoard())
     || (name === 'games' && !!playUI && !playUI.hasBoard()) || (name === 'memo' && !memoUI?.hasBoard()));
   placePlayControls();
@@ -1968,7 +1974,7 @@ function bind() {
   document.querySelector('.tabs').onclick = (e) => {
     const b = e.target.closest('button'); if (!b) return;
     if (MENUS[b.id]) {
-      // a mouse click (not the keyboard: detail 0): More keeps its menu open, the others open their own page
+      // a mouse click (not the keyboard: detail 0): Drills / More keeps its menu open, the others open their own page
       const mouse = e.detail > 0 && tabPointer === 'mouse';
       if (!mouse) { if (menuOpen === b.id) closeMenus(); else openMenu(b.id); return; }
       if (b.id === 'more-btn') { openMenu(b.id); return; }
@@ -1981,7 +1987,7 @@ function bind() {
   // links between pages (home cards, about, the name in the header)
   document.addEventListener('click', (e) => { const g = e.target.closest('[data-go]'); if (g) { e.preventDefault(); showTab(g.dataset.go); } });
   window.addEventListener('hashchange', () => openLink(linkTarget(location.hash)));   // a #name pasted into this tab's address bar
-  // the home page's Drills card: one link per drill, like the More menu
+  // the home page's Drills card: one link per drill, like the Drills menu
   $('pane-home').addEventListener('click', (e) => { const d = e.target.closest('[data-drill]'); if (d) { drillsUI.select(d.dataset.drill); showTab('drills'); } });
   $('update-box').onclick = () => location.reload();   // the new version is already installed (sw.js)
   bindAccount();

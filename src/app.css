@@ -634,6 +634,11 @@ details.fold .op-pick{border-bottom:0;margin-top:0}
 /* the Visualisation and Blind tactics tabs: full names on computers, short ones where the tabs share a phone's width */
 .tabs .lbl-short{display:none}
 @media (max-width:600px){.tabs .lbl-long{display:none}.tabs .lbl-short{display:inline}}
+/* Memorisation tab: from 1000 px (main.js memoTab) Memorisation has a tab of its own next to Drills; below that the
+   Drills tab is called More and has Memorisation on top of its menu */
+#memo-btn,.tabs .lbl-drills{display:none}
+@media (min-width:1000px){#memo-btn,.tabs .lbl-drills{display:inline-block}.tabs .lbl-more,.more-memo{display:none}}
+@media (min-width:1000px) and (max-width:1139px){.tabs{gap:0}.tabs button{padding:10px 9px}.tabs button.icon{min-width:40px;padding:0 8px}}
 /* just above that, the name sits above the tabs: narrower tabs keep the full names on one line */
 @media (min-width:601px) and (max-width:719px){.tabs{gap:0}.tabs button{padding:10px 8px}.tabs button.icon{min-width:40px;padding:0 8px}}
 /* the smallest phones (320 px): a little smaller still, so the names don't touch */
