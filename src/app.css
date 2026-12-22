@@ -238,6 +238,7 @@ input.num{width:64px;min-height:36px;border:1px solid var(--line);border-radius:
 /* Memorisation (src/memo.js) */
 .more-sep{border:0;border-top:1px solid var(--line);margin:4px 8px}
 #mm-listbox h2{margin:4px 0 8px;overflow-wrap:anywhere}
+#mm-order{justify-content:flex-start}#mm-order[hidden]{display:none}
 .mm-part{margin:0 0 12px}
 .mm-part>summary{cursor:pointer;font-weight:600;color:var(--strong);min-height:44px;line-height:44px;padding:0 4px;border-bottom:1px solid var(--line);-webkit-user-select:none;user-select:none}
 .mm-part>summary small{margin-left:4px;font-weight:400}

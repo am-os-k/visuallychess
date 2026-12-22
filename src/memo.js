@@ -93,7 +93,7 @@ export function initMemo(ctx) {
     return loading;
   }
   const mineEntries = () => (ctx.progress.mygames || []).filter((x) => x && typeof x.mv === 'string' && typeof x.u === 'string');
-  const fromEntry = (x) => ({ id: `u:${x.u}`, u: x.u, mine: true, folder: x.f, white: x.w || '', black: x.b || '', title: x.ti || '', event: x.ev || '',
+  const fromEntry = (x) => ({ id: `u:${x.u}`, u: x.u, mine: true, t: x.t, folder: x.f, white: x.w || '', black: x.b || '', title: x.ti || '', event: x.ev || '',
     year: x.y || '', result: x.r || '', ending: x.e || '', moves: x.mv.split(' ').filter(Boolean), ...(x.fen ? { fen: x.fen } : {}) });
   const byLength = (a, b) => a.moves.length - b.moves.length || gameName(a).localeCompare(gameName(b));
   // every game with its folder; one whose folder isn't there (deleted elsewhere, made by a newer app) is in Memorisation
@@ -102,6 +102,15 @@ export function initMemo(ctx) {
     return [...(CUR || []).map((g) => ({ ...g, folder: MAIN })), ...mineEntries().map(fromEntry).map((g) => (ids.has(g.folder) ? g : { ...g, folder: MAIN }))].sort(byLength);
   }
   const gamesIn = (id) => allGames().filter((g) => g.folder === id);
+  // The Memorisation folder goes by length, shortest first. Your own folders keep the order in which their
+  // games were added (a study: its chapters), unless you pick By length for a folder (settings.mmLength: ids).
+  const lengthOrder = (id) => id === MAIN || !!ctx.settings.mmLength?.includes(id);
+  function setOrder(byLen) {
+    const rest = (ctx.settings.mmLength || []).filter((id) => id !== folder && folderName(id));   // (deleted folders go)
+    ctx.settings.mmLength = byLen ? [...rest, folder] : rest;
+    ctx.save();
+    renderList();
+  }
   const folderList = () => [{ id: MAIN, name: 'Memorisation' }, ...foldersOf(ctx.progress)];
   const folderName = (id) => folderList().find((f) => f.id === id)?.name;
 
@@ -166,6 +175,9 @@ export function initMemo(ctx) {
     await load();
     if (!folderName(folder)) { openFolders(); return; }   // deleted on another device
     const S = memoScores(ctx.progress), gs = gamesIn(folder);
+    if (!lengthOrder(folder)) gs.sort((a, b) => a.t - b.t);
+    $('mm-order').hidden = folder === MAIN || gs.length < 2;
+    for (const b of $('mm-order').querySelectorAll('button')) b.setAttribute('aria-pressed', String((b.dataset.v === 'length') === lengthOrder(folder)));
     const done = (g) => (S.get(g.id)?.perfect || 0) > 0;
     const mem = gs.filter(done), learn = gs.filter((g) => !done(g));
     const row = (g) => {
@@ -531,6 +543,7 @@ export function initMemo(ctx) {
   // ------------------------------------------------------------- wire ---
   function back() { stopAuto(); closeAnalysis(); game = null; pr = null; disarm(); setView('list'); renderList(); }
   $('mm-folders').onclick = (e) => { if (e.target.closest('#mm-newbtn')) { openAdd(true); return; } const b = e.target.closest('.gm-row'); if (b) openFolder(b.dataset.folder); };
+  $('mm-order').onclick = (e) => { const b = e.target.closest('button'); if (b) setOrder(b.dataset.v === 'length'); };
   $('mm-tofolders').onclick = openFolders;
   $('mm-rename').onclick = () => { const f = $('mm-rename-form'); f.hidden = !f.hidden; if (!f.hidden) { $('mm-rename-in').value = folderName(folder); $('mm-rename-in').select(); } };
   $('mm-rename-form').onsubmit = (e) => { e.preventDefault(); renameFolder($('mm-rename-in').value); };

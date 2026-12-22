@@ -137,7 +137,9 @@ scores show as "either side"). Test: `test-drills.mjs`.
 
 Memorisation (`src/memo.js`, page `memo`) opens on its folders: **Memorisation** (the built-in games of
 `public/games.json`) and your own, not nested. Every folder has **Memorised games** and **Games to learn**; a
-game's first perfect run moves it from one to the other, and games can be added to every folder. **New
+game's first perfect run moves it from one to the other, and games can be added to every folder. The
+Memorisation folder is sorted by length; your own keep the order of adding (their `t`), or By length per folder
+(`settings.mmLength`, on this device). **New
 folder** takes a name and, if you like, something to fill it with; the link of a Lichess study, also of one of
 its chapters, brings all chapters with moves, main lines only (Lichess is asked for the PGN without comments
 and variations, and `src/pgn.js` drops them anyway). The browser fetches it from Lichess directly.

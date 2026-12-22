@@ -13,7 +13,7 @@ How this file works (read by tools/changelog.mjs; build.mjs puts it in the app, 
 ## Next
 - Blind storm and Blind streak: you now have 3 lives, shown as three blindfolded knights. A wrong move costs one, shows you the right move and goes on to the next puzzle (in Blind streak when you press Next puzzle); the third ends the run. On the result, click a red ✗ to see a puzzle you missed on the board. Your old high scores stay.
 - With the on-screen keypad on (phones), the Show solution and Next puzzle buttons now sit above the keypad, so you don't have to scroll down to them. The same goes for Skip, Stop and Next puzzle in Blind storm and Blind streak.
-- Memorisation has folders. The famous games are in the folder Memorisation; make your own folders for other games. Each folder has its own Games to learn and Memorised games.
+- Memorisation has folders. The famous games are in the folder Memorisation; make your own folders for other games. Each folder has its own Games to learn and Memorised games. Your own folders keep the order in which you added the games, or you can sort them by length.
 - New folder: paste the link of a Lichess study and all its games go in, without comments and side lines. You can now have 1,000 games of your own (was 500).
 - On computers Memorisation has its own place in the menu at the top, next to Drills (which was called More). On phones both are under More.
 

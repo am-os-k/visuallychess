@@ -138,6 +138,7 @@ await openFolder();
 check(await page.$eval('#layout', (e) => e.classList.contains('noboard')) && !(await shown('#gm-board')), 'list without a board');
 check(await shown('#mm-mine-box') && await page.$eval('#mm-mine-n', (e) => e.textContent) === '0' && !(await rows('#mm-mine')).length && !(await shown('#mm-own')), 'Memorised games is there, empty; this folder cannot be renamed or deleted');
 const learn = await rows('#mm-learn');
+check(!(await shown('#mm-order')), 'the Memorisation folder has no order to pick');
 check(learn[0] === '+ Add a game' && learn.length === 24, 'Games to learn: Add a game first, then the 23 games', learn.length);
 const lens = await page.evaluate(async () => (await (await fetch('games.json')).json()).games.map((g) => g.moves.length));
 check(lens.every((n, i) => !i || lens[i - 1] <= n), 'sorted by length', lens.join(','));
@@ -264,6 +265,8 @@ await page.click('#mm-create'); await wait(500);
 check(await page.$eval('#mm-fname', (e) => e.textContent) === 'Sixty games' && (await rows('#mm-learn')).length === 63 && !(await rows('#mm-mine')).length && /Added 62 games/.test(await page.$eval('#mm-flash', (e) => e.textContent)), 'the folder opens: 62 games to learn, none memorised');
 check(await page.evaluate(() => window.__bt.progress.mygames.filter((x) => x.f).every((x) => x.mv.split(' ').length === 3 && !x.ev)), 'main lines only');
 await page.screenshot({ path: '/tmp/memo-9-folder.png' });
+// your own folder: in the order of the study, or by length if you pick that
+check((await rows('#mm-learn')).slice(1).every((x, i) => x === `W${i + 3} – B${i + 3}`), "in the study's order", (await rows('#mm-learn')).slice(1, 4).join(' | '));
 // a game memorised there stays in that folder
 await page.click('#mm-learn .gm-row[data-id]'); await wait(300);
 check(/^W\d+ – B\d+$/.test(await page.$eval('#gm-title', (e) => e.textContent)) && /Game \d+/.test(await page.$eval('#gm-sub', (e) => e.textContent)), "a game with its players and its chapter's name", await page.$eval('#gm-sub', (e) => e.textContent));
@@ -281,6 +284,18 @@ check(/Found 64 games/.test(await page.$eval('#mm-found', (e) => e.textContent))
 await paste('1.e4 c6 2.d4 d5 3.Nc3 dxe4 4.Nxe4 Nf6 5.Qd3 e5 6.dxe5 Qa5+ 7.Bd2 Qxe5 8.O-O-O Nxe4 9.Qd8+ Kxd8 10.Bg5+ Kc7 11.Bd8#');
 await page.click('#mm-addgo'); await wait(300);
 check((await rows('#mm-learn')).length === 63, 'a game of another folder can be added here as well');
+await page.click('#mm-addbtn'); await wait(200); await paste('1. g4 *'); await page.click('#mm-addgo'); await wait(300);
+const last = async () => (await rows('#mm-learn')).at(-1);
+check(await last() === 'Game of 1 move' && await shown('#mm-order'), 'a game added later comes last', await last());
+await page.click('#mm-order [data-v=length]'); await wait(200);
+check((await rows('#mm-learn'))[1] === 'Game of 1 move' && /move/.test(await page.$eval('#mm-learn .gm-row:last-child', (e) => e.textContent)) && !/^W/.test(await last()), 'By length: shortest first, longest last', await last());
+await page.click('#mm-tofolders'); await wait(200); await page.click('#mm-folders .gm-row:nth-child(2)'); await wait(300);
+check((await rows('#mm-learn'))[1] === 'Game of 1 move' && await page.$eval('#mm-order [data-v=length]', (e) => e.getAttribute('aria-pressed')) === 'true', 'the choice is kept');
+await page.click('#mm-order [data-v=added]'); await wait(200);
+check(await last() === 'Game of 1 move', 'As added again');
+await page.click('#mm-learn .gm-row:last-child'); await wait(300);
+await page.click('#gm-remove'); await wait(100); await page.click('#gm-remove'); await wait(300);
+check((await rows('#mm-learn')).length === 63, 'and removed again');
 await page.click('#mm-tofolders'); await wait(300);
 check((await folders())[1] === 'Sixty games: 62 games to learn · 1 memorised' && (await folders())[0].endsWith('· 1 memorised'), 'the folders show their counts', (await folders()).join(' | '));
 // an empty folder: rename it, delete it
