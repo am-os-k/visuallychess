@@ -87,7 +87,7 @@ const OPP_MS = { storm: 0, streak: 250 };     // the opponent's last move, befor
 const REPLY_MS = { storm: 0, streak: 0 };     // the opponent's reply to your move
 const SOLVED_MS = 450;                        // streak: the solved position, pieces shown, before the next
 const LIVES = 3;                              // mistakes a run allows: the last one ends it
-const MISSED_MS = { storm: 1000, streak: 1500 };   // a mistake: the right move shown, before the next puzzle
+const MISSED_MS = 1000;   // storm, a mistake: the right move shown, before the next puzzle (streak waits for Next puzzle)
 const fmtTime = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 const lifeText = (n) => `${n} ${n === 1 ? 'life' : 'lives'}`;
@@ -226,6 +226,7 @@ export function initRuns(ctx) {
   // ------------------------------------------------------------- moves --
   function submit(text) {
     if (!R || R.over) return;
+    if (R.waiting) { next(); return; }
     if (!text.trim() || !canMove()) return;
     const { syntax, cands, needPiece } = interpret(R.P.ch, text);
     if (!syntax) { fb('Use notation like Nxe5, exd5, O-O, e8=Q'); $('rn-move').select(); return; }
@@ -310,7 +311,8 @@ export function initRuns(ctx) {
     played(run.mode, P.p.rating, false);
     remember(P.p.id);
     if (run.lives < 1) { end('mistake', { label, right }); return; }
-    // a life gone: the position with its pieces and the right move as a green arrow, then the next puzzle
+    // a life gone: the position with its pieces and the right move as a green arrow, then the next
+    // puzzle: in storm after a second, in streak when you're ready (Next puzzle, or Enter)
     run.i++;
     if (run.mode === 'streak') keepStreak();
     bi.cancel();
@@ -318,11 +320,22 @@ export function initRuns(ctx) {
     const m = new Chess(P.ch.fen()).move(P.p.solution[P.step]);
     cg.setAutoShapes([{ orig: m.from, dest: m.to, brush: 'green' }]);
     fb(`✗ ${label} wasn't the move: ${right} was. ${lifeText(run.lives)} left.`, 'bad');
+    if (run.mode === 'streak') {
+      run.waiting = true;
+      render();
+      if (!S.keypad) $('rn-next').focus({ preventScroll: true });
+      return;
+    }
     render();
     setTimeout(() => {
       if (R !== run || run.P !== P || run.over) return;
       if (run.i >= run.list.length) end('all'); else startPuzzle();
-    }, MISSED_MS[run.mode]);
+    }, MISSED_MS);
+  }
+  function next() {
+    if (!R || R.over || !R.waiting) return;
+    R.waiting = false;
+    if (R.i >= R.list.length) end('all'); else startPuzzle();
   }
 
   // ------------------------------------------------------------- clock --
@@ -444,7 +457,8 @@ export function initRuns(ctx) {
     $('rn-desc').hidden = R.started;
     const name = P.p.color === 'white' ? 'White' : 'Black';
     $('rn-move').placeholder = `${name} to move, e.g. Nxe5`;
-    $('rn-skip').hidden = storm;
+    $('rn-next').hidden = !R.waiting;
+    $('rn-skip').hidden = storm || !!R.waiting;
     $('rn-skip').disabled = R.skip < 1;
     $('rn-skip').textContent = R.skip < 1 ? 'Skip used' : 'Skip this move';
     $('rn-skip').title = 'Plays the right move for you, so the streak goes on. Once per run.';
@@ -479,6 +493,7 @@ export function initRuns(ctx) {
   // ------------------------------------------------------------ binding --
   $('rn-form').onsubmit = (e) => { e.preventDefault(); submit($('rn-move').value); };
   $('rn-skip').onclick = skip;
+  $('rn-next').onclick = next;
   $('rn-list').addEventListener('click', pickResult);
   $('rn-stop').onclick = () => { if (R && !R.over && R.started) end('stop'); };
   $('rn-again').onclick = () => { newRun(); render(); };
@@ -488,6 +503,7 @@ export function initRuns(ctx) {
     if (document.querySelector('.more-menu:not([hidden])')) return;
     const inField = ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName);
     if (R.over) return;
+    if (R.waiting && e.key === 'Enter' && !inField && e.target.tagName !== 'BUTTON') { e.preventDefault(); next(); return; }
     // typing a move anywhere goes to the move box; Escape clears it
     if (!inField && /^[a-hKQRBNOo0-8xX=]$/.test(e.key)) { $('rn-move').focus(); return; }
     if (e.key === 'Escape' && e.target.id === 'rn-move') e.target.value = '';
@@ -519,7 +535,7 @@ export function initRuns(ctx) {
       if (!R) return { mode, run: null };
       const P = R.P;
       return { mode, score: R.score, i: R.i, n: R.list.length, ratings: R.list.map((p) => p.rating), colors: [...new Set(R.list.map((p) => p.color))],
-        started: R.started, over: R.over && { why: R.over.why, counted: R.over.counted }, skip: R.skip, lives: R.lives, end: R.end,
+        started: R.started, over: R.over && { why: R.over.why, counted: R.over.counted }, skip: R.skip, lives: R.lives, waiting: !!R.waiting, end: R.end,
         puzzle: P && { id: P.p.id, color: P.p.color, solution: P.p.solution, step: P.step, ready: P.ready, hidden: P.hidden, done: P.done, busy: P.busy, fen: P.ch.fen() },
         blind: boardEl.classList.contains('blind') };
     },

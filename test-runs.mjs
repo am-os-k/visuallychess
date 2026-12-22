@@ -254,8 +254,13 @@ await ready(page);
 await type(page, (await right(page)).startsWith('Ka1') ? 'Kh8' : 'Ka1');
 await wait(100);
 s = await S(page);
-check(!s.over && s.lives === 2 && s.i === 3, 'streak: a mistake costs a life and goes on', JSON.stringify({ lives: s.lives, i: s.i }));
-await page.waitForFunction(() => { const t = window.__bt.runs.state; return t.i === 3 && t.puzzle?.ready && !t.puzzle.done; }, { timeout: 5000 });
+check(!s.over && s.lives === 2 && s.i === 3 && s.waiting, 'streak: a mistake costs a life, then waits', JSON.stringify({ lives: s.lives, i: s.i, waiting: s.waiting }));
+await wait(1800);
+s = await S(page);
+check(s.waiting && s.puzzle.done && await vis(page, '#rn-next') && !(await vis(page, '#rn-skip')), 'streak: no timer, a Next puzzle button instead (skip hidden meanwhile)');
+await page.click('#rn-next');
+await page.waitForFunction(() => { const t = window.__bt.runs.state; return t.i === 3 && t.puzzle?.ready && !t.puzzle.done && !t.waiting; }, { timeout: 5000 });
+check(!(await vis(page, '#rn-next')), 'Next puzzle: the next puzzle, the button gone');
 // a reload keeps the streak
 await page.reload({ waitUntil: 'networkidle0' });
 await page.waitForFunction(() => window.__bt?.runs?.state?.puzzle?.ready, { timeout: 60e3 });
@@ -267,6 +272,11 @@ s = await S(page);
 prog = await page.evaluate(() => window.__bt.progress.pzruns.filter((x) => x.m === 'streak'));
 check(s.over?.why === 'stop' && prog.length === 1 && prog[0].s === 2, 'End streak: the score counts', JSON.stringify(prog));
 check(await page.evaluate(() => localStorage.getItem('bt.v1.streak')) === null, 'an ended streak is forgotten');
+// the buttons come before the keypad (phones see them without scrolling)
+check(await page.evaluate(() => ['rn-keypad', 'keypad'].every((id) => {
+  const k = document.getElementById(id), acts = k.parentElement.querySelector('.actions');
+  return acts && (acts.compareDocumentPosition(k) & Node.DOCUMENT_POSITION_FOLLOWING);
+})), 'storm/streak and puzzle buttons sit above the keypad');
 await page.close();
 
 // --- phone ---

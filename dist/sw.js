@@ -5,7 +5,7 @@
 // Nothing big downloads at install: the page stores each puzzle file (starter set, pool parts) in the
 // data cache itself when it first needs it (src/puzzlestore.js), and the engines go in when first used.
 // The small puzzle index is part of the shell, so the app starts offline.
-const SHELL_CACHE = 'bt-shell-20261221140149', DATA_CACHE = 'bt-data';
+const SHELL_CACHE = 'bt-shell-20261222101640', DATA_CACHE = 'bt-data';
 const SHELL = ['./', 'index.html', 'redirect.js', 'app.js', 'app.css', 'manifest.webmanifest', 'knight-192.png', 'knight-512.png',
   'knight-180.png', 'openings.json', 'stockfish-19-lite-single.js', 'stockfish-boot.js', 'maia-worker.js', 'puzzles/index-67e1fd4131.json'].concat(["games.json"]);   // + files of features that are switched on (build.mjs)
 // every puzzle file of this version (build.mjs; the endgame trainer's position parts too): files of

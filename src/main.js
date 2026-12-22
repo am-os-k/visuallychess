@@ -1198,8 +1198,9 @@ function bindSettings() {
 // ------------------------------------------------------------------ keypad --
 // One on-screen keypad per move box (tactics/openings, endgames, games vs Maia). With the keypad on,
 // the box gets inputmode="none" so phones don't open their own keyboard. "Play" submits the box's
-// form, so each section handles the move exactly as if Enter was pressed. A keypad right after a
-// hidden form is hidden too (CSS).
+// form, so each section handles the move exactly as if Enter was pressed. A keypad after a hidden
+// form is hidden too (CSS). In the puzzle and storm/streak boxes the buttons (Show solution, Next
+// puzzle…) come before the keypad, so phones see them without scrolling.
 const KEYPADS = [['keypad', 'move-in'], ['eg-keypad', 'eg-move'], ['pl-keypad', 'pl-move'], ['gm-keypad', 'gm-move'], ['rn-keypad', 'rn-move']];
 function applyKeypad() {
   for (const [kid, iid] of KEYPADS) {
