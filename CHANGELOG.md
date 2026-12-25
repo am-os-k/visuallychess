@@ -10,7 +10,7 @@ How this file works (read by tools/changelog.mjs; build.mjs puts it in the app, 
   batches") runs `node tools/changelog.mjs release` on the beta, which turns "## Next" into today's version.
 -->
 
-## Next
+## 2026.12.25
 - Blind storm and Blind streak: you now have 3 lives, shown as three blindfolded knights. A wrong move costs one, shows you the right move and goes on to the next puzzle (in Blind streak when you press Next puzzle); the third ends the run. On the result, click a red ✗ to see a puzzle you missed on the board. Your old high scores stay.
 - With the on-screen keypad on (phones), the Show solution and Next puzzle buttons now sit above the keypad, so you don't have to scroll down to them. The same goes for Skip, Stop and Next puzzle in Blind storm and Blind streak.
 - Memorisation has folders. The famous games are in the folder Memorisation; make your own folders for other games. Each folder has its own Games to learn and Memorised games. Your own folders keep the order in which you added the games, or you can sort them by length.
